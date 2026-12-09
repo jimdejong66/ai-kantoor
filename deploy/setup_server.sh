@@ -15,7 +15,7 @@ if [ -f /root/.ssh/github ]; then
   printf 'Host github.com\n  IdentityFile ~/.ssh/github\n  StrictHostKeyChecking accept-new\n' > /home/aikantoor/.ssh/config
   chown aikantoor:aikantoor /home/aikantoor/.ssh/config && chmod 600 /home/aikantoor/.ssh/config
 fi
-chown -R aikantoor:aikantoor "$APP"
+chown aikantoor:aikantoor /home/aikantoor && chown -R aikantoor:aikantoor "$APP"
 cd "$APP"
 sudo -u aikantoor python3 -m venv .venv
 sudo -u aikantoor .venv/bin/pip install -q -r requirements.txt
