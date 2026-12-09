@@ -47,6 +47,15 @@ def tick() -> None:
                 return
         for v in in_progress()[:1]:
             status = v["status"]
+            if status == "rendered" and not config.FORCE_MOCK and config.mock("youtube"):
+                # Wait instead of failing: the video is finished, only the YouTube link is missing.
+                flag = config.ROOT / "data" / v["id"] / "waiting_for_youtube"
+                if not flag.exists():
+                    flag.write_text("1")
+                    telegram.send(f"🎬 Video '{v['title']}' is klaar, maar YouTube is nog niet gekoppeld. "
+                                  "Ik wacht tot de koppeling er is en upload hem dan.")
+                print(f"{v['id']}: wacht op YouTube-koppeling")
+                continue
             STEPS[status](v["id"])
             new = db.video(v["id"])["status"]
             print(f"{v['id']}: {status} -> {new}")
