@@ -1,6 +1,9 @@
 """Weekly report (analyst): YouTube numbers + costs + production status, in simple Dutch, sent to Telegram.
-Proposed learnings are appended to brain/LEARNINGS.md with status 'proposed'."""
+Proposed learnings are appended to brain/LEARNINGS.md with status 'proposed'.
+Research notes in brain/research/*.md with 'status: voor rapport' are added once, as their own message
+(the section '## Samenvatting voor rapport', sent as written: no extra API cost)."""
 import json
+import re
 
 from ops.integrations import telegram, youtube
 
@@ -26,5 +29,27 @@ def run() -> str:
     if out.get("learnings"):
         with open(config.ROOT / "brain" / "LEARNINGS.md", "a") as f:
             f.write("\n" + "\n\n".join(out["learnings"]) + "\n")
+    for summary in research_for_report():
+        telegram.send(summary)
     db.event("analyst", "weekrapport verstuurd")
     return report
+
+
+def research_for_report(mark_sent: bool = True) -> list[str]:
+    """Summaries of research notes marked 'status: voor rapport' that were not sent before.
+    What was sent is remembered in data/ (not in git), so 'git pull' on the server never conflicts."""
+    sent_file = config.DATA / "research_sent.json"
+    sent = set(json.loads(sent_file.read_text())) if sent_file.exists() else set()
+    out, new = [], []
+    for path in sorted((config.ROOT / "brain" / "research").glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        if path.name in sent or not re.search(r"^status:\s*voor rapport\s*$", text, re.M | re.I):
+            continue
+        m = re.search(r"^## Samenvatting voor rapport\s*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+        if m and m.group(1).strip():
+            out.append(m.group(1).strip())
+            new.append(path.name)
+    if mark_sent and new:
+        config.DATA.mkdir(parents=True, exist_ok=True)
+        sent_file.write_text(json.dumps(sorted(sent | set(new))))
+    return out

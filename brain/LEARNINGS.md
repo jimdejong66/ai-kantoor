@@ -32,3 +32,10 @@ Format per entry:
 - Proposal: Use "Bill" (American, trustworthy, narration, pqHfZKP75CvOlQylNhV4) for a US-leaning audience; backup "George" (British, warm). Compare on the first video together with the cheaper flash model; Jim judges at Gate 3.
 - Confidence: hypothesis
 - Status: proposed
+
+## 2026-12-09 — Trending games: only the business angle, never game assets
+- Source: brain/research/2026-12-09-gta6.md (Take-Two press release, Rockstar video policy, Apr 2026 cease-and-desist over AI GTA-style images)
+- Observation: GTA 6 (released 19 Nov 2026) has huge but fast-fading interest; gaming RPM is low and Take-Two actively enforces copyright, including AI look-alike art.
+- Proposal: At Gate 1, consider one business-story package on GTA 6 ("the $2B, 12-year single-product bet") soon, with charts and neutral AI scenes only: no footage, characters, logos or GTA-style art. No recurring gaming content.
+- Confidence: hypothesis
+- Status: proposed
