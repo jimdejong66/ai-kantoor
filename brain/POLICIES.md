@@ -1,18 +1,20 @@
 # Policies (strict)
 
-## Human-in-the-loop: only Jim decides
-Approval gates in the production flow (Telegram inline button or dashboard):
-- **Gate 1 – Topic:** Jim approves the video topic.
-- **Gate 2 – Script & shorts:** Jim approves the final script and the 3 short-form fragments.
-- **Gate 3 – Video & thumbnail:** Jim approves the rendered video, clips and thumbnail. This is also the permission to publish.
+## Who decides what (changed 2026-12-09 at Jim's request)
+Jim delegates content decisions to the AI staff and only reviews final results.
 
-Also only Jim, outside the flow:
-- Choose the final niche.
+**Decided by AI deliberation** (see `sops/00-ai-overleg.md`):
+- **Gate 1 – Topic:** chosen by the GM after proposer, critic and fact-checker have weighed in.
+- **Gate 2 – Script & shorts:** passes automatically only when the fact-check and critic pass; otherwise escalated to Jim.
+- **Niche:** chosen by AI deliberation; recorded in DECISIONS.md.
+
+**Only Jim:**
+- **Gate 3 – Final result:** Jim reviews the rendered video, clips and thumbnail. This is the only permission to publish.
 - Buy paid software or services, or create paid accounts.
 - Exceed the monthly budget of €100 (incl. VAT).
 
-Approval is enforced in code (status in the database can only be set to approved by the Telegram bot after Jim's click),
-not only in prompts. Claude Code is additionally blocked by a hook from publishing, approving or buying.
+Gate 3 is enforced in code: only the Telegram bot can record Jim's approval, after his click.
+Claude Code is additionally blocked by a hook from publishing, recording Jim's approval, or buying.
 
 ## Anti-AI-slop
 - No standard stock footage (e.g. Pexels) as the main visual source.

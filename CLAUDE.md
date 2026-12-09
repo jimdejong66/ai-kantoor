@@ -19,7 +19,8 @@ alle content voor het kanaal is Engels.
 
 ## Werkregels voor Claude
 - Leg eerst in gewone taal uit wat je gaat doen en waarom; daarna pas uitvoeren.
-- Nooit publiceren, goedkeuren, betalen, accounts aanmaken of het budget verhogen. Dat doet alleen Jim.
+- Niche, onderwerp en script beslissen de AI-medewerkers via overleg (`brain/sops/00-ai-overleg.md`).
+- Nooit publiceren, de eindvideo goedkeuren, betalen, accounts aanmaken of het budget verhogen. Dat doet alleen Jim.
 - Goedgekeurde brain-bestanden alleen wijzigen met Jims akkoord; nieuwe inzichten gaan naar `brain/LEARNINGS.md`.
 - Elke betaalde API-call loopt via `ops/workflows/costs.py` (logt kosten, stopt bij €90 per maand incl. btw).
 - Productie gebruikt een Anthropic API-sleutel, nooit de inlog of sessie van Jims Claude-abonnement.

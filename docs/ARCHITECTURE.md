@@ -1,7 +1,7 @@
 # Architectuur
 
 Kort: vijf vaste workflows in Python op een Hetzner-VPS, met de Claude API voor de denkstappen en
-FFmpeg voor de montage. Jim keurt op drie momenten goed via Telegram. Claude Code (Claude Pro) is de
+FFmpeg voor de montage. De AI-medewerkers beslissen via overleg over niche, onderwerp en script; Jim keurt alleen de eindvideo goed via Telegram. Claude Code (Claude Pro) is de
 werkplaats om alles te bouwen en te onderhouden. Uitgebreid advies: zie het adviesdocument in het project.
 
 ## Optievergelijking (brief sectie 5, gecontroleerd 9 dec 2026)
@@ -36,5 +36,6 @@ werkplaats om alles te bouwen en te onderhouden. Uitgebreid advies: zie het advi
 | 5 Analytics | Haiku | GOALS, sops/05, kostentabel |
 
 ## Status van een video
-idea → topic_approved (Gate 1) → script_draft → script_approved (Gate 2) → assets_done → rendered → video_approved (Gate 3) → published.
-Alleen de Telegram-bot zet een `*_approved`-status, na Jims klik.
+idea → topic_selected (Gate 1, AI-overleg) → script_draft → script_final (Gate 2, AI-overleg) → assets_done → rendered → video_approved (Gate 3, Jim) → published.
+Bij twijfel gaat een video naar `escalated` en krijgt Jim een bericht. Alleen de Telegram-bot zet `video_approved`, na Jims klik.
+Het overleg (voorsteller, criticus, fact-checker, GM als voorzitter) staat in `brain/sops/00-ai-overleg.md`; elk besluit komt in de tabel `ai_decisions`.
