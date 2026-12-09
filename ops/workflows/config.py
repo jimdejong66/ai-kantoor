@@ -64,7 +64,11 @@ FIXED_MONTHLY_EUR = {
     "elevenlabs_creator": float(os.environ.get("FIXED_ELEVENLABS_EUR", "22.90")),
     "hetzner_cx33": float(os.environ.get("FIXED_HETZNER_EUR", "10.90")),
 }
-ELEVENLABS_MONTHLY_CHARS = int(os.environ.get("ELEVENLABS_MONTHLY_CHARS", "275000"))
+# Creator plan (checked 2026-12-09 on the signup page): 121,000 credits per month.
+# multilingual_v2 / v3 cost 1 credit per character; flash / turbo models cost 0.5 (cheaper, slightly flatter voice).
+ELEVENLABS_MONTHLY_CREDITS = int(os.environ.get("ELEVENLABS_MONTHLY_CREDITS", "121000"))
+ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
+ELEVENLABS_CREDITS_PER_CHAR = 0.5 if ("flash" in ELEVENLABS_MODEL or "turbo" in ELEVENLABS_MODEL) else 1.0
 
 # Production
 VIDEOS_PER_WEEK = int(os.environ.get("VIDEOS_PER_WEEK", "3"))

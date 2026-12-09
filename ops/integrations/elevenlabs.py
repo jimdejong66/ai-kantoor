@@ -9,7 +9,6 @@ import requests
 from ops.workflows import config, costs
 
 URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}/with-timestamps"
-MODEL = "eleven_multilingual_v2"
 CHUNK_CHARS = 4500
 
 
@@ -39,25 +38,28 @@ def _mock_tts(text: str, out: Path) -> dict:
 def synthesize(paragraphs: list[str], folder: Path, video_id: str) -> tuple[Path, list[dict]]:
     """Returns the full audio file and per-paragraph timings [{start, end, words: [{w, start, end}]}]."""
     parts, timings, offset = [], [], 0.0
+    # Check the whole voice-over up front, so we never stop halfway through a video.
+    need = int(sum(len(p) + 1 for p in paragraphs) * config.ELEVENLABS_CREDITS_PER_CHAR)
+    used = costs.elevenlabs_credits_this_month()
+    if used + need > config.ELEVENLABS_MONTHLY_CREDITS:
+        raise costs.BudgetStop(f"ElevenLabs-credits deze maand niet genoeg: {used} gebruikt + {need} nodig "
+                               f"> {config.ELEVENLABS_MONTHLY_CREDITS}.")
     for gi, group in enumerate(_chunks(paragraphs)):
         text = "\n".join(paragraphs[i] for i in group)
         part = folder / f"voice_{gi:02d}.mp3"
-        used = costs.elevenlabs_chars_this_month()
-        if used + len(text) > config.ELEVENLABS_MONTHLY_CHARS:
-            raise costs.BudgetStop(f"ElevenLabs-tegoed deze maand op ({used} tekens gebruikt).")
         if config.mock("elevenlabs"):
             align = _mock_tts(text, part)
         else:
             r = requests.post(URL.format(voice=config.ELEVENLABS_VOICE_ID),
                               headers={"xi-api-key": config.ELEVENLABS_API_KEY, "Content-Type": "application/json"},
-                              json={"text": text, "model_id": MODEL,
+                              json={"text": text, "model_id": config.ELEVENLABS_MODEL,
                                     "previous_text": paragraphs[group[0] - 1] if group[0] else None},
                               timeout=300)
             r.raise_for_status()
             body = r.json()
             part.write_bytes(base64.b64decode(body["audio_base64"]))
             align = body["alignment"]
-        costs.record("elevenlabs", 0.0, f"{len(text)} chars (subscription)", video_id)
+        costs.record("elevenlabs", 0.0, f"{int(len(text) * config.ELEVENLABS_CREDITS_PER_CHAR)} credits ({len(text)} chars, subscription)", video_id)
         timings += _paragraph_timings([paragraphs[i] for i in group], align, offset)
         offset += _duration(part)
         parts.append(part)

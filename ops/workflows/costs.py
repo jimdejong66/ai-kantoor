@@ -56,7 +56,7 @@ def image_cost_usd(width: int, height: int) -> float:
     return math.ceil(width * height / 1e6) * config.FAL_USD_PER_MP
 
 
-def elevenlabs_chars_this_month() -> int:
+def elevenlabs_credits_this_month() -> int:
     with db.connect() as con:
         rows = con.execute("SELECT units FROM costs WHERE service = 'elevenlabs' "
                            "AND strftime('%Y-%m', at) = strftime('%Y-%m', 'now')").fetchall()
