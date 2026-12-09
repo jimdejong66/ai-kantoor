@@ -176,7 +176,7 @@ def from_db(path: Path) -> dict:
         "decisions": db_rows(con, "SELECT id, video_id, gate, decision, rationale, decided_at FROM ai_decisions"),
         "approvals": db_rows(con, "SELECT video_id, decision, note, decided_at FROM approvals"),
         "clips": db_rows(con, "SELECT video_id FROM clips"),
-        "events": db_rows(con, "SELECT at, agent, video_id, message FROM events ORDER BY at DESC, id DESC LIMIT 40"),
+        "events": db_rows(con, "SELECT at, agent, video_id, message FROM events ORDER BY at DESC, id DESC LIMIT 300"),
         "topics": db_rows(con, "SELECT title FROM topics WHERE used = 0"),
     }
     con.close()
@@ -333,6 +333,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         "counts": {"staff": sum(1 for d in depts for s in d["staff"] if s["state"] != "gepland"),
                    "planned": sum(1 for d in depts for s in d["staff"] if s["state"] == "gepland"),
                    "depts": len(depts), "videos": len(vlist),
+                   "events_today": sum(1 for e in db["events"] if norm_time(e["at"]).startswith(today)),
                    "steps_done": sum(1 for r in rm if r["done"]), "steps": len(rm)},
     }
 
