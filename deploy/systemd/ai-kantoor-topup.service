@@ -1,0 +1,8 @@
+[Unit]
+Description=AI Kantoor - herinnering tegoed bijstorten
+
+[Service]
+Type=oneshot
+User=aikantoor
+WorkingDirectory=/home/aikantoor/ai-kantoor
+ExecStart=/home/aikantoor/ai-kantoor/.venv/bin/python -m ops.run topup

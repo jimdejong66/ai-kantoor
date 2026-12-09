@@ -26,6 +26,6 @@ sudo -u aikantoor .venv/bin/python -m ops.run init
 sudo -u aikantoor env MOCK_MODE=1 AI_KANTOOR_DATA=/tmp/aik-test .venv/bin/python -m tests.test_core
 cp deploy/systemd/*.service deploy/systemd/*.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable ai-kantoor-bot.service ai-kantoor-tick.timer ai-kantoor-report.timer
+systemctl enable ai-kantoor-bot.service ai-kantoor-tick.timer ai-kantoor-report.timer ai-kantoor-topup.timer
 echo
 echo "KLAAR. Volgende stap: sleutels invullen met:  nano $APP/.env"

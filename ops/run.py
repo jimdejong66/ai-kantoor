@@ -4,6 +4,7 @@
   python -m ops.run tick      # do the next step(s); the server runs this every 30 minutes
   python -m ops.run bot       # start Jim's Telegram bot (runs all the time on the server)
   python -m ops.run report    # weekly report now
+  python -m ops.run topup     # credit top-up reminder now (the server sends it on the 21st)
   python -m ops.run status    # print status of all videos
   python -m ops.run demo      # free test run with fake AI/voice/images: makes a real mp4 in data/
 
@@ -110,6 +111,9 @@ def main() -> None:
         bot.main()
     elif cmd == "report":
         print(report.run())
+    elif cmd == "topup":
+        from ops.workflows import topup
+        print(topup.run())
     elif cmd == "demo":
         demo()
     else:
