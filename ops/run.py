@@ -6,6 +6,7 @@
   python -m ops.run report    # weekly report now
   python -m ops.run topup     # credit top-up reminder now (the server sends it on the 21st)
   python -m ops.run status    # print status of all videos
+  python -m ops.run retry     # put the newest failed video back where it stopped
   python -m ops.run demo      # free test run with fake AI/voice/images: makes a real mp4 in data/
 
 Order per video: topic_selected -> script_final -> assets_done -> rendered -> awaiting_gate3
@@ -71,10 +72,31 @@ def tick() -> None:
         if vid:
             db.set_status(vid["id"], "failed")
         db.event("general-manager", f"fout: {e}", vid["id"] if vid else None)
-        telegram.send(f"❗ Er ging iets mis ({type(e).__name__}: {str(e)[:200]}). De video staat op 'failed'.")
+        telegram.send(f"❗ Er ging iets mis ({type(e).__name__}: {str(e)[:200]}). De video staat op 'failed'. Stuur /opnieuw om hem opnieuw te proberen.")
         traceback.print_exc()
     finally:
         refresh_dashboard()
+
+
+def retry() -> str:
+    """Put the newest failed video back at the step where it stopped; files already made are reused."""
+    db.init()
+    failed = db.videos("failed")
+    if not failed:
+        return "Er staat geen mislukte video klaar om opnieuw te proberen."
+    v = failed[-1]
+    folder = config.DATA / v["id"]
+    if (folder / "final" / "main.mp4").exists():
+        status = "rendered"
+    elif (folder / "visuals.json").exists():
+        status = "assets_done"
+    elif (folder / "metadata.json").exists():
+        status = "script_final"
+    else:
+        status = "topic_selected"
+    db.set_status(v["id"], status)
+    db.event("general-manager", f"opnieuw geprobeerd vanaf {status}", v["id"])
+    return f"🔁 '{v['title']}' gaat opnieuw verder vanaf stap '{status}' bij de volgende ronde (binnen 30 min)."
 
 
 def refresh_dashboard() -> None:
@@ -114,6 +136,8 @@ def main() -> None:
     elif cmd == "topup":
         from ops.workflows import topup
         print(topup.run())
+    elif cmd == "retry":
+        print(retry())
     elif cmd == "demo":
         demo()
     else:

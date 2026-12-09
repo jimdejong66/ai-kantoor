@@ -58,10 +58,34 @@ def ask(role: str, step: str, user: str, *, model: str | None = None, video_id: 
     return text
 
 
-def ask_json(role: str, step: str, user: str, **kw):
-    """Like ask(), but expects a JSON object or array somewhere in the answer."""
-    text = ask(role, step, user + "\n\nAnswer with JSON only.", **kw)
+def _parse_json(text: str):
+    """Find and parse the JSON object/array in a model answer. Tolerates code fences and small syntax slips."""
+    text = re.sub(r"```(?:json)?", "", text)
     match = re.search(r"(\{.*\}|\[.*\])", text, re.S)
     if not match:
-        raise ValueError(f"{role}: no JSON in answer: {text[:200]}")
-    return json.loads(match.group(1))
+        raise ValueError("no JSON found")
+    raw = match.group(1)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        from json_repair import repair_json  # fixes unescaped quotes, trailing commas, missing commas
+        fixed = repair_json(raw, return_objects=True)
+        if not isinstance(fixed, (dict, list)) or not fixed:
+            raise
+        return fixed
+
+
+def ask_json(role: str, step: str, user: str, **kw):
+    """Like ask(), but expects a JSON object or array in the answer. One cheap repair round if it is broken."""
+    text = ask(role, step, user + "\n\nAnswer with valid JSON only (escape double quotes inside strings).", **kw)
+    try:
+        return _parse_json(text)
+    except Exception as first_error:
+        db.event(role, f"JSON kapot ({first_error}); reparatieronde", kw.get("video_id"))
+        fixed = ask(role + "-jsonfix", step, "The text below should be one valid JSON value but is broken. "
+                    "Return the same content as valid JSON only, changing nothing else.\n\n" + text,
+                    model=config.MODEL_CHECKER, video_id=kw.get("video_id"), max_tokens=32000, estimate_eur=0.05)
+        try:
+            return _parse_json(fixed)
+        except Exception:
+            raise ValueError(f"{role}: answer was not valid JSON, also not after repair ({first_error})")

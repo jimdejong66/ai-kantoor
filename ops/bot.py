@@ -12,6 +12,7 @@ from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db
 
 HELP = ("Commando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
+        "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -133,6 +134,9 @@ def handle(update: dict) -> None:
     elif text.startswith("/start"):
         config.STOP_FLAG.unlink(missing_ok=True)
         telegram.send("▶️ Het team werkt weer.\n\n" + HELP)
+    elif text.startswith("/opnieuw"):
+        from ops.run import retry
+        telegram.send(retry())
     elif text.startswith("/kantoor"):
         send_office()
     elif text.startswith("/status"):

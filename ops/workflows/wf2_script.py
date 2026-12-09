@@ -43,11 +43,14 @@ def run(video_id: str) -> str:
     folder = config.DATA / video_id
     brief = json.loads((folder / "topic.json").read_text())
 
-    sources = llm.ask("researcher-sources", "research",
-                      prompt("sources", title=brief["title"], angle=brief["angle"], today=dt.date.today().isoformat()),
-                      video_id=video_id, web=True, max_tokens=8000, estimate_eur=0.60)
-    (folder / "sources.md").write_text(sources)
-    db.event("researcher", "bronnen verzameld", video_id)
+    if (folder / "sources.md").exists():  # retry after a failure: research was already paid for
+        sources = (folder / "sources.md").read_text()
+    else:
+        sources = llm.ask("researcher-sources", "research",
+                          prompt("sources", title=brief["title"], angle=brief["angle"], today=dt.date.today().isoformat()),
+                          video_id=video_id, web=True, max_tokens=8000, estimate_eur=0.60)
+        (folder / "sources.md").write_text(sources)
+        db.event("researcher", "bronnen verzameld", video_id)
 
     script = llm.ask_json("scriptwriter", "script",
                           prompt("script", title=brief["title"], angle=brief["angle"], affiliate=brief.get("affiliate", ""),
