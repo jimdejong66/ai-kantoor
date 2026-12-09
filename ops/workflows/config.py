@@ -25,7 +25,9 @@ STOP_FLAG = DATA / "STOP"  # created by /stop in Telegram; every workflow checks
 # Mock mode: no paid calls. On automatically when a key is missing, or force with MOCK_MODE=1.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
-ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "")
+# Default voice "Bill" (American, trustworthy, narration; ElevenLabs default voice, chosen by AI deliberation 2026-12-09).
+# Backup: "George" JBFqnCBsd6RMkjVDRZzb (British, warm). Not a secret; override in .env.
+ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID") or "pqHfZKP75CvOlQylNhV4"
 FAL_KEY = os.environ.get("FAL_KEY", "")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_OWNER_CHAT_ID = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
