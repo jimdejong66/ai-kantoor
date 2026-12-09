@@ -359,8 +359,9 @@ def render(data: dict, out: Path) -> Path:
     return out
 
 
-def screenshot(html: Path, png: Path, width: int = 1600) -> bool:
-    """Maakt een afbeelding van het dashboard (voor Telegram). Werkt alleen als Playwright + Chromium er zijn."""
+def screenshot(html: Path, png: Path, width: int = 1600, static: Path | None = None) -> bool:
+    """Maakt een afbeelding van het dashboard (voor Telegram). Werkt alleen als Playwright + Chromium er zijn.
+    Met `static` ook een kopie zonder JavaScript, die ook in voorbeeldvensters (Telegram, Quick Look) goed toont."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -373,6 +374,9 @@ def screenshot(html: Path, png: Path, width: int = 1600) -> bool:
             page.wait_for_timeout(1500)  # lettertypen laden
             png.parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(png), full_page=True)
+            if static:
+                page.evaluate("document.querySelectorAll('script').forEach(s => s.remove())")
+                static.write_text(page.content(), encoding="utf-8")
             browser.close()
         return True
     except Exception as e:  # geen browser geïnstalleerd e.d.: dashboard zelf blijft werken
