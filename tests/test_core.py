@@ -63,3 +63,10 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_research_note_sent_once():
+    from ops.workflows import report
+    first = report.research_for_report()
+    assert first and all(len(s) < 4000 for s in first)
+    assert report.research_for_report() == []
