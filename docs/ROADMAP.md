@@ -9,4 +9,5 @@
 | 5 | VPS inrichten, workflows daarheen | Draait zonder Mac |
 | 6 | YouTube-upload (privé) en wekelijkse analytics | Upload en rapport werken |
 | 7 | Instagram/TikTok-API's onderzoeken | Besluit handmatig of automatisch |
+| 8 | Dashboard "AI Operations Center": webpagina die live uit de database leest. Kantoorweergave met medewerkers per afdeling, live activiteit, kosten vandaag/maand, doelen van de week, voortgang per video en goedkeurknoppen voor Gate 1–3 | Jim ziet en keurt alles in één scherm; eerst functioneel, de 3D-kantoorillustratie als decoratie later |
 | Fase 2 | GM-agent met Agent SDK | Na bewezen pijplijn |
