@@ -2,7 +2,8 @@
 
 Basis voor het AI Operations Center. Stap 1 van het plan: kennis (brain/), huisregels (CLAUDE.md),
 medewerkers (.claude/agents), werkprocedures (.claude/skills) en een veiligheidshook.
-De workflows (`ops/`) en de Telegram-bot volgen vanaf stap 3; zie `docs/ROADMAP.md`.
+De volledige pijplijn (5 workflows, Telegram-bot, weekrapport) staat in `ops/`; installatie en dagelijks gebruik in `docs/RUNBOOK.md`.
+Gratis proefdraai zonder sleutels: `python -m ops.run demo`.
 
 ## Wat staat waar
 | Map | Inhoud |
@@ -15,7 +16,8 @@ De workflows (`ops/`) en de Telegram-bot volgen vanaf stap 3; zie `docs/ROADMAP.
 | `ops/` | Workflows, FFmpeg-engine, API-koppelingen, databaseschema, prompts |
 | `docs/` | ARCHITECTURE (keuzes en waarom), ROADMAP, RUNBOOK, DASHBOARD |
 | `ops/dashboard/` | Dashboard "AI Operations Center": `python3 ops/dashboard/build.py --open` |
-| `.env.example` | Welke sleutels later nodig zijn (echte waarden in `.env`, nooit committen) |
+| `deploy/` | Installatiescript en systemd-diensten voor de server |
+| `.env.example` | Welke sleutels nodig zijn (echte waarden in `.env`, nooit committen) |
 
 ## Zelf in gebruik nemen op je Mac
 1. Installeer Claude Code (zie https://code.claude.com/docs/en/quickstart) en log in met je Claude Pro-account.

@@ -34,20 +34,27 @@ FIXED_MONTHLY = {"claude_pro": 21.0}  # vaste kosten die al lopen (GOALS.md)
 WEEK_TARGET = {"long": 3, "shorts": 9}  # brain/COMPANY.md
 
 # Volgorde van een video, docs/ARCHITECTURE.md
-STATUSES = ["idea", "topic_selected", "script_draft", "script_final", "assets_done",
-            "rendered", "video_approved", "published"]
+STATUSES = ["topic_selected", "script_final", "assets_done", "rendered", "awaiting_gate3",
+            "video_approved", "published"]
+DONE_RENDER = ("rendered", "awaiting_gate3", "video_approved", "published")
 STATUS_NL = {
-    "idea": "Idee", "topic_selected": "Onderwerp gekozen (Gate 1)", "script_draft": "Script in de maak",
+    "topic_selected": "Onderwerp gekozen (Gate 1)", "script_draft": "Script in de maak",
     "script_final": "Script klaar (Gate 2)", "assets_done": "Beelden en stem klaar", "rendered": "Video gemonteerd",
-    "video_approved": "Goedgekeurd door Jim", "published": "Online", "escalated": "Wacht op Jim",
+    "awaiting_gate3": "Wacht op jouw akkoord (Gate 3)", "video_approved": "Goedgekeurd door Jim",
+    "published": "Ingepland op YouTube", "escalated": "AI-overleg vraagt jouw mening", "rejected": "Afgekeurd",
     "failed": "Vastgelopen",
 }
 # Wie er aan de beurt is bij welke status
 STATUS_WORKER = {
-    "idea": "researcher", "topic_selected": "scriptwriter", "script_draft": "fact-checker",
-    "script_final": "visual-director", "assets_done": "video-editor", "rendered": "jim",
-    "video_approved": "publisher", "escalated": "jim",
+    "topic_selected": "scriptwriter", "script_draft": "fact-checker", "script_final": "visual-director",
+    "assets_done": "video-editor", "rendered": "telegram-bot", "video_approved": "publisher",
 }
+
+SERVICE_NL = {"claude_pro": "Claude Pro", "anthropic": "Claude API", "elevenlabs": "ElevenLabs",
+              "fal": "fal.ai beelden", "hetzner": "Server", "youtube": "YouTube"}
+
+# Namen in de tabel events -> medewerker op het dashboard
+EVENT_AGENT = {"editor": "video-editor", "render-engine": "video-editor", "asset-producer": "visual-director"}
 
 # Afdelingen en medewerkers. "Gepland" wordt vanzelf "actief" zodra het bestand in `when` bestaat.
 DEPARTMENTS = [
@@ -115,8 +122,15 @@ def agents() -> dict[str, dict]:
 
 def roadmap() -> list[dict]:
     rows = md_table(read(ROOT / "docs" / "ROADMAP.md"))
-    return [{"step": r[0].replace("✓", "").strip(), "what": clean(r[1]).split(":")[0][:90],
-             "done": "✓" in r[0]} for r in rows if len(r) >= 3]
+    out = []
+    for r in rows:
+        if len(r) < 3:
+            continue
+        num = re.match(r"\d+", r[0])
+        out.append({"step": num.group(0) if num else re.sub(r"[✓◐]", "", r[0]).strip(),
+                    "what": re.split(r":|\(", clean(r[1]))[0].strip()[:90],
+                    "done": "✓" in r[0], "half": "◐" in r[0]})
+    return out
 
 
 def niche() -> dict:
@@ -154,7 +168,7 @@ def db_rows(con: sqlite3.Connection, sql: str) -> list[dict]:
 
 def from_db(path: Path) -> dict:
     if not path.exists():
-        return {"videos": [], "costs": [], "decisions": [], "approvals": [], "clips": []}
+        return {"videos": [], "costs": [], "decisions": [], "approvals": [], "clips": [], "events": [], "topics": []}
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     data = {
         "videos": db_rows(con, "SELECT * FROM videos"),
@@ -162,6 +176,8 @@ def from_db(path: Path) -> dict:
         "decisions": db_rows(con, "SELECT id, video_id, gate, decision, rationale, decided_at FROM ai_decisions"),
         "approvals": db_rows(con, "SELECT video_id, decision, note, decided_at FROM approvals"),
         "clips": db_rows(con, "SELECT video_id FROM clips"),
+        "events": db_rows(con, "SELECT at, agent, video_id, message FROM events ORDER BY at DESC, id DESC LIMIT 40"),
+        "topics": db_rows(con, "SELECT title FROM topics WHERE used = 0"),
     }
     con.close()
     return data
@@ -207,10 +223,10 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         clip_count[c["video_id"]] = clip_count.get(c["video_id"], 0) + 1
     vlist = []
     for v in videos.values():
-        st = v.get("status") or "idea"
-        idx = STATUSES.index(st) if st in STATUSES else 0
+        st = v.get("status") or "topic_selected"
+        idx = STATUSES.index(st) if st in STATUSES else (0 if st == "script_draft" else -1)
         vlist.append({"id": v["id"], "title": v.get("title") or v["id"], "status": st,
-                      "status_nl": STATUS_NL.get(st, st), "pct": round(100 * (idx + 1) / len(STATUSES)),
+                      "status_nl": STATUS_NL.get(st, st), "pct": round(100 * (idx + 1) / len(STATUSES)) if idx >= 0 else 0,
                       "updated": v.get("updated_at"), "clips": clip_count.get(v["id"], 0),
                       "words": v.get("words"), "rounds": v.get("rounds"), "hooks": v.get("hooks")})
     vlist.sort(key=lambda v: v["updated"] or "", reverse=True)
@@ -253,14 +269,14 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
 
     # Weekdoelen, berekend uit de echte gegevens
     week_start = (now - dt.timedelta(days=now.weekday())).strftime("%Y-%m-%d")
-    long_week = sum(1 for v in vlist if v["status"] in ("rendered", "video_approved", "published")
+    long_week = sum(1 for v in vlist if v["status"] in DONE_RENDER
                     and (v["updated"] or "") >= week_start)
     shorts_week = sum(v["clips"] for v in vlist if (v["updated"] or "") >= week_start)
     goals = [
         {"text": f"{WEEK_TARGET['long']} long-form video's gemonteerd", "have": long_week, "need": WEEK_TARGET["long"]},
         {"text": f"{WEEK_TARGET['shorts']} shorts geknipt", "have": shorts_week, "need": WEEK_TARGET["shorts"]},
         {"text": "3 scripts door het AI-overleg (Gate 2)",
-         "have": sum(1 for v in vlist if v["status"] not in ("idea", "topic_selected", "script_draft", "escalated", "failed")
+         "have": sum(1 for v in vlist if v["status"] in ("script_final", "assets_done", *DONE_RENDER)
                      and (v["updated"] or "") >= week_start), "need": WEEK_TARGET["long"]},
         {"text": f"Kosten deze maand onder €{HARD_STOP:.0f}", "have": int(month_total < HARD_STOP), "need": 1},
     ]
@@ -268,33 +284,37 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
     # Live activiteit
     titles = {v["id"]: v["title"] for v in vlist}
     act = []
-    for d in db["decisions"]:
+    labels = {s["agent"]: s["label"] for d in DEPARTMENTS for s in d["staff"]}
+    for e in db["events"]:
+        who = EVENT_AGENT.get(e["agent"], e["agent"])
+        act.append({"at": e["at"], "who": labels.get(who, e["agent"]), "kind": "event",
+                    "text": e["message"] + (f" ({titles[e['video_id']]})" if e.get("video_id") in titles else "")})
+    for d in ([] if db["events"] else db["decisions"]):  # events bevat de besluiten al
         gate = {"niche": "Niche", "1": "Gate 1", "2": "Gate 2"}.get(str(d["gate"]), str(d["gate"]))
         act.append({"at": d["decided_at"], "who": "General Manager", "kind": "decision",
                     "text": f"{gate}: {d['decision']}"})
-    for c in db["costs"][-20:]:
-        act.append({"at": c["at"], "who": c["service"], "kind": "cost",
-                    "text": f"€{c['cost_eur_incl_vat']:.2f}".replace(".", ",")
-                    + (f" voor {titles.get(c['video_id'], c['video_id'])}" if c.get("video_id") else "")})
+    grouped: dict[tuple, dict] = {}
+    for c in db["costs"]:
+        key = (str(c["at"])[:13], c["service"], c.get("video_id"))  # per uur, dienst en video
+        g = grouped.setdefault(key, {"at": c["at"], "sum": 0.0, "n": 0})
+        g["at"], g["sum"], g["n"] = max(g["at"], c["at"]), g["sum"] + c["cost_eur_incl_vat"], g["n"] + 1
+    for (_, service, vid), g in grouped.items():
+        if g["sum"] <= 0:
+            continue  # gratis proefdraai of nulregel: geen ruis in de feed
+        act.append({"at": g["at"], "who": SERVICE_NL.get(service, service), "kind": "cost",
+                    "text": f"€{g['sum']:.2f}".replace(".", ",") + (f" ({g['n']}×)" if g["n"] > 1 else "")
+                    + (f" voor {titles.get(vid, vid)}" if vid else "")})
     for a in db["approvals"]:
         act.append({"at": a["decided_at"], "who": "Jim", "kind": "approval",
                     "text": f"{a['decision']}: {titles.get(a['video_id'], a['video_id'])}"})
     for v in vlist:
-        if v["updated"]:
+        if v["updated"] and not db["events"]:
             act.append({"at": v["updated"], "who": "Productie", "kind": "video", "text": f"{v['title']}: {v['status_nl']}"})
     act += git_log()
     act.sort(key=lambda a: norm_time(a["at"]), reverse=True)
 
-    evidence = {
-        "2": niche()["name"] != "Nog niet gekozen",
-        "3": any(v["status"] in ("rendered", "video_approved", "published") for v in vlist),
-        "4": (ROOT / "ops" / "integrations" / "telegram.py").exists(),
-        "6": any(v["status"] == "published" for v in vlist),
-    }
-    waiting = [v for v in vlist if v["status"] in ("rendered", "escalated")]
+    waiting = [v for v in vlist if v["status"] in ("awaiting_gate3", "escalated")]
     rm = roadmap()
-    for r in rm:
-        r["done"] = r["done"] or evidence.get(r["step"], False)
     return {
         "generated": now.isoformat(),
         "has_db": db_path.exists(),
@@ -306,6 +326,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                   "by_service": {k: round(v, 2) for k, v in sorted(by_service.items(), key=lambda x: -x[1])},
                   "limit": MONTH_LIMIT, "stop": HARD_STOP, "measured": bool(db["costs"])},
         "goals": goals,
+        "topics": [t["title"] for t in db["topics"]][:5],
         "activity": act[:14],
         "roadmap": rm,
         "decisions": decisions()[-6:][::-1],

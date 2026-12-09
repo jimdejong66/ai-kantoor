@@ -36,6 +36,19 @@ werkplaats om alles te bouwen en te onderhouden. Uitgebreid advies: zie het advi
 | 5 Analytics | Haiku | GOALS, sops/05, kostentabel |
 
 ## Status van een video
-idea → topic_selected (Gate 1, AI-overleg) → script_draft → script_final (Gate 2, AI-overleg) → assets_done → rendered → video_approved (Gate 3, Jim) → published.
+topic_selected (Gate 1, AI-overleg) → script_final (Gate 2, AI-overleg) → assets_done → rendered → awaiting_gate3 (privé op YouTube, bericht aan Jim) → video_approved (Gate 3, Jim) → published (ingepland via publishAt).
+Afwijkingen: `escalated` (overleg kwam er niet uit), `rejected` (Jim keurde af), `failed` (technische fout).
+
+## Code per workflow
+| Stap | Bestand | Wat |
+| --- | --- | --- |
+| 1 | `ops/workflows/wf1_topics.py` | 5 voorstellen (web search), critic scoort, GM kiest top 3 |
+| 2 | `ops/workflows/wf2_script.py` | bronnen, script, max 3 rondes fact-check + critic, metadata |
+| 3 | `ops/workflows/wf3_assets.py` | ElevenLabs-stem met woordtijden, fal.ai-beelden, kaarten/grafieken (`ops/media_engine/visuals.py`) |
+| 4 | `ops/workflows/wf4_render.py` | FFmpeg-montage (`ops/media_engine/render.py`): 16:9, 3 shorts 9:16, thumbnails, ondertitels |
+| 5 | `ops/workflows/wf5_gate3.py` | privé upload + Gate 3-bericht; `ops/bot.py` verwerkt Jims klik |
+| — | `ops/workflows/report.py` | weekrapport (Haiku) naar Telegram, leerpunten naar LEARNINGS.md |
+| — | `ops/run.py` | één commando: `init`, `tick`, `bot`, `report`, `status`, `demo` |
+Een systemd-timer draait elke 30 minuten `tick` (één stap, één video tegelijk); zie `deploy/`.
 Bij twijfel gaat een video naar `escalated` en krijgt Jim een bericht. Alleen de Telegram-bot zet `video_approved`, na Jims klik.
 Het overleg (voorsteller, criticus, fact-checker, GM als voorzitter) staat in `brain/sops/00-ai-overleg.md`; elk besluit komt in de tabel `ai_decisions`.

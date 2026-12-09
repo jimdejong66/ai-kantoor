@@ -73,6 +73,7 @@ header p{margin:4px 0 0;color:var(--mute)}
 .steps i{width:22px;height:22px;border-radius:50%;border:2px solid var(--tealdim);display:grid;place-items:center;font:600 11px Inter;font-style:normal;color:var(--mute)}
 .steps .done i{background:var(--teal);border-color:var(--teal);color:#06201b}
 .steps .next i{border-color:var(--warm);color:var(--warm)}
+.steps .half i{border-color:var(--teal);color:var(--ink);background:linear-gradient(90deg,var(--tealdim) 50%,transparent 50%)}
 .svc{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
 .svc .bar{height:8px;background:#0b1619;border-radius:4px;overflow:hidden}.svc .bar i{display:block;height:100%;background:var(--warm);border-radius:4px}
 .svc span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -163,7 +164,7 @@ $('office').innerHTML = D.departments.map((d, i) => `<div class="room">
     <div class="tip"><b>${esc(s.label)}</b>${s.model ? ` · model ${esc(s.model)}` : ''}<br>${esc(s.desc)}</div></div>`).join('')}</div></div>`).join('');
 
 $('waiting').innerHTML = D.waiting.length ? D.waiting.map(v => `<div class="wait"><b>${esc(v.title)}</b><br>
-  <small>${esc(v.status_nl)}. Goedkeuren gaat via Telegram (stap 4).</small></div>`).join('')
+  <small>${esc(v.status_nl)}. Je antwoordt via de Telegram-bot.</small></div>`).join('')
   : `<p class="empty">Niets. Jij hoeft pas iets te doen bij de eindvideo (Gate 3).</p>`;
 
 $('goals').innerHTML = D.goals.map(g => `<div class="goal ${g.have >= g.need ? 'ok' : ''}"><span class="box"></span>
@@ -176,17 +177,18 @@ $('projects').innerHTML = D.videos.length ? D.videos.map(v => `<div class="proj"
   <div class="meter"><i style="width:${v.pct}%"></i></div>
   <small>${esc(v.status_nl)}${v.words ? ` · ${v.words} woorden` : ''}${v.rounds ? ` · ${v.rounds} overlegrondes` : ''}${v.clips ? ` · ${v.clips} clips` : ''}</small></div>`).join('')
   : '<p class="empty">Nog geen video in productie.</p>';
+if (D.topics && D.topics.length) $('projects').innerHTML += `<p class="note" style="margin-top:12px"><b>Op de plank (Gate 1 gekozen):</b><br>${D.topics.map(esc).join('<br>')}</p>`;
 
 const svc = Object.entries(C.by_service), max = Math.max(1, ...svc.map(([, v]) => v));
-const names = {claude_pro: 'Claude Pro', anthropic: 'Claude API', elevenlabs: 'ElevenLabs', fal: 'fal.ai beelden', hetzner: 'Server'};
+const names = {claude_pro: 'Claude Pro', anthropic: 'Claude API', elevenlabs: 'ElevenLabs', fal: 'fal.ai beelden', hetzner: 'Server', youtube: 'YouTube'};
 $('costs').innerHTML = `<div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'warn' : ''}" style="height:12px"><i style="width:${pct}%"></i></div>
   <p class="note" style="margin:6px 0 12px">${eur(C.month)} van ${eur(C.stop)} harde stop · limiet ${eur(C.limit)}</p>` +
   svc.map(([k, v]) => `<div class="svc"><span>${esc(names[k] || k)}</span><span class="bar"><i style="width:${v / max * 100}%"></i></span><span>${eur(v)}</span></div>`).join('') +
   `<p class="note">${C.measured ? 'Gemeten kosten uit de database, plus vaste kosten.' : 'Nog geen gemeten API-kosten. Alleen het vaste abonnement staat erin.'}</p>`;
 
-const firstOpen = D.roadmap.findIndex(r => !r.done);
-$('steps').innerHTML = D.roadmap.map((r, i) => `<li class="${r.done ? 'done' : i === firstOpen ? 'next' : ''}"><i>${r.done ? '✓' : esc(/^\d+$/.test(r.step) ? r.step : 'F2')}</i>
-  <span>${esc(r.what)}${i === firstOpen ? ' <small style="color:var(--warm)">· nu</small>' : ''}</span></li>`).join('');
+const firstOpen = D.roadmap.some(r => r.half) ? -1 : D.roadmap.findIndex(r => !r.done);
+$('steps').innerHTML = D.roadmap.map((r, i) => `<li class="${r.done ? 'done' : r.half ? 'half' : i === firstOpen ? 'next' : ''}"><i>${r.done ? '✓' : esc(/^\d+$/.test(r.step) ? r.step : 'F2')}</i>
+  <span>${esc(r.what)}${r.half ? ' <small style="color:var(--warm)">· gebouwd, nog niet in gebruik</small>' : i === firstOpen ? ' <small style="color:var(--warm)">· nu</small>' : ''}</span></li>`).join('');
 
 $('decisions').innerHTML = D.decisions.map(d => `<div class="dec">${esc(d.what)}<br><small>${esc(d.date)} · ${esc(d.by)}</small></div>`).join('');
 

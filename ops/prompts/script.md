@@ -1,0 +1,17 @@
+Role: scriptwriter. Follow the procedure "retention-script" and brain/STYLEGUIDE.md.
+Topic: "{{title}}". Angle: {{angle}}. Affiliate idea: {{affiliate}}.
+Write ~2,000 words of English narration (it will be cut to ~1,800). Use ONLY facts from the sources below and cite them per scene.
+Rules: hook in the first 15 s without giving away the payoff; open loops; no stock phrases ("changed everything", "quiet genius", "three lessons");
+named real people only as silhouettes or labelled illustrations, never realistic likenesses; affiliate mention must say "affiliate link";
+end with a tease for a specific next video. Maximum {{max_images}} scenes of type "image"; use "map" and "chart" for the rest.
+
+Sources:
+{{sources}}
+
+Return JSON:
+{"title": "...", "scenes": [{"n": 1, "chapter": "Hook", "narration": "...", "sources": [1],
+  "visual": {"type": "image|map|chart", "prompt": "for image/map: what to draw, no text in image",
+             "labels": ["for map: place names to overlay"],
+             "chart": {"kind": "bar|line|timeline|quote|card", "title": "...", "data": [{"label": "...", "value": 0}], "source": "[n]"}}}],
+ "shorts": [{"from_scene": 1, "to_scene": 4, "hook": "..."}],
+ "affiliate": {"product": "...", "programme": "..."}}

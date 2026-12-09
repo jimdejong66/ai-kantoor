@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Kantoor - volgende productiestap
+
+[Service]
+Type=oneshot
+User=aikantoor
+WorkingDirectory=/home/aikantoor/ai-kantoor
+ExecStart=/home/aikantoor/ai-kantoor/.venv/bin/python -m ops.run tick
+Nice=10
+TimeoutStartSec=3h

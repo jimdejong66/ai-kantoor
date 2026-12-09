@@ -1,0 +1,145 @@
+"""Jim's Telegram bot. The ONLY place where Gate 3 is decided, and only by clicks from Jim's own Telegram account.
+
+Buttons:  ✅ Goedkeuren -> approval is stored, video + shorts get a publish time on the next fixed slot.
+          ❌ Afkeuren   -> stays private; Jim can send one line explaining why (stored as a learning).
+Commands: /status  /kosten  /stop (emergency stop for all paid work)  /start (resume)  /help
+"""
+import datetime as dt
+import json
+import time
+
+from ops.integrations import telegram, youtube
+from ops.workflows import config, costs, db
+
+HELP = ("Commando's:\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
+        "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
+PENDING_NOTE = config.DATA / "pending_note.json"
+
+
+def next_slot(after: dt.datetime) -> dt.datetime:
+    """Next free long-form slot (PUBLISH_DAYS at PUBLISH_HOUR_UTC), skipping slots already taken."""
+    with db.connect() as con:
+        taken = {r[0] for r in con.execute("SELECT publish_at FROM videos WHERE publish_at IS NOT NULL")}
+    day = after.replace(hour=config.PUBLISH_HOUR_UTC, minute=0, second=0, microsecond=0)
+    for _ in range(60):
+        if day > after + dt.timedelta(hours=2) and day.weekday() in config.PUBLISH_DAYS \
+                and day.strftime("%Y-%m-%dT%H:%M:%SZ") not in taken:
+            return day
+        day += dt.timedelta(days=1)
+    return after + dt.timedelta(days=1)
+
+
+def approve(video_id: str) -> str:
+    v = db.video(video_id)
+    if not v or v["status"] != "awaiting_gate3":
+        return "Deze video wacht niet (meer) op goedkeuring."
+    db.record_jim_approval(video_id, "approved")
+    db.set_status(video_id, "video_approved")
+    slot = next_slot(dt.datetime.now(dt.timezone.utc).replace(tzinfo=None))
+    at = slot.strftime("%Y-%m-%dT%H:%M:%SZ")
+    ids = json.loads((config.DATA / video_id / "final" / "youtube.json").read_text())
+    youtube.set_public(ids["main"], at)
+    for i, sid in enumerate(ids.get("shorts", []), 1):
+        youtube.set_public(sid, (slot + dt.timedelta(days=i, hours=-2)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    db.set_status(video_id, "published", publish_at=at)
+    db.event("general-manager", f"Jim keurde goed; ingepland op {at}", video_id)
+    local = slot.replace(tzinfo=dt.timezone.utc).astimezone().strftime("%A %d %B %H:%M")
+    return f"✅ Goedgekeurd. Video gaat live op {local} (servertijd); shorts de dagen erna."
+
+
+def reject(video_id: str) -> str:
+    v = db.video(video_id)
+    if not v or v["status"] != "awaiting_gate3":
+        return "Deze video wacht niet (meer) op goedkeuring."
+    db.record_jim_approval(video_id, "rejected")
+    db.set_status(video_id, "rejected")
+    PENDING_NOTE.write_text(json.dumps({"video_id": video_id, "at": time.time()}))
+    db.event("general-manager", "Jim keurde af; video blijft privé", video_id)
+    return "❌ Afgekeurd, de video blijft privé. Wil je in één zin zeggen waarom? Dan leert het team ervan."
+
+
+def save_note(text: str) -> str | None:
+    if not PENDING_NOTE.exists():
+        return None
+    info = json.loads(PENDING_NOTE.read_text())
+    PENDING_NOTE.unlink()
+    if time.time() - info["at"] > 3600:
+        return None
+    with db.connect() as con:
+        con.execute("UPDATE approvals SET note = ? WHERE id = (SELECT MAX(id) FROM approvals WHERE video_id = ?)",
+                    (text, info["video_id"]))
+    entry = (f"\n## {dt.date.today().isoformat()} — Gate 3 rejected: {info['video_id']}\n"
+             f"- Source: Jim (Telegram)\n- Observation: {text}\n- Proposal: team to discuss in next Gate 2 round\n"
+             f"- Confidence: confirmed by Jim\n- Status: proposed\n")
+    with open(config.ROOT / "brain" / "LEARNINGS.md", "a") as f:
+        f.write(entry)
+    return "Dank je, opgeslagen als les voor het team."
+
+
+def status_text() -> str:
+    rows = db.videos()
+    if not rows:
+        return "Nog geen video's."
+    lines = [f"• {r['title'][:50]} – {r['status']}" + (f" ({r['publish_at']})" if r["publish_at"] else "")
+             for r in rows[-10:]]
+    stop = "\n⛔ Noodstop staat AAN." if config.STOP_FLAG.exists() else ""
+    return "Laatste video's:\n" + "\n".join(lines) + stop
+
+
+def costs_text() -> str:
+    with db.connect() as con:
+        per = con.execute("SELECT service, ROUND(SUM(cost_eur_incl_vat),2) FROM costs "
+                          "WHERE strftime('%Y-%m', at) = strftime('%Y-%m','now') GROUP BY service").fetchall()
+    fixed = "\n".join(f"• {k}: €{v:.2f} (vast)" for k, v in config.FIXED_MONTHLY_EUR.items())
+    var = "\n".join(f"• {s}: €{c:.2f}" for s, c in per) or "• nog niets"
+    return (f"Kosten deze maand (incl. btw)\n{fixed}\n{var}\n"
+            f"Totaal: €{costs.month_total_eur():.2f} van max €{config.MONTHLY_HARD_STOP_EUR:.0f}")
+
+
+def handle(update: dict) -> None:
+    if not telegram.is_owner(update):
+        return  # strangers get no answer at all
+    if "callback_query" in update:
+        q = update["callback_query"]
+        kind, decision, video_id = (q.get("data", "") + "::").split(":")[:3]
+        if kind == "g3":
+            msg = approve(video_id) if decision == "ok" else reject(video_id) if decision == "no" else "?"
+            telegram.answer_callback(q["id"], msg[:190])
+            telegram.send(msg)
+        return
+    text = (update.get("message", {}).get("text") or "").strip()
+    if text.startswith("/stop"):
+        config.STOP_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        config.STOP_FLAG.touch()
+        telegram.send("⛔ Noodstop aan. Er worden geen betaalde stappen meer gezet. /start om verder te gaan.")
+    elif text.startswith("/start"):
+        config.STOP_FLAG.unlink(missing_ok=True)
+        telegram.send("▶️ Het team werkt weer.\n\n" + HELP)
+    elif text.startswith("/status"):
+        telegram.send(status_text())
+    elif text.startswith("/kosten"):
+        telegram.send(costs_text())
+    elif text.startswith("/"):
+        telegram.send(HELP)
+    elif text:
+        telegram.send(save_note(text) or HELP)
+
+
+def main() -> None:
+    db.init()
+    offset = 0
+    print("Bot draait. Stoppen met Ctrl+C.")
+    while True:
+        try:
+            for u in telegram.updates(offset):
+                offset = u["update_id"] + 1
+                handle(u)
+        except Exception as e:  # keep running; systemd restarts on crashes anyway
+            print("bot-fout:", e)
+            time.sleep(10)
+        if config.mock("telegram"):
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
