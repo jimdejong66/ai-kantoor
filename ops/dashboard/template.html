@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Operations Center</title>
+<meta name="claude:search" content="Dashboard van een virtueel AI-kantoor voor een YouTube-mediabedrijf. Toont de AI-medewerkers per afdeling aan hun bureau, wie aan het werk is, live activiteit, kosten tegen het maandbudget, weekdoelen, video's in productie en de voortgang van de roadmap. Donkere nachtelijke kantoorstijl met kleine robots, vergelijkbaar met een operations center of control room.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: rustig controlecentrum, 's avonds; eerst wie werkt en wat het kost
+   IDEA: plattegrond van een kantoorverdieping met glazen afdelingen en bureaus
+   PICTURE: vier afdelingen met robotjes aan bureaus; lege bureaus voor wie nog komt
+   COLOUR and TYPE: diep groenblauw, teal voor "aan het werk", warm bureaulicht; Outfit + Inter
+   LAYOUT: kopregel + kerncijfers, kantoor met zijkolom (doelen, wacht op Jim), daarna activiteit, projecten, groei */
+:root{color-scheme:dark;--bg:#0a1417;--panel:#101e22;--panel2:#142a2f;--line:#1f3a40;--ink:#e6f2f0;--mute:#8fa8a6;--teal:#3fd6bd;--tealdim:#1d6b61;--warm:#f0b46a;--red:#ff6b5e;--wood:#5a3a26}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#12313a 0,transparent 60%),var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;margin:0;line-height:1.1;font-weight:600}
+.wrap{max-width:1360px;margin:0 auto;padding:20px max(3vw,14px) 40px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin-bottom:18px}
+header h1{font-size:clamp(26px,3.2vw,38px);text-wrap:balance}
+header p{margin:4px 0 0;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--mute);white-space:nowrap}
+.chip b{color:var(--ink);font-weight:600}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--teal);margin-right:6px;box-shadow:0 0 8px var(--teal)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi .n{font:700 clamp(24px,3vw,32px)/1 Outfit,sans-serif;white-space:nowrap}
+.kpi .l{color:var(--mute);font-size:13px;margin-top:6px}
+.meter{height:8px;border-radius:4px;background:#0b1619;margin-top:10px;position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--teal)}
+.meter.warn i{background:var(--warm)}.meter.stop i{background:var(--red)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}
+.office{background:linear-gradient(#0f2227,#0c191d);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;position:relative}
+.room{border:1px solid #2a4f57;border-radius:14px;background:linear-gradient(180deg,rgba(63,214,189,.06),rgba(0,0,0,.15));padding:12px 12px 6px;position:relative}
+.room.wide{grid-column:1/-1}
+.room h2{font-size:17px}.room .sub{color:var(--mute);font-size:12.5px;margin:2px 0 10px}
+.desks{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.desk{text-align:center;padding:6px 4px 8px;border-radius:12px;position:relative;cursor:default}
+.desk svg{width:100%;max-width:120px;height:auto;display:block;margin:0 auto}
+.desk .nm{display:inline-block;font:600 12.5px/1.2 Inter,sans-serif;background:#0b1619;border:1px solid var(--line);border-radius:6px;padding:4px 8px;margin-top:4px}
+.desk .st{font-size:12px;color:var(--mute);margin-top:4px;min-height:1.5em}
+.desk.bezig .nm{border-color:var(--teal);color:var(--teal)}
+.desk.gepland{opacity:.55}.desk.gepland .nm{border-style:dashed}
+.desk:hover .tip,.desk:focus .tip{display:block}
+.tip{display:none;position:absolute;z-index:5;left:50%;top:100%;transform:translateX(-50%);width:230px;background:#08110f;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12.5px;text-align:left;color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.eye{fill:var(--teal)}.desk.gepland .eye{fill:#3b5155}.desk.standby .eye{fill:#7ab8ae}
+@media (prefers-reduced-motion:no-preference){.desk.bezig .screen{animation:glow 1.6s ease-in-out infinite alternate}@keyframes glow{to{fill:#3fd6bd}}}
+.side{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h3{font-size:17px;margin-bottom:10px}
+.goal{display:flex;gap:10px;align-items:flex-start;padding:6px 0}
+.box{flex:none;width:18px;height:18px;border-radius:5px;border:2px solid var(--tealdim);margin-top:2px;display:grid;place-items:center}
+.goal.ok .box{background:var(--teal);border-color:var(--teal)}
+.goal.ok .box::after{content:"";width:5px;height:9px;border:solid #06201b;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.goal small{color:var(--mute);display:block}
+.wait{padding:10px;border-radius:10px;background:#1d1a12;border:1px solid #5b4626;margin-bottom:8px}
+.empty{color:var(--mute);font-size:14px}
+.row3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:16px;margin-top:16px}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid #16292d;font-size:13.5px}
+.feed li:last-child{border:0}
+.feed time{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.feed b{font-weight:600}.feed .k-decision b{color:var(--teal)}.feed .k-cost b{color:var(--warm)}
+.proj{padding:8px 0}
+.proj .t{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.proj .t span:last-child{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.proj small{color:var(--mute)}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;padding:5px 0;font-size:13.5px;align-items:start}
+.steps i{width:22px;height:22px;border-radius:50%;border:2px solid var(--tealdim);display:grid;place-items:center;font:600 11px Inter;font-style:normal;color:var(--mute)}
+.steps .done i{background:var(--teal);border-color:var(--teal);color:#06201b}
+.steps .next i{border-color:var(--warm);color:var(--warm)}
+.svc{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.svc .bar{height:8px;background:#0b1619;border-radius:4px;overflow:hidden}.svc .bar i{display:block;height:100%;background:var(--warm);border-radius:4px}
+.svc span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{color:var(--mute);font-size:12.5px;margin-top:8px}
+.dec{font-size:13.5px;padding:6px 0;border-bottom:1px solid #16292d}.dec:last-child{border:0}.dec small{color:var(--mute)}
+footer{color:var(--mute);font-size:12.5px;margin-top:20px}
+@media(max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.office{grid-template-columns:minmax(0,1fr)}.row3{grid-template-columns:minmax(0,1fr)}.desks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bot" viewBox="0 0 120 100">
+    <ellipse cx="60" cy="94" rx="50" ry="5" fill="#000" opacity=".35"/>
+    <line x1="60" y1="8" x2="60" y2="16" stroke="#cfdad8" stroke-width="2"/><circle cx="60" cy="7" r="3" class="eye"/>
+    <rect x="38" y="15" width="44" height="34" rx="14" fill="#e9f0ef"/>
+    <rect x="38" y="36" width="44" height="13" rx="6" fill="#c9d5d3"/>
+    <rect x="44" y="21" width="32" height="18" rx="8" fill="#0d1b1f"/>
+    <circle cx="53" cy="30" r="3.4" class="eye"/><circle cx="67" cy="30" r="3.4" class="eye"/>
+    <rect x="42" y="49" width="36" height="20" rx="9" fill="#dfe8e6"/>
+    <rect x="8" y="64" width="104" height="10" rx="3" fill="#6b4630"/><rect x="8" y="64" width="104" height="2.5" rx="1" fill="#93664a"/>
+    <rect x="16" y="74" width="5" height="20" fill="#3e2a1d"/><rect x="99" y="74" width="5" height="20" fill="#3e2a1d"/>
+    <rect x="70" y="42" width="34" height="22" rx="3" fill="#1b2b30"/><rect x="72.5" y="44.5" width="29" height="17" rx="1.5" class="screen" fill="#1e5a52"/>
+    <rect x="84" y="62" width="6" height="3" fill="#1b2b30"/>
+    <rect x="22" y="57" width="10" height="7" rx="1.5" fill="#f0b46a" opacity=".85"/>
+  </symbol>
+</svg>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AI Operations Center</h1>
+      <p id="sub">Het virtuele kantoor van Jim</p>
+    </div>
+    <div class="chips" id="chips"></div>
+  </header>
+  <section class="kpis" id="kpis"></section>
+  <div class="grid">
+    <section class="office" id="office" aria-label="Kantoor"></section>
+    <aside class="side">
+      <div class="card"><h3>Wacht op Jim</h3><div id="waiting"></div></div>
+      <div class="card"><h3>Doelen deze week</h3><div id="goals"></div></div>
+    </aside>
+  </div>
+  <div class="row3">
+    <div class="card"><h3>Live activiteit</h3><ul class="feed" id="feed"></ul></div>
+    <div class="card"><h3>Actieve projecten</h3><div id="projects"></div></div>
+    <div class="card"><h3>Kosten deze maand</h3><div id="costs"></div></div>
+  </div>
+  <div class="row3" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <div class="card"><h3>Zo groeit het kantoor</h3><ol class="steps" id="steps"></ol></div>
+    <div class="card"><h3>Laatste besluiten</h3><div id="decisions"></div></div>
+  </div>
+  <footer id="foot"></footer>
+</div>
+<script>
+{
+const D = /*__DATA__*/null;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => '€' + Number(n || 0).toFixed(2).replace('.', ',');
+const $ = id => document.getElementById(id);
+const tz = 'Europe/Amsterdam';
+const fmtTime = iso => { const t = new Date(iso); if (isNaN(t)) return '';
+  const day = t.toLocaleDateString('nl-NL', {timeZone: tz}); const now = new Date().toLocaleDateString('nl-NL', {timeZone: tz});
+  return day === now ? t.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit', timeZone: tz})
+                     : t.toLocaleDateString('nl-NL', {day: 'numeric', month: 'short', timeZone: tz}); };
+const gen = new Date(D.generated);
+
+$('sub').textContent = 'Het virtuele kantoor van Jim · niche: ' + D.niche.name;
+$('chips').innerHTML = `<span class="chip"><span class="dot"></span>${D.has_db ? 'Pijplijn gekoppeld' : 'Pijplijn nog niet actief'}</span>
+  <span class="chip">Bijgewerkt <b>${esc(gen.toLocaleString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz}))}</b></span>`;
+
+const C = D.costs, pct = Math.min(100, C.month / C.stop * 100);
+const busyN = D.departments.flatMap(d => d.staff).filter(s => s.state === 'bezig').length;
+$('kpis').innerHTML = [
+  [`${D.counts.staff}`, `AI-medewerkers actief · ${D.counts.planned} op komst`],
+  [`${busyN}`, `nu aan het werk · ${D.counts.depts} afdelingen`],
+  [`${D.counts.videos}`, `video's in het systeem`],
+  [eur(C.month), `deze maand van €${C.stop} (stop) · vandaag ${eur(C.today)}`, pct]
+].map(([n, l, p]) => `<div class="kpi"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div>${p === undefined ? '' :
+  `<div class="meter ${p >= 100 ? 'stop' : p >= 80 ? 'warn' : ''}" role="img" aria-label="${Math.round(p)}% van de kostenstop"><i style="width:${p}%"></i></div>`}</div>`).join('');
+
+const stateTxt = s => s.state === 'bezig' ? 'Aan de beurt: ' + s.task : s.state === 'gepland' ? `Komt in stap ${s.step}` : 'Standby';
+$('office').innerHTML = D.departments.map((d, i) => `<div class="room">
+  <h2>${esc(d.name)}</h2><div class="sub">${esc(d.sub)}</div>
+  <div class="desks">${d.staff.map(s => `<div class="desk ${s.state}" tabindex="0">
+    <svg viewBox="0 0 120 100" role="img" aria-label="${esc(s.label)}"><use href="#bot"/></svg>
+    <div class="nm">${esc(s.label)}</div><div class="st">${esc(stateTxt(s))}</div>
+    <div class="tip"><b>${esc(s.label)}</b>${s.model ? ` · model ${esc(s.model)}` : ''}<br>${esc(s.desc)}</div></div>`).join('')}</div></div>`).join('');
+
+$('waiting').innerHTML = D.waiting.length ? D.waiting.map(v => `<div class="wait"><b>${esc(v.title)}</b><br>
+  <small>${esc(v.status_nl)}. Goedkeuren gaat via Telegram (stap 4).</small></div>`).join('')
+  : `<p class="empty">Niets. Jij hoeft pas iets te doen bij de eindvideo (Gate 3).</p>`;
+
+$('goals').innerHTML = D.goals.map(g => `<div class="goal ${g.have >= g.need ? 'ok' : ''}"><span class="box"></span>
+  <div>${esc(g.text)}<small>${g.need > 1 ? `${g.have} van ${g.need}` : (g.have >= g.need ? 'gehaald' : 'nog niet')}</small></div></div>`).join('');
+
+$('feed').innerHTML = D.activity.length ? D.activity.map(a => `<li class="k-${esc(a.kind)}"><time>${esc(fmtTime(a.at))}</time>
+  <span><b>${esc(a.who)}</b> · ${esc(a.text)}</span></li>`).join('') : '<li class="empty">Nog geen activiteit.</li>';
+
+$('projects').innerHTML = D.videos.length ? D.videos.map(v => `<div class="proj"><div class="t"><span>${esc(v.title)}</span><span>${v.pct}%</span></div>
+  <div class="meter"><i style="width:${v.pct}%"></i></div>
+  <small>${esc(v.status_nl)}${v.words ? ` · ${v.words} woorden` : ''}${v.rounds ? ` · ${v.rounds} overlegrondes` : ''}${v.clips ? ` · ${v.clips} clips` : ''}</small></div>`).join('')
+  : '<p class="empty">Nog geen video in productie.</p>';
+
+const svc = Object.entries(C.by_service), max = Math.max(1, ...svc.map(([, v]) => v));
+const names = {claude_pro: 'Claude Pro', anthropic: 'Claude API', elevenlabs: 'ElevenLabs', fal: 'fal.ai beelden', hetzner: 'Server'};
+$('costs').innerHTML = `<div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'warn' : ''}" style="height:12px"><i style="width:${pct}%"></i></div>
+  <p class="note" style="margin:6px 0 12px">${eur(C.month)} van ${eur(C.stop)} harde stop · limiet ${eur(C.limit)}</p>` +
+  svc.map(([k, v]) => `<div class="svc"><span>${esc(names[k] || k)}</span><span class="bar"><i style="width:${v / max * 100}%"></i></span><span>${eur(v)}</span></div>`).join('') +
+  `<p class="note">${C.measured ? 'Gemeten kosten uit de database, plus vaste kosten.' : 'Nog geen gemeten API-kosten. Alleen het vaste abonnement staat erin.'}</p>`;
+
+const firstOpen = D.roadmap.findIndex(r => !r.done);
+$('steps').innerHTML = D.roadmap.map((r, i) => `<li class="${r.done ? 'done' : i === firstOpen ? 'next' : ''}"><i>${r.done ? '✓' : esc(/^\d+$/.test(r.step) ? r.step : 'F2')}</i>
+  <span>${esc(r.what)}${i === firstOpen ? ' <small style="color:var(--warm)">· nu</small>' : ''}</span></li>`).join('');
+
+$('decisions').innerHTML = D.decisions.map(d => `<div class="dec">${esc(d.what)}<br><small>${esc(d.date)} · ${esc(d.by)}</small></div>`).join('');
+
+$('foot').textContent = `${D.counts.steps_done} van ${D.counts.steps} roadmapstappen klaar. Dit scherm leest alleen gegevens; vernieuwen met: python3 ops/dashboard/build.py --open`;
+}
+</script>
+</body>
+</html>

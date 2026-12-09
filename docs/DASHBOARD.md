@@ -1,0 +1,26 @@
+# Dashboard "AI Operations Center"
+
+Eén pagina die laat zien hoe het kantoor ervoor staat: medewerkers per afdeling, wie aan de beurt is,
+live activiteit, kosten tegen het budget, weekdoelen, video's in productie en de roadmap.
+
+## Bekijken op je Mac
+```
+python3 ops/dashboard/build.py --open
+```
+Dit maakt `data/dashboard/index.html` en opent hem in je browser. Geen installatie, geen kosten, geen account.
+
+## Hoe het vanzelf groeit
+Het script leest alleen wat er al is en schrijft niets terug:
+- medewerkers uit `.claude/agents/`; geplande medewerkers (beeld, stem, montage, Telegram, publisher)
+  worden vanzelf actief zodra hun bestand in `ops/` bestaat (zie `DEPARTMENTS` in `ops/dashboard/build.py`)
+- niche, besluiten en roadmap uit `brain/` en `docs/`
+- video's, kosten, AI-besluiten, clips en goedkeuringen uit `data/state.db` zodra de pijplijn die vult
+- taakmappen `data/<video-id>/` met `script.md` en `deliberation.md`
+- de laatste commits als kantoorlogboek
+
+De pijplijn roept na elke stap `python3 ops/dashboard/build.py` aan (of `build()` + `render()` vanuit Python),
+dan is het scherm altijd bij. Extra mappen meenemen: `--extra <map>` of de variabele `DASHBOARD_EXTRA`.
+
+## Wat het (nog) niet doet
+- Goedkeuren gebeurt niet hier maar via Telegram (stap 4). Het dashboard toont alleen wat op Jim wacht.
+- Geen hosting: het is een lokaal bestand. Een online versie of live verversen kan later (stap 5/8), alleen met Jims akkoord als het geld kost.

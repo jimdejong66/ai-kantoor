@@ -13,7 +13,8 @@ De workflows (`ops/`) en de Telegram-bot volgen vanaf stap 3; zie `docs/ROADMAP.
 | `.claude/skills/` | retention-script, fact-check, youtube-seo, cost-report |
 | `.claude/hooks/guard.py` | Blokkeert publiceren, goedkeuren, aankopen en budgetwijzigingen door Claude |
 | `ops/` | Workflows, FFmpeg-engine, API-koppelingen, databaseschema, prompts |
-| `docs/` | ARCHITECTURE (keuzes en waarom), ROADMAP, RUNBOOK |
+| `docs/` | ARCHITECTURE (keuzes en waarom), ROADMAP, RUNBOOK, DASHBOARD |
+| `ops/dashboard/` | Dashboard "AI Operations Center": `python3 ops/dashboard/build.py --open` |
 | `.env.example` | Welke sleutels later nodig zijn (echte waarden in `.env`, nooit committen) |
 
 ## Zelf in gebruik nemen op je Mac
