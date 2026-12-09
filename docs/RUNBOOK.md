@@ -34,7 +34,10 @@ Snelle controles: `python -m tests.test_core`.
 ## Eenmalige installatie
 Claude doet het technische deel; Jim doet alleen de stappen met betaalgegevens of inloggen.
 1. **Accounts** (zie het abonnementenoverzicht): Anthropic API, ElevenLabs, fal.ai, Hetzner, Google Cloud, Telegram-bot.
-2. **Server**: Hetzner CX33, Ubuntu 24.04, met je SSH-sleutel. Dan `bash deploy/setup_server.sh <repo-url>` als root.
+2. **Server**: Hetzner CPX12 (CX33 was niet leverbaar, dec 2026), Ubuntu 24.04, met je SSH-sleutel. Dan als root:
+   - `ssh-keygen -t ed25519 -f /root/.ssh/github -N "" -q && cat /root/.ssh/github.pub` → als alleen-lezen deploy key in GitHub zetten
+   - `GIT_SSH_COMMAND="ssh -i /root/.ssh/github -o StrictHostKeyChecking=accept-new" git clone git@github.com:jimdejong66/ai-kantoor.git /home/aikantoor/ai-kantoor`
+   - `bash /home/aikantoor/ai-kantoor/deploy/setup_server.sh`
    De server heeft een "deploy key" (alleen-lezen) op GitHub nodig om de privé-repository op te halen.
 3. **Sleutels**: vul `.env` op de server in (`nano /home/aikantoor/ai-kantoor/.env`). Nooit in chat of e-mail plakken.
 4. **YouTube koppelen** (op je Mac, want er opent een browser):

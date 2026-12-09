@@ -64,7 +64,7 @@ PACKAGE_CAP_EUR = float(os.environ.get("PACKAGE_CAP_EUR", "7.10"))
 FIXED_MONTHLY_EUR = {
     "claude_pro": float(os.environ.get("FIXED_CLAUDE_PRO_EUR", "20.80")),
     "elevenlabs_creator": float(os.environ.get("FIXED_ELEVENLABS_EUR", "22.90")),
-    "hetzner_cx33": float(os.environ.get("FIXED_HETZNER_EUR", "10.90")),
+    "hetzner_cpx12": float(os.environ.get("FIXED_HETZNER_EUR", "14.51")),
 }
 # Creator plan (checked 2026-12-09 on the signup page): 121,000 credits per month.
 # multilingual_v2 / v3 cost 1 credit per character; flash / turbo models cost 0.5 (cheaper, slightly flatter voice).
@@ -74,7 +74,7 @@ ELEVENLABS_CREDITS_PER_CHAR = 0.5 if ("flash" in ELEVENLABS_MODEL or "turbo" in 
 
 # Production
 VIDEOS_PER_WEEK = int(os.environ.get("VIDEOS_PER_WEEK", "3"))
-MAX_AI_IMAGES = int(os.environ.get("MAX_AI_IMAGES", "40"))
+MAX_AI_IMAGES = int(os.environ.get("MAX_AI_IMAGES", "32"))
 IMAGE_GEN_SIZE = (1024, 576)  # <= 1 MP, billed as 1 MP; upscaled locally to 1080p
 VIDEO_SIZE = (1920, 1080)
 SHORT_SIZE = (1080, 1920)
