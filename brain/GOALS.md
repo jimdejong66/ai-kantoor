@@ -11,18 +11,19 @@ or 20M qualified Shorts views in 90 days. Fan funding: 500 subscribers plus 3,00
 Source: https://support.google.com/youtube/answer/12843009
 
 ## Budget (strict)
-- One-off start-up costs: max €150.
-- Monthly: max €100, including the Claude subscription.
+- One-off start-up costs: max €150, including VAT.
+- Monthly: max €100, including VAT (21%) and the Claude subscription.
 
-| Item | Estimate €/month |
+| Item | Estimate €/month incl. VAT |
 | --- | --- |
-| Claude Pro (Claude Code) | ~17 |
-| Hetzner CX33 VPS + IPv4 | ~10 |
-| ElevenLabs Creator | ~19 |
-| AI images (fal.ai, ~40 per video, ≤1 MP) | ~10 |
-| Claude API (Sonnet/Haiku) | ~10 |
-| Buffer | 15 |
-| **Total** | **~81** |
+| Claude Pro (Claude Code) | ~21 |
+| ElevenLabs Creator | ~23 |
+| Hetzner CX33 VPS + IPv4 | ~12 |
+| AI images (fal.ai, ~40 per video, ≤1 MP) | ~12 |
+| Claude API (Sonnet/Haiku) | ~12 |
+| **Subtotal** | **~80** |
+| Buffer | ~20 |
 
-Hard stop in code: the pipeline pauses at €90 API + usage spend in a calendar month and asks Jim.
+Image volume: ~40 AI images per video plus code-made maps and charts, for the test phase (Jim, 9 Dec 2026).
+Hard stop in code: the pipeline pauses and asks Jim when total spend this calendar month (incl. VAT) reaches €90.
 Estimates are replaced by measured costs after the first test video.
