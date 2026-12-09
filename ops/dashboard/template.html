@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Operations Center</title>
+<meta name="claude:search" content="Dashboard van een virtueel AI-kantoor voor een YouTube-mediabedrijf, getekend als een avondlijk kantoor met glazen afdelingen, een directiekamer en robotjes aan bureaus met naamlabels. Toont wie aan de beurt is, live activiteit, kosten tegen het maandbudget, weekdoelen, video's in productie en de roadmap. Lijkt op een operations center of control room in illustratiestijl.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: rustig controlecentrum 's avonds; eerst het kantoor, dan de cijfers
+   IDEA: doorsnede van een kantoorverdieping: glazen afdelingen, directiekamer boven, stad achter de ramen
+   PICTURE: getekende scène met robotjes aan bureaus, lampjes, planten; lege bureaus voor wie nog komt
+   COLOUR and TYPE: nachtblauw, warm hout en lamplicht, teal voor "aan de beurt"; Outfit + Inter
+   LAYOUT: kopbalk, scène over de volle breedte, daaronder overzicht, activiteit, projecten en groei */
+:root{color-scheme:dark;--bg:#081117;--panel:#0e1a21;--line:#1f343d;--ink:#e8f1f2;--mute:#8ea4aa;--teal:#3fd6bd;--tealdim:#1d6b61;--warm:#f2b66b;--red:#ff6b5e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;margin:0;line-height:1.1;font-weight:600}
+.wrap{max-width:1600px;margin:0 auto;padding:14px max(2vw,12px) 36px}
+header{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.brand{display:flex;gap:14px;align-items:center}
+.brand svg{flex:none}
+header h1{font-size:clamp(24px,2.6vw,34px)}
+header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--mute);white-space:nowrap}
+.chip b{color:var(--ink);font-weight:600}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--teal);margin-right:6px;box-shadow:0 0 8px var(--teal)}
+.dot.off{background:var(--warm);box-shadow:0 0 8px var(--warm)}
+.scene{border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#0a141b}
+.scene .scroll{overflow-x:auto}
+.scene svg{display:block;width:100%;min-width:980px;height:auto}
+.scene text{font-family:Inter,sans-serif}
+.lbl{font:600 13px Inter,sans-serif;fill:#eef6f6}
+.sml{font:500 11.5px Inter,sans-serif;fill:#9fb5b9}
+.ttl{font:600 21px Outfit,sans-serif;fill:#f4fbfb}
+.desk-g{cursor:default}
+.desk-g:hover .hl,.desk-g:focus .hl{stroke:var(--teal);stroke-width:2}
+@media (prefers-reduced-motion:no-preference){
+ .busy .scr{animation:glow 1.4s ease-in-out infinite alternate}@keyframes glow{from{fill:#1e5a52}to{fill:#62f0d6}}
+ .busy .tp circle{animation:tp 1.2s infinite}.busy .tp circle:nth-child(2){animation-delay:.2s}.busy .tp circle:nth-child(3){animation-delay:.4s}
+ @keyframes tp{0%,100%{opacity:.25}50%{opacity:1}}}
+.tip{position:fixed;z-index:9;pointer-events:none;max-width:260px;background:#06100e;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none}
+.row{display:grid;gap:14px;margin-top:14px}
+.r1{grid-template-columns:1.05fr 1.25fr 1fr}
+.r2{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h3{font-size:17px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tile{background:#0b151b;border:1px solid var(--line);border-radius:12px;padding:12px 8px;text-align:center}
+.tile svg{display:block;margin:0 auto 6px}
+.tile .n{font:700 clamp(20px,2vw,26px)/1 Outfit,sans-serif;white-space:nowrap}
+.tile .l{color:var(--mute);font-size:12px;margin-top:4px}
+.meter{height:8px;border-radius:4px;background:#07100f;position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--teal)}
+.meter.warn i{background:var(--warm)}.meter.stop i{background:var(--red)}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #15272e;font-size:13.5px}
+.feed li:last-child{border:0}
+.feed time{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.feed b{font-weight:600}.feed .k-decision b{color:var(--teal)}.feed .k-cost b{color:var(--warm)}
+.proj{display:grid;grid-template-columns:minmax(0,1fr) 110px 40px;gap:10px;align-items:center;padding:7px 0;font-size:14px}
+.proj span:last-child{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.proj small{display:block;color:var(--mute);font-size:12px}
+.wait{padding:10px;border-radius:10px;background:#1d1a12;border:1px solid #5b4626;margin-bottom:8px;font-size:14px}
+.empty{color:var(--mute);font-size:14px;margin:0}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;padding:4px 0;font-size:13.5px}
+.steps i{width:22px;height:22px;border-radius:50%;border:2px solid var(--tealdim);display:grid;place-items:center;font:600 11px Inter;font-style:normal;color:var(--mute)}
+.steps .done i{background:var(--teal);border-color:var(--teal);color:#06201b}
+.steps .half i{border-color:var(--teal);color:var(--ink);background:linear-gradient(90deg,var(--tealdim) 50%,transparent 50%)}
+.steps .next i{border-color:var(--warm);color:var(--warm)}
+.svc{display:grid;grid-template-columns:100px minmax(0,1fr) 62px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.svc .bar{height:8px;background:#07100f;border-radius:4px;overflow:hidden}.svc .bar i{display:block;height:100%;background:var(--warm);border-radius:4px}
+.svc span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{color:var(--mute);font-size:12.5px;margin:8px 0 0}
+.dec{font-size:13.5px;padding:6px 0;border-bottom:1px solid #15272e}.dec:last-child{border:0}.dec small{color:var(--mute)}
+footer{color:var(--mute);font-size:12.5px;margin-top:16px}
+@media(max-width:1200px){.r1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.r1>:first-child{grid-column:1/-1}.r2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:700px){.r1,.r2{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.proj{grid-template-columns:minmax(0,1fr) 70px 36px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="12" width="6" height="22" rx="3" fill="#3fd6bd"/><rect x="17" y="4" width="6" height="32" rx="3" fill="#3fd6bd"/><rect x="30" y="12" width="6" height="22" rx="3" fill="#3fd6bd" opacity=".6"/></svg>
+      <div><h1>AI Operations Center</h1><p id="sub">Het virtuele kantoor van Jim</p></div>
+    </div>
+    <div class="chips" id="chips"></div>
+  </header>
+  <section class="scene" aria-label="Het kantoor"><div class="scroll"><svg id="office" viewBox="0 0 1600 880" role="img" aria-label="Kantoor met AI-medewerkers per afdeling"></svg></div></section>
+  <div class="row r1">
+    <div class="card"><h3>Kantooroverzicht</h3><div class="tiles" id="tiles"></div></div>
+    <div class="card"><h3><span class="dot"></span>Live activiteit</h3><ul class="feed" id="feed"></ul></div>
+    <div class="card"><h3>Actieve projecten</h3><div id="projects"></div></div>
+  </div>
+  <div class="row r2">
+    <div class="card"><h3>Wacht op Jim</h3><div id="waiting"></div></div>
+    <div class="card"><h3>Kosten deze maand</h3><div id="costs"></div></div>
+    <div class="card"><h3>Zo groeit het kantoor</h3><ol class="steps" id="steps"></ol></div>
+    <div class="card"><h3>Laatste besluiten</h3><div id="decisions"></div></div>
+  </div>
+  <footer id="foot"></footer>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+{
+const D = /*__DATA__*/null;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => '€' + Number(n || 0).toFixed(2).replace('.', ',');
+const $ = id => document.getElementById(id);
+const tz = 'Europe/Amsterdam';
+const fmtTime = iso => { const t = new Date(iso); if (isNaN(t)) return '';
+  const day = t.toLocaleDateString('nl-NL', {timeZone: tz}), now = new Date().toLocaleDateString('nl-NL', {timeZone: tz});
+  return day === now ? t.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit', timeZone: tz})
+                     : t.toLocaleDateString('nl-NL', {day: 'numeric', month: 'short', timeZone: tz}); };
+const short = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const tw = (s, px) => s.length * px;   // ruwe tekstbreedte
+const gen = new Date(D.generated);
+const C = D.costs, pct = Math.min(100, C.month / C.stop * 100);
+const staff = D.departments.flatMap(d => d.staff);
+const busyN = staff.filter(s => s.state === 'bezig').length;
+
+$('sub').textContent = 'Het virtuele kantoor van Jim · ' + D.niche.name;
+$('chips').innerHTML = `<span class="chip"><span class="dot${D.has_db ? '' : ' off'}"></span>${D.has_db ? 'Productielijn online' : 'Productielijn nog niet gestart'}</span>
+  <span class="chip"><b>${esc(gen.toLocaleString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz}))}</b></span>`;
+
+/* ---------- de kantoorscène ---------- */
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const plant = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">
+  <path d="M-16 0h32l-5 30h-22z" fill="#2b2f33"/><path d="M-16 0h32v4h-32z" fill="#3b4045"/>
+  ${[[-22,-34,-40],[20,-36,35],[-6,-58,-8],[8,-50,18],[-26,-14,-70],[24,-16,65],[0,-40,0]].map(([dx,dy,r]) =>
+    `<ellipse cx="${dx}" cy="${dy}" rx="9" ry="26" transform="rotate(${r} ${dx} ${dy})" fill="${rnd() > .5 ? '#2f7d4a' : '#3d9a57'}"/>`).join('')}</g>`;
+const glass = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#gl)" stroke="rgba(170,225,235,.35)" stroke-width="1.5"/>`;
+const city = (x, y, w, h) => { let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#sky)"/>`;
+  for (let bx = x; bx < x + w; bx += 18 + rnd() * 22) { const bw = 14 + rnd() * 26, bh = h * (.25 + rnd() * .6);
+    s += `<rect x="${bx}" y="${y + h - bh}" width="${bw}" height="${bh}" fill="#0f1d2b"/>`;
+    for (let wy = y + h - bh + 6; wy < y + h - 6; wy += 9) for (let wx = bx + 3; wx < bx + bw - 3; wx += 6)
+      if (rnd() > .62) s += `<rect x="${wx}" y="${wy}" width="2.5" height="3.5" fill="${rnd() > .3 ? '#f2c77b' : '#8fd8ff'}" opacity="${.35 + rnd() * .5}"/>`; }
+  for (let i = 1; i < 4; i++) s += `<rect x="${x + w * i / 4 - 2}" y="${y}" width="4" height="${h}" fill="#1a2730"/>`;
+  return s + `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#243540" stroke-width="6"/>`; };
+const lamp = (x, y, r = 120) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .55}" fill="url(#warm)"/>`;
+const ACC = {'fact-checker': 'glasses', analyst: 'glasses', researcher: 'glasses', 'voice-artist': 'phones', 'video-editor': 'phones',
+             'image-maker': 'cap', scriptwriter: 'pen', 'general-manager': 'tie', publisher: 'phones', 'telegram-bot': 'antenna'};
+
+function bot(x, y, s, big) {           // x,y = midden bovenkant van het bureau
+  const k = big ? 1.1 : .9, planned = s.state === 'gepland', busy = s.state === 'bezig', acc = ACC[s.id];
+  const head = planned ? '' : `
+    <rect x="-26" y="-58" width="52" height="40" rx="10" fill="#e9f1f1"/><rect x="-22" y="-24" width="44" height="34" rx="14" fill="#dfe8e8"/>
+    <rect x="-34" y="-112" width="68" height="56" rx="24" fill="#f3f8f8"/><rect x="-34" y="-80" width="68" height="24" rx="12" fill="#d7e2e2"/>
+    <rect x="-26" y="-104" width="52" height="34" rx="15" fill="#0b1a20"/>
+    <path d="M-15 -86q5 -7 10 0M5 -86q5 -7 10 0" stroke="#5ff0d6" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <circle cx="-37" cy="-84" r="7" fill="#c9d6d6"/><circle cx="37" cy="-84" r="7" fill="#c9d6d6"/>
+    <circle cx="-37" cy="-84" r="3" fill="#3fd6bd"/><circle cx="37" cy="-84" r="3" fill="#3fd6bd"/>
+    ${acc === 'glasses' ? '<g fill="none" stroke="#7fe9d7" stroke-width="2.2"><circle cx="-10" cy="-88" r="9"/><circle cx="10" cy="-88" r="9"/><path d="M-1 -88h2"/></g>' : ''}
+    ${acc === 'phones' ? '<path d="M-38 -84q0 -42 38 -42t38 42" fill="none" stroke="#2c3a42" stroke-width="6"/><rect x="-46" y="-96" width="12" height="24" rx="5" fill="#2c3a42"/><rect x="34" y="-96" width="12" height="24" rx="5" fill="#2c3a42"/>' : ''}
+    ${acc === 'cap' ? '<path d="M-34 -100q0 -22 34 -22t34 22z" fill="#d94b45"/><path d="M8 -104h40q4 6 -4 8h-36z" fill="#b83d38"/>' : ''}
+    ${acc === 'tie' ? '<path d="M0 -56l-6 6 6 26 6 -26z" fill="#d94b45"/>' : ''}
+    ${acc === 'pen' ? '<rect x="30" y="-124" width="5" height="26" rx="2" transform="rotate(25 32 -110)" fill="#f2b66b"/>' : ''}
+    ${acc === 'antenna' ? '<path d="M0 -112v-14" stroke="#c9d6d6" stroke-width="3"/><circle cx="0" cy="-129" r="5" fill="#3fd6bd"/>' : ''}`;
+  const ghost = planned ? `<rect x="-34" y="-112" width="68" height="56" rx="24" fill="none" stroke="#5d7780" stroke-dasharray="5 5" stroke-width="2"/>
+    <rect x="-26" y="-58" width="52" height="40" rx="10" fill="none" stroke="#5d7780" stroke-dasharray="5 5" stroke-width="2"/>` : '';
+  const label = s.label;
+  const status = planned ? `Komt in stap ${s.step}` : busy ? 'Aan de beurt: ' + short(s.task, 22) : 'Standby';
+  const lw = Math.max(tw(label, 7.6), tw(status, 6.2)) + 24, top = planned ? -160 : -168;
+  return `<g class="desk-g ${s.state}" transform="translate(${x} ${y}) scale(${k})" tabindex="0" data-tip="${esc(s.label)}|${esc(s.model ? 'model ' + s.model : '')}|${esc(s.desc)}|${esc(status)}">
+    ${lamp(0, 20, 95)}
+    <rect x="-30" y="-70" width="60" height="70" rx="14" fill="#1d2a31"/>
+    <g>${head}${ghost}</g>
+    <rect x="-80" y="0" width="160" height="12" rx="3" fill="#8a5a3b"/><rect x="-80" y="0" width="160" height="3" rx="1.5" fill="#b07a55"/>
+    <rect x="-76" y="12" width="152" height="40" fill="#5b3a27"/><rect x="-76" y="12" width="152" height="40" fill="url(#shade)"/>
+    ${planned ? '' : `<rect x="-26" y="-34" width="52" height="34" rx="4" fill="#2a3a42"/><rect class="scr" x="-22" y="-30" width="44" height="26" rx="2" fill="${busy ? '#1e5a52' : '#203038'}"/><circle cx="0" cy="-17" r="4" fill="${busy ? '#bff7ec' : '#3c5560'}"/>`}
+    <rect x="44" y="-14" width="22" height="14" rx="2" fill="#f2b66b" opacity=".75"/><circle cx="-60" cy="-6" r="6" fill="#d7e2e2"/><rect x="-63" y="-12" width="6" height="8" fill="#d7e2e2"/>
+    ${busy ? `<g class="tp" transform="translate(46 -98)"><rect x="-4" y="-14" width="40" height="22" rx="11" fill="#e9fffb"/><circle cx="7" cy="-3" r="3" fill="#0b1a20"/><circle cx="16" cy="-3" r="3" fill="#0b1a20"/><circle cx="25" cy="-3" r="3" fill="#0b1a20"/></g>` : ''}
+    <rect class="hl" x="${-lw / 2}" y="${top}" width="${lw}" height="40" rx="7" fill="#0a151b" stroke="${busy ? '#3fd6bd' : planned ? '#4a5e66' : '#2b4650'}" ${planned ? 'stroke-dasharray="4 3"' : ''}/>
+    <text class="lbl" x="0" y="${top + 17}" text-anchor="middle" ${planned ? 'opacity=".7"' : ''} ${busy ? 'fill="#5ff0d6"' : ''}>${esc(label)}</text>
+    <text class="sml" x="0" y="${top + 32}" text-anchor="middle" ${busy ? 'fill="#7ff0dc"' : ''}>${busy ? '● ' : ''}${esc(status)}</text>
+  </g>`;
+}
+
+function room(x, y, w, h, d, tint) {
+  const n = d.staff.length, back = n <= 2 ? n : n === 3 ? 2 : Math.ceil(n / 2), front = n - back;
+  const pos = (cnt, i, span) => x + w / 2 + (i - (cnt - 1) / 2) * span;
+  let desks = '';
+  d.staff.slice(0, back).forEach((s, i) => desks += bot(pos(back, i, 200), y + 262, s));
+  d.staff.slice(back).forEach((s, i) => desks += bot(pos(front, i, 200), y + 440, s));
+  const sw = Math.max(tw(d.name, 11.5), tw(d.sub, 6.6)) + 90;
+  return `<g>
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${tint})"/>
+    <rect x="${x}" y="${y + 190}" width="${w}" height="${h - 190}" fill="url(#floor)"/>
+    ${Array.from({length: 11}, (_, i) => `<path d="M${x} ${y + 200 + i * 26}h${w}" stroke="rgba(0,0,0,.18)"/>`).join('')}
+    <rect x="${x + 24}" y="${y + 92}" width="70" height="96" fill="#2a1f19"/>${[0, 1, 2].map(r => `<rect x="${x + 24}" y="${y + 118 + r * 30}" width="70" height="4" fill="#4a3426"/>` +
+      [0, 1, 2, 3].map(b => `<rect x="${x + 30 + b * 15}" y="${y + 98 + r * 30}" width="10" height="20" fill="${['#3d6b7a', '#a65b45', '#d8c9a3', '#4d7a52'][(b + r) % 4]}"/>`).join('')).join('')}
+    <rect x="${x + w - 92}" y="${y + 100}" width="64" height="44" rx="3" fill="#13232c" stroke="#2c4651"/><path d="M${x + w - 86} ${y + 136}l12 -12 10 6 14 -18 14 10" stroke="#3fd6bd" stroke-width="2" fill="none"/>
+    ${plant(x + 40, y + h - 40, 1.05)}${plant(x + w - 40, y + h - 40, 1.05)}
+    <rect x="${x + w / 2 - sw / 2}" y="${y + 18}" width="${sw}" height="62" rx="10" fill="rgba(6,14,18,.88)" stroke="#2b4650"/>
+    <circle cx="${x + w / 2 - sw / 2 + 34}" cy="${y + 49}" r="17" fill="#13303a" stroke="#3fd6bd" stroke-width="1.5"/>
+    <text x="${x + w / 2 - sw / 2 + 34}" y="${y + 55}" text-anchor="middle" font-size="16" font-weight="700" fill="#3fd6bd" font-family="Outfit">${esc(d.name[0])}</text>
+    <text class="ttl" x="${x + w / 2 - sw / 2 + 62}" y="${y + 46}">${esc(d.name)}</text>
+    <text class="sml" x="${x + w / 2 - sw / 2 + 62}" y="${y + 66}">${esc(d.sub)}</text>
+    ${desks}
+    ${glass(x, y, 10, h)}${glass(x + w - 10, y, 10, h)}
+    <rect x="${x}" y="${y}" width="${w}" height="6" fill="#26363f"/>
+  </g>`;
+}
+
+function gmOffice(x, y, w, h, d) {
+  const gm = d.staff[0];
+  return `<g>
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#wood)"/>
+    <rect x="${x}" y="${y + h - 78}" width="${w}" height="78" fill="url(#floor)"/>
+    ${[0, 1, 2, 3].map(r => `<rect x="${x + 26}" y="${y + 62 + r * 40}" width="110" height="5" fill="#5a4030"/>` +
+      [0, 1, 2, 3, 4, 5].map(b => `<rect x="${x + 30 + b * 17}" y="${y + 36 + r * 40}" width="12" height="26" fill="${['#3d6b7a', '#a65b45', '#d8c9a3', '#4d7a52', '#6b5a8a'][(b + r) % 5]}"/>`).join('')).join('')}
+    <rect x="${x + w - 190}" y="${y + 40}" width="160" height="96" rx="4" fill="#0d2230" stroke="#2c4651"/>
+    <path d="M${x + w - 176} ${y + 120}l24 -22 20 10 26 -34 22 14 26 -26" stroke="#3fd6bd" stroke-width="2.5" fill="none"/>
+    ${plant(x + w - 40, y + h - 30, .95)}
+    ${gm ? bot(x + w / 2, y + h - 70, gm, true) : ''}
+    ${glass(x, y, 10, h)}${glass(x + w - 10, y, 10, h)}
+    <rect x="${x + w / 2 - 120}" y="${y - 20}" width="240" height="56" rx="10" fill="rgba(6,14,18,.92)" stroke="#2b4650"/>
+    <path d="M${x + w / 2 - 104} ${y + 18}l4 -18 9 9 8 -13 8 13 9 -9 4 18z" fill="#f2b66b"/>
+    <text class="ttl" x="${x + w / 2 - 54}" y="${y + 6}" font-size="19">Directie</text>
+    <text class="sml" x="${x + w / 2 - 54}" y="${y + 24}">Overleg · besluiten · weekrapport</text>
+  </g>`;
+}
+
+function lounge(x, y) {
+  return `<g>
+    ${lamp(x + 150, y + 210, 190)}
+    <g transform="translate(${x + 40} ${y + 40})"><rect x="0" y="0" width="12" height="40" rx="6" fill="#3fd6bd"/><rect x="18" y="-12" width="12" height="64" rx="6" fill="#3fd6bd"/><rect x="36" y="0" width="12" height="40" rx="6" fill="#3fd6bd" opacity=".6"/>
+      <text x="64" y="18" font-family="Outfit" font-size="24" font-weight="600" fill="#e8f6f5">AI Kantoor</text><text x="64" y="40" font-size="14" fill="#9fb5b9">Eigenaar: Jim</text></g>
+    <ellipse cx="${x + 170}" cy="${y + 272}" rx="150" ry="26" fill="#3a2d28" opacity=".8"/>
+    <rect x="${x + 60}" y="${y + 196}" width="230" height="48" rx="12" fill="#8a4f2f"/><rect x="${x + 60}" y="${y + 176}" width="230" height="36" rx="12" fill="#a05d37"/>
+    <rect x="${x + 46}" y="${y + 186}" width="30" height="62" rx="10" fill="#7a4428"/><rect x="${x + 274}" y="${y + 186}" width="30" height="62" rx="10" fill="#7a4428"/>
+    <ellipse cx="${x + 175}" cy="${y + 278}" rx="58" ry="12" fill="#2a2020"/><rect x="${x + 117}" y="${y + 266}" width="116" height="8" rx="4" fill="#4a3a32"/>
+    <path d="M${x + 330} ${y + 270}v-150" stroke="#2f3a40" stroke-width="4"/><path d="M${x + 312} ${y + 122}h36l-8 -26h-20z" fill="#f2d39b"/>
+    ${plant(x + 20, y + 262, 1.1)}
+  </g>`;
+}
+
+function goals(x, y) {
+  return `<g>
+    <rect x="${x}" y="${y}" width="380" height="${70 + D.goals.length * 36}" rx="14" fill="rgba(8,18,24,.92)" stroke="#2b4650"/>
+    <circle cx="${x + 30}" cy="${y + 34}" r="9" fill="none" stroke="#3fd6bd" stroke-width="3"/><circle cx="${x + 30}" cy="${y + 34}" r="3" fill="#3fd6bd"/>
+    <text class="ttl" x="${x + 48}" y="${y + 41}" font-size="20">Doelen deze week</text>
+    ${D.goals.map((g, i) => { const ok = g.have >= g.need, gy = y + 76 + i * 36;
+      return `<rect x="${x + 22}" y="${gy - 14}" width="18" height="18" rx="4" fill="${ok ? '#3fd6bd' : 'none'}" stroke="${ok ? '#3fd6bd' : '#3e6a70'}" stroke-width="2"/>
+        ${ok ? `<path d="M${x + 26} ${gy - 5}l4 4 7 -8" stroke="#06201b" stroke-width="2.5" fill="none"/>` : ''}
+        <text x="${x + 52}" y="${gy}" font-size="14.5" fill="#e8f1f2">${esc(short(g.text, 34))}</text>
+        <text x="${x + 360}" y="${gy}" font-size="13" fill="#8ea4aa" text-anchor="end">${g.need > 1 ? g.have + '/' + g.need : ok ? 'ok' : '–'}</text>`; }).join('')}
+  </g>`;
+}
+
+const depts = Object.fromEntries(D.departments.map(d => [d.name, d]));
+const lower = D.departments.filter(d => d.name !== 'Directie');
+const roomW = (1600 - 40 - (lower.length - 1) * 16) / lower.length;
+$('office').innerHTML = `<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1830"/><stop offset="1" stop-color="#1a2a44"/></linearGradient>
+  <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#121e26"/><stop offset="1" stop-color="#1b2a31"/></linearGradient>
+  <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1e17"/><stop offset="1" stop-color="#3a2a20"/></linearGradient>
+  <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2a20"/><stop offset="1" stop-color="#21160f"/></linearGradient>
+  <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+  <linearGradient id="gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a8e6f0" stop-opacity=".16"/><stop offset="1" stop-color="#a8e6f0" stop-opacity=".05"/></linearGradient>
+  <linearGradient id="t0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16283a"/><stop offset=".45" stop-color="#1c3444"/></linearGradient>
+  <linearGradient id="t1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1d3e"/><stop offset=".45" stop-color="#33244a"/></linearGradient>
+  <linearGradient id="t2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#13302f"/><stop offset=".45" stop-color="#173a38"/></linearGradient>
+  <radialGradient id="warm"><stop offset="0" stop-color="#f2b66b" stop-opacity=".28"/><stop offset="1" stop-color="#f2b66b" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1600" height="880" fill="url(#wall)"/>
+${city(0, 0, 520, 300)}${city(1080, 0, 520, 300)}
+<rect x="0" y="300" width="1600" height="40" fill="#1a1410"/><rect x="0" y="300" width="1600" height="4" fill="#2b2119"/>
+${lounge(20, 20)}
+${gmOffice(560, 40, 480, 300, depts['Directie'] || {staff: []})}
+${goals(1170, 40)}
+<rect x="0" y="338" width="1600" height="10" fill="#26363f"/>
+${lower.map((d, i) => room(20 + i * (roomW + 16), 352, roomW, 518, d, 't' + (i % 3))).join('')}
+<rect x="0" y="866" width="1600" height="14" fill="#1b282f"/>`;
+
+const tip = $('tip');
+document.querySelectorAll('.desk-g').forEach(g => {
+  const show = () => { const [n, m, d, st] = g.dataset.tip.split('|'); tip.innerHTML = `<b>${esc(n)}</b>${m ? ' · ' + esc(m) : ''}<br>${esc(d)}<br><span style="color:#3fd6bd">${esc(st)}</span>`;
+    const r = g.getBoundingClientRect(); tip.style.display = 'block';
+    tip.style.left = Math.min(innerWidth - 270, Math.max(8, r.left + r.width / 2 - 130)) + 'px'; tip.style.top = (r.bottom + 6) + 'px'; };
+  g.addEventListener('mouseenter', show); g.addEventListener('focus', show);
+  g.addEventListener('mouseleave', () => tip.style.display = 'none'); g.addEventListener('blur', () => tip.style.display = 'none');
+});
+addEventListener('scroll', () => tip.style.display = 'none', {passive: true});
+
+/* ---------- panelen ---------- */
+const ico = {
+  team: '<svg width="26" height="26" viewBox="0 0 24 24" fill="#3fd6bd"><circle cx="8" cy="8" r="3.2"/><circle cx="16" cy="8" r="3.2"/><path d="M2 19c0-3.5 2.7-6 6-6s6 2.5 6 6zM10 19c0-3.5 2.7-6 6-6s6 2.5 6 6z" opacity=".75"/></svg>',
+  layers: '<svg width="26" height="26" viewBox="0 0 24 24" fill="#3fd6bd"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5" fill="none" stroke="#3fd6bd" stroke-width="2"/><path d="M3 16l9 5 9-5" fill="none" stroke="#3fd6bd" stroke-width="2" opacity=".6"/></svg>',
+  check: '<svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#3fd6bd"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#06201b" stroke-width="2.4" fill="none"/></svg>',
+  euro: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3fd6bd" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>'};
+$('tiles').innerHTML = [
+  [ico.team, D.counts.staff, `AI-medewerkers${D.counts.planned ? ` (+${D.counts.planned} op komst)` : ''}`],
+  [ico.layers, D.counts.depts, 'Afdelingen'],
+  [ico.check, D.counts.events_today ?? 0, 'Taken vandaag'],
+  [ico.euro, eur(C.today), 'AI-kosten vandaag']
+].map(([i, n, l]) => `<div class="tile">${i}<div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('') +
+  `<div style="grid-column:1/-1"><div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'warn' : ''}"><i style="width:${pct}%"></i></div>
+   <p class="note">${eur(C.month)} van de ${eur(C.stop)} kostenstop deze maand · ${busyN} medewerker${busyN === 1 ? '' : 's'} aan de beurt</p></div>`;
+
+$('feed').innerHTML = D.activity.length ? D.activity.slice(0, 8).map(a => `<li class="k-${esc(a.kind)}"><time>${esc(fmtTime(a.at))}</time>
+  <span><b>${esc(a.who)}</b> · ${esc(a.text)}</span></li>`).join('') : '<li class="empty">Nog geen activiteit.</li>';
+
+$('projects').innerHTML = (D.videos.length ? D.videos.slice(0, 6).map(v => `<div class="proj"><span>${esc(v.title)}<small>${esc(v.status_nl)}${v.clips ? ` · ${v.clips} clips` : ''}</small></span>
+  <div class="meter"><i style="width:${v.pct}%"></i></div><span>${v.pct}%</span></div>`).join('') : '<p class="empty">Nog geen video in productie.</p>') +
+  (D.topics && D.topics.length ? `<p class="note"><b>Op de plank:</b> ${D.topics.map(esc).join(' · ')}</p>` : '');
+
+$('waiting').innerHTML = D.waiting.length ? D.waiting.map(v => `<div class="wait"><b>${esc(v.title)}</b><br>
+  <small>${esc(v.status_nl)}. Je antwoordt via de Telegram-bot.</small></div>`).join('')
+  : `<p class="empty">Niets. Jij hoeft pas iets te doen bij de eindvideo (Gate 3), via Telegram.</p>`;
+
+const svc = Object.entries(C.by_service), max = Math.max(1, ...svc.map(([, v]) => v));
+const names = {claude_pro: 'Claude Pro', anthropic: 'Claude API', elevenlabs: 'ElevenLabs', fal: 'fal.ai beelden', hetzner: 'Server', youtube: 'YouTube'};
+$('costs').innerHTML = `<div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'warn' : ''}" style="height:12px"><i style="width:${pct}%"></i></div>
+  <p class="note" style="margin:6px 0 10px">${eur(C.month)} van ${eur(C.stop)} stop · limiet ${eur(C.limit)}</p>` +
+  svc.map(([k, v]) => `<div class="svc"><span>${esc(names[k] || k)}</span><span class="bar"><i style="width:${v / max * 100}%"></i></span><span>${eur(v)}</span></div>`).join('') +
+  `<p class="note">${C.measured ? 'Gemeten kosten plus vaste kosten.' : 'Nog geen gemeten API-kosten; alleen het abonnement.'}</p>`;
+
+const firstOpen = D.roadmap.some(r => r.half) ? -1 : D.roadmap.findIndex(r => !r.done);
+$('steps').innerHTML = D.roadmap.map((r, i) => `<li class="${r.done ? 'done' : r.half ? 'half' : i === firstOpen ? 'next' : ''}"><i>${r.done ? '✓' : esc(/^\d+$/.test(r.step) ? r.step : 'F2')}</i>
+  <span>${esc(r.what)}${r.half ? ' <small style="color:var(--warm)">· gebouwd</small>' : i === firstOpen ? ' <small style="color:var(--warm)">· nu</small>' : ''}</span></li>`).join('');
+
+$('decisions').innerHTML = D.decisions.slice(0, 5).map(d => `<div class="dec">${esc(d.what)}<br><small>${esc(d.date)} · ${esc(d.by)}</small></div>`).join('');
+
+$('foot').textContent = `${D.counts.steps_done} van ${D.counts.steps} roadmapstappen klaar. Dit scherm leest alleen gegevens en ververst na elke productiestap. Zelf verversen: python3 ops/dashboard/build.py --open`;
+}
+</script>
+</body>
+</html>

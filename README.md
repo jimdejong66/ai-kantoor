@@ -14,7 +14,8 @@ Gratis proefdraai zonder sleutels: `python -m ops.run demo`.
 | `.claude/skills/` | retention-script, fact-check, youtube-seo, cost-report |
 | `.claude/hooks/guard.py` | Blokkeert publiceren, goedkeuren, aankopen en budgetwijzigingen door Claude |
 | `ops/` | Workflows, FFmpeg-engine, API-koppelingen, databaseschema, prompts |
-| `docs/` | ARCHITECTURE (keuzes en waarom), ROADMAP, RUNBOOK |
+| `docs/` | ARCHITECTURE (keuzes en waarom), ROADMAP, RUNBOOK, DASHBOARD |
+| `ops/dashboard/` | Dashboard "AI Operations Center": `python3 ops/dashboard/build.py --open` |
 | `deploy/` | Installatiescript en systemd-diensten voor de server |
 | `.env.example` | Welke sleutels nodig zijn (echte waarden in `.env`, nooit committen) |
 
