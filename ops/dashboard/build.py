@@ -30,7 +30,11 @@ HERE = Path(__file__).resolve().parent
 
 MONTH_LIMIT = 100.0   # brain/GOALS.md, incl. btw
 HARD_STOP = 90.0      # brain/POLICIES.md
-FIXED_MONTHLY = {"claude_pro": 21.0}  # vaste kosten die al lopen (GOALS.md)
+try:  # dezelfde vaste kosten als de budgetstop (ops/workflows/costs.month_total_eur)
+    sys.path.insert(0, str(ROOT))
+    from ops.workflows.config import FIXED_MONTHLY_EUR as FIXED_MONTHLY
+except Exception:  # dashboard blijft werken zonder de pijplijn
+    FIXED_MONTHLY = {"claude_pro": 20.80, "elevenlabs_creator": 22.90, "hetzner_cpx12": 14.51}
 WEEK_TARGET = {"long": 3, "shorts": 9}  # brain/COMPANY.md
 
 # Volgorde van een video, docs/ARCHITECTURE.md
