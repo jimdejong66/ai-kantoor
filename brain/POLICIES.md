@@ -1,17 +1,18 @@
 # Policies (strict)
 
 ## Human-in-the-loop: only Jim decides
-No agent, script or workflow may do any of these without Jim's explicit approval
-(Telegram inline button or dashboard):
-1. Choose the final niche.
-2. Approve a video topic.
-3. Approve a final script.
-4. Publish videos or shorts (uploads stay private/unlisted until Jim publishes).
-5. Buy paid software or services, or create paid accounts.
-6. Exceed the monthly budget of €100.
+Approval gates in the production flow (Telegram inline button or dashboard):
+- **Gate 1 – Topic:** Jim approves the video topic.
+- **Gate 2 – Script & shorts:** Jim approves the final script and the 3 short-form fragments.
+- **Gate 3 – Video & thumbnail:** Jim approves the rendered video, clips and thumbnail. This is also the permission to publish.
 
-Approval is enforced in code (pipeline state + bot), not only in prompts.
-Claude Code is additionally blocked by a hook from running publish or purchase commands.
+Also only Jim, outside the flow:
+- Choose the final niche.
+- Buy paid software or services, or create paid accounts.
+- Exceed the monthly budget of €100 (incl. VAT).
+
+Approval is enforced in code (status in the database can only be set to approved by the Telegram bot after Jim's click),
+not only in prompts. Claude Code is additionally blocked by a hook from publishing, approving or buying.
 
 ## Anti-AI-slop
 - No standard stock footage (e.g. Pexels) as the main visual source.
@@ -26,5 +27,7 @@ Claude Code is additionally blocked by a hook from running publish or purchase c
 - No invented numbers, quotes or dates. Unknown = leave it out or mark it for Jim.
 
 ## Costs
-- Every paid API call goes through `pipeline/costs.py` and is logged.
+- Every paid API call goes through `ops/workflows/costs.py` and is logged in the database.
+- Target: max €7.10 variable cost per video package (1 long-form + 3 shorts). Above that, the workflow pauses and asks Jim.
+- Hard stop: total spend in a calendar month (incl. VAT) reaches €90.
 - Cheapest model that does the job: Haiku for checks, Sonnet for writing.

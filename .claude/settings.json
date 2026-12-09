@@ -4,12 +4,40 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.py" }
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.py"
+          }
         ]
       }
     ]
   },
   "permissions": {
-    "deny": ["Read(./.env)", "Read(./.env.*)"]
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ],
+    "ask": [
+      "Edit(brain/COMPANY.md)",
+      "Write(brain/COMPANY.md)",
+      "Edit(brain/GOALS.md)",
+      "Write(brain/GOALS.md)",
+      "Edit(brain/POLICIES.md)",
+      "Write(brain/POLICIES.md)",
+      "Edit(brain/NICHE.md)",
+      "Write(brain/NICHE.md)",
+      "Edit(brain/STYLEGUIDE.md)",
+      "Write(brain/STYLEGUIDE.md)",
+      "Edit(brain/SYSTEMS.md)",
+      "Write(brain/SYSTEMS.md)",
+      "Edit(brain/DECISIONS.md)",
+      "Write(brain/DECISIONS.md)",
+      "Edit(brain/README.md)",
+      "Write(brain/README.md)",
+      "Edit(brain/sops/**)",
+      "Write(brain/sops/**)",
+      "Edit(.claude/rules/**)",
+      "Write(.claude/rules/**)"
+    ]
   }
 }

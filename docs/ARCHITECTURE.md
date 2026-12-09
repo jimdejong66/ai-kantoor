@@ -1,0 +1,40 @@
+# Architectuur
+
+Kort: vijf vaste workflows in Python op een Hetzner-VPS, met de Claude API voor de denkstappen en
+FFmpeg voor de montage. Jim keurt op drie momenten goed via Telegram. Claude Code (Claude Pro) is de
+werkplaats om alles te bouwen en te onderhouden. Uitgebreid advies: zie het adviesdocument in het project.
+
+## Optievergelijking (brief sectie 5, gecontroleerd 9 dec 2026)
+| Optie | Status | Keuze | Reden |
+| --- | --- | --- | --- |
+| Claude Code CLI | Stabiel | Ja: bouwen, testen, handmatig draaien | Zit in Claude Pro |
+| Subagents `.claude/agents/` | Stabiel | Ja: researcher, scriptwriter, fact-checker, visual-director, analyst | Voor werk in Claude Code; productie roept de API direct aan |
+| Skills `.claude/skills/` | Stabiel | Ja: retention-script, fact-check, youtube-seo, cost-report; ffmpeg-render volgt in stap 3 | Zelfde procedures voor Claude Code en als bron voor de prompts |
+| Agent Teams | Experimenteel, standaard uit | Nee | Gebruikt veel meer tokens; niet beschikbaar in `-p`/Agent SDK; onze stappen zijn lineair |
+| MCP | Stabiel | Later (YouTube Analytics) | Voor de productie zijn gewone API-adapters eenvoudiger |
+| Hooks | Stabiel | Ja | Blokkeren publiceren/goedkeuren/kopen; later kostencheck |
+| Cloud scheduled tasks | Research preview | Optioneel: wekelijks rapport | Max. 1 run per uur per taak, beperkt netwerk, telt mee in Pro-limieten |
+| Claude Managed Agents | Beta | Nee | $0,08 per sessie-uur + tokens; elke montage door een agent-loop kost tokens; of FFmpeg en grote mediabestanden praktisch werken is niet geverifieerd; je hebt toch nog een server nodig voor Telegram |
+| Claude Agent SDK | Stabiel | Fase 2 | Voor een GM-agent die zelf plant; werkt met API-sleutel |
+| Messages API | Stabiel | Ja: alle AI-stappen | Afgebakend, goedkoop, voorspelbaar; JSON-uitvoer voor storyboard en metadata |
+| n8n + PostgreSQL | — | Nee, voorlopig | Extra systemen om te beheren; Python + SQLite volstaat voor 1 kanaal |
+| Eigen Python + FFmpeg op VPS | — | Ja | FFmpeg-rendering vraagt een echte machine; CX33 ~€12/mnd incl. btw |
+
+## Abonnement versus API
+- **Claude Pro** (Jim): Claude Code interactief, eventueel een cloud scheduled task. Bevat geen API-tegoed.
+- **Anthropic API-sleutel**: alle Claude-stappen in de workflows. Apart gefactureerd per gebruik, met een maximum in de Console.
+- Productie gebruikt nooit Jims inlog- of sessietokens.
+
+## Context per workflowstap (`ops/workflows/context.py`)
+| Workflow | Model | Brain-bestanden als systeemprompt |
+| --- | --- | --- |
+| 1 Research | Sonnet | COMPANY, GOALS, NICHE, POLICIES, sops/01, laatste LEARNINGS |
+| 2 Script | Sonnet | POLICIES, STYLEGUIDE, NICHE, sops/02, skill retention-script |
+| 2 Fact-check | Haiku (aparte call) | POLICIES, skill fact-check; alleen script + bronnen |
+| 3 Assets | geen LLM | — |
+| 4 Render | geen LLM | — |
+| 5 Analytics | Haiku | GOALS, sops/05, kostentabel |
+
+## Status van een video
+idea → topic_approved (Gate 1) → script_draft → script_approved (Gate 2) → assets_done → rendered → video_approved (Gate 3) → published.
+Alleen de Telegram-bot zet een `*_approved`-status, na Jims klik.

@@ -2,22 +2,22 @@
 
 Basis voor het AI Operations Center. Stap 1 van het plan: kennis (brain/), huisregels (CLAUDE.md),
 medewerkers (.claude/agents), werkprocedures (.claude/skills) en een veiligheidshook.
-De pijplijn (pipeline/) en Telegram-bot (bot/) volgen in stap 3 en 4.
+De workflows (`ops/`) en de Telegram-bot volgen vanaf stap 3; zie `docs/ROADMAP.md`.
 
 ## Wat staat waar
 | Map | Inhoud |
 | --- | --- |
-| `CLAUDE.md` | Korte huisregels die Claude Code elke sessie leest |
-| `brain/` | Second Brain: bedrijf, doelen, beleid, niche, stijl |
-| `.claude/agents/` | Subagents: research-analist, scriptredacteur, kwaliteitscontroleur, finance |
-| `.claude/skills/` | Procedures: script-schrijven, fact-check, kostenrapport |
+| `CLAUDE.md`, `.claude/rules/` | Korte huisregels die Claude Code elke sessie leest |
+| `brain/` | Second Brain in 3 lagen, zie `brain/README.md`; werkprocessen in `brain/sops/` |
+| `.claude/agents/` | researcher, scriptwriter, fact-checker, visual-director, analyst |
+| `.claude/skills/` | retention-script, fact-check, youtube-seo, cost-report |
 | `.claude/hooks/guard.py` | Blokkeert publiceren, goedkeuren, aankopen en budgetwijzigingen door Claude |
+| `ops/` | Workflows, FFmpeg-engine, API-koppelingen, databaseschema, prompts |
+| `docs/` | ARCHITECTURE (keuzes en waarom), ROADMAP, RUNBOOK |
 | `.env.example` | Welke sleutels later nodig zijn (echte waarden in `.env`, nooit committen) |
 
-## Zelf in gebruik nemen
-1. Zet deze map in een privé GitHub-repository (of laat Claude dat doen zodra GitHub gekoppeld is).
-2. Open de map in Claude Code (`claude` in de terminal, of de desktop-app).
-3. Test de hook: vraag Claude om `echo publish` uit te voeren; dat moet geblokkeerd worden.
-4. Typ `/agents` om de medewerkers te zien en vraag de research-analist om een nichevergelijking.
-
-Vereist: Python 3 (voor de hook).
+## Zelf in gebruik nemen op je Mac
+1. Installeer Claude Code (zie https://code.claude.com/docs/en/quickstart) en log in met je Claude Pro-account.
+2. Haal de repository op en open de map in Claude Code.
+3. Test de beveiliging: vraag Claude `echo publish` uit te voeren; dat moet geblokkeerd worden.
+4. Typ `/agents` om de medewerkers te zien.

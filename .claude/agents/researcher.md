@@ -1,5 +1,5 @@
 ---
-name: research-analist
+name: researcher
 description: Researches niches, video topics and facts with sources. Use for niche comparisons, topic proposals and source gathering.
 tools: Read, Grep, Glob, WebSearch, WebFetch, Write
 model: sonnet

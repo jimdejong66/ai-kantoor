@@ -1,25 +1,26 @@
 # AI Kantoor
 
 Productiesysteem voor een Engelstalig faceless YouTube-kanaal (long-form 16:9) met afgeleide shorts (9:16).
-Eigenaar: Jim. Communiceer met Jim in het Nederlands; alle content voor het kanaal is Engels.
+Eigenaar: Jim (geen programmeerervaring, werkt op een Mac). Communiceer met Jim in eenvoudig Nederlands;
+alle content voor het kanaal is Engels.
 
 ## Lees eerst
-- `brain/COMPANY.md` — wat het bedrijf doet
-- `brain/GOALS.md` — doelen en budget
-- `brain/POLICIES.md` — harde regels (goedkeuring, anti-slop, kosten). Bij twijfel wint dit bestand.
-- `brain/STYLEGUIDE.md` en `brain/NICHE.md` — stijl en niche (niche nog niet gekozen)
+- `brain/README.md` — hoe de Second Brain is ingedeeld (3 lagen) en wie wat mag wijzigen
+- `brain/POLICIES.md` — harde regels: goedkeuringspoorten, anti-slop, kosten. Bij twijfel wint dit bestand.
+- `docs/ARCHITECTURE.md` — hoe het systeem werkt en waarom
 
-## Architectuur
-- `pipeline/` — Python, één script per stap: topic → script → voice → visuals → render → shorts → upload (als privé).
-  Status per video in SQLite (`data/state.db`), alle bestanden per video in `data/<video-id>/`.
-- `bot/` — Telegram-bot met inline knoppen voor de goedkeuringspoorten.
-- `prompts/` — prompts die de pijplijn naar de Claude API stuurt.
-- `.claude/agents/` en `.claude/skills/` — de "medewerkers" en hun werkprocedures voor werk in Claude Code.
+## Waar staat wat
+- `brain/` — bedrijfskennis; `brain/sops/` — werkprocessen per workflow
+- `ops/workflows/` — Python-orkestratie van de 5 workflows; status in SQLite (`data/state.db`)
+- `ops/media_engine/` — FFmpeg: 16:9 montage en 9:16 clips
+- `ops/integrations/` — adapters voor Anthropic, ElevenLabs, fal.ai, YouTube, Telegram
+- `ops/schemas/` — databaseschema; `ops/prompts/` — prompts voor de Claude API
+- `data/<video-id>/` — tijdelijke taakcontext per video (niet in git)
 
 ## Werkregels voor Claude
-- Leg eerst uit wat je gaat doen en waarom, in begrijpelijk Nederlands; daarna pas uitvoeren.
-- Nooit publiceren, betalen, accounts aanmaken of het budget verhogen. Dat doet alleen Jim (zie POLICIES).
-- Elke externe API-call loopt via `pipeline/costs.py`, dat kosten logt en stopt bij €90 per maand.
-- Modellen: Haiku voor controles en samenvattingen, Sonnet voor scripts en onderwerpvoorstellen. Geen Opus in de pijplijn.
-- Geheimen alleen in `.env` (staat in `.gitignore`), nooit in code of in brain/.
-- Houd dit bestand kort; details horen in brain/ of in een skill.
+- Leg eerst in gewone taal uit wat je gaat doen en waarom; daarna pas uitvoeren.
+- Nooit publiceren, goedkeuren, betalen, accounts aanmaken of het budget verhogen. Dat doet alleen Jim.
+- Goedgekeurde brain-bestanden alleen wijzigen met Jims akkoord; nieuwe inzichten gaan naar `brain/LEARNINGS.md`.
+- Elke betaalde API-call loopt via `ops/workflows/costs.py` (logt kosten, stopt bij €90 per maand incl. btw).
+- Productie gebruikt een Anthropic API-sleutel, nooit de inlog of sessie van Jims Claude-abonnement.
+- Geheimen alleen in `.env`, nooit in code of in brain/.

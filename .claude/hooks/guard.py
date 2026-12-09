@@ -9,7 +9,7 @@ cmd = (data.get("tool_input") or {}).get("command", "")
 BLOCK = [
     (r"\bpublish\b", "publiceren mag alleen Jim"),
     (r"--public\b|privacyStatus[\"'=: ]+public", "publieke upload mag alleen Jim"),
-    (r"--approve\b|status\s*=\s*['\"]?(topic|script)_approved", "goedkeuren mag alleen Jim"),
+    (r"--approve\b|(topic|script|video)_approved|INSERT\s+INTO\s+approvals", "goedkeuren mag alleen Jim"),
     (r"\b(purchase|subscribe|upgrade|checkout)\b", "aankopen mag alleen Jim"),
     (r"BUDGET_(LIMIT|CAP)\s*=", "budget aanpassen mag alleen Jim"),
 ]
