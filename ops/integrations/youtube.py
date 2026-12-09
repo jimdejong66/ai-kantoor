@@ -25,7 +25,8 @@ def _creds():
 def auth() -> None:
     from google_auth_oauthlib.flow import InstalledAppFlow
     flow = InstalledAppFlow.from_client_secrets_file(config.YOUTUBE_CLIENT_SECRET_FILE, SCOPES)
-    creds = flow.run_local_server(port=0)
+    # Fixed port so it works over an SSH tunnel (ssh -L 8080:localhost:8080) from Jim's Mac.
+    creds = flow.run_local_server(port=8080, open_browser=False)
     Path(config.YOUTUBE_TOKEN_FILE).parent.mkdir(parents=True, exist_ok=True)
     Path(config.YOUTUBE_TOKEN_FILE).write_text(creds.to_json())
     print("YouTube-koppeling opgeslagen in", config.YOUTUBE_TOKEN_FILE)

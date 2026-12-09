@@ -17,8 +17,8 @@ def run() -> str:
     data = {"youtube": youtube.weekly_stats(), "videos_last_7_days": dict(made),
             "rejections": [dict(video=r[0], note=r[1]) for r in rejected],
             "costs_month_eur": round(costs.month_total_eur(), 2), "hard_stop_eur": config.MONTHLY_HARD_STOP_EUR,
-            "elevenlabs_chars_used": costs.elevenlabs_chars_this_month(),
-            "elevenlabs_chars_limit": config.ELEVENLABS_MONTHLY_CHARS}
+            "elevenlabs_credits_used": costs.elevenlabs_credits_this_month(),
+            "elevenlabs_credits_limit": config.ELEVENLABS_MONTHLY_CREDITS}
     out = llm.ask_json("analyst", "analytics", prompt("report", data=json.dumps(data, ensure_ascii=False)),
                        model=config.MODEL_CHECKER, max_tokens=2000, estimate_eur=0.02)
     report = out.get("report_nl", "")

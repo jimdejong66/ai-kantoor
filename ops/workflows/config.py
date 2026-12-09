@@ -25,7 +25,9 @@ STOP_FLAG = DATA / "STOP"  # created by /stop in Telegram; every workflow checks
 # Mock mode: no paid calls. On automatically when a key is missing, or force with MOCK_MODE=1.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
-ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "")
+# Default voice "Bill" (American, trustworthy, narration; ElevenLabs default voice, chosen by AI deliberation 2026-12-09).
+# Backup: "George" JBFqnCBsd6RMkjVDRZzb (British, warm). Not a secret; override in .env.
+ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID") or "pqHfZKP75CvOlQylNhV4"
 FAL_KEY = os.environ.get("FAL_KEY", "")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_OWNER_CHAT_ID = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
@@ -45,6 +47,7 @@ def mock(service: str) -> bool:
 # Models (checked 2026-12-09, platform.claude.com/docs/en/about-claude/pricing)
 MODEL_WRITER = os.environ.get("MODEL_WRITER", "claude-sonnet-5-5")
 MODEL_CHECKER = os.environ.get("MODEL_CHECKER", "claude-haiku-5-5")
+LLM_EFFORT = os.environ.get("LLM_EFFORT", "medium")  # low|medium|high: more effort = more thinking tokens = more cost
 # USD per million tokens: input, output, cache write (5 min), cache read
 PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
@@ -62,13 +65,17 @@ PACKAGE_CAP_EUR = float(os.environ.get("PACKAGE_CAP_EUR", "7.10"))
 FIXED_MONTHLY_EUR = {
     "claude_pro": float(os.environ.get("FIXED_CLAUDE_PRO_EUR", "20.80")),
     "elevenlabs_creator": float(os.environ.get("FIXED_ELEVENLABS_EUR", "22.90")),
-    "hetzner_cx33": float(os.environ.get("FIXED_HETZNER_EUR", "10.90")),
+    "hetzner_cpx12": float(os.environ.get("FIXED_HETZNER_EUR", "14.51")),
 }
-ELEVENLABS_MONTHLY_CHARS = int(os.environ.get("ELEVENLABS_MONTHLY_CHARS", "275000"))
+# Creator plan (checked 2026-12-09 on the signup page): 121,000 credits per month.
+# multilingual_v2 / v3 cost 1 credit per character; flash / turbo models cost 0.5 (cheaper, slightly flatter voice).
+ELEVENLABS_MONTHLY_CREDITS = int(os.environ.get("ELEVENLABS_MONTHLY_CREDITS", "121000"))
+ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
+ELEVENLABS_CREDITS_PER_CHAR = 0.5 if ("flash" in ELEVENLABS_MODEL or "turbo" in ELEVENLABS_MODEL) else 1.0
 
 # Production
 VIDEOS_PER_WEEK = int(os.environ.get("VIDEOS_PER_WEEK", "3"))
-MAX_AI_IMAGES = int(os.environ.get("MAX_AI_IMAGES", "40"))
+MAX_AI_IMAGES = int(os.environ.get("MAX_AI_IMAGES", "32"))
 IMAGE_GEN_SIZE = (1024, 576)  # <= 1 MP, billed as 1 MP; upscaled locally to 1080p
 VIDEO_SIZE = (1920, 1080)
 SHORT_SIZE = (1080, 1920)

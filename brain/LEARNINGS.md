@@ -25,3 +25,10 @@ Format per entry:
 - Proposal: (1) researcher writes detailed source summaries with every number and qualifier used; (2) scriptwriter drafts 2,000 words so cuts land at ~1,800; (3) add to STYLEGUIDE: named real people only as silhouettes/illustrations, affiliate always labelled "affiliate link".
 - Confidence: supported by data (1 video, 3 rounds)
 - Status: proposed
+
+## 2026-12-09 — Voice choice for narration (AI deliberation)
+- Source: ElevenLabs default-voices docs (https://elevenlabs.io/docs/voices/default-voices); deliberation proposer/critic/GM
+- Observation: Default voices stay available long-term (multi-year voice-actor deals); Voice Library voices can be withdrawn by their owner. Brian and George are heavily used by faceless channels (critic: recognisable "AI voice" = slop signal, unverified).
+- Proposal: Use "Bill" (American, trustworthy, narration, pqHfZKP75CvOlQylNhV4) for a US-leaning audience; backup "George" (British, warm). Compare on the first video together with the cheaper flash model; Jim judges at Gate 3.
+- Confidence: hypothesis
+- Status: proposed
