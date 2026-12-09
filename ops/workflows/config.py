@@ -47,6 +47,7 @@ def mock(service: str) -> bool:
 # Models (checked 2026-12-09, platform.claude.com/docs/en/about-claude/pricing)
 MODEL_WRITER = os.environ.get("MODEL_WRITER", "claude-sonnet-5-5")
 MODEL_CHECKER = os.environ.get("MODEL_CHECKER", "claude-haiku-5-5")
+LLM_EFFORT = os.environ.get("LLM_EFFORT", "medium")  # low|medium|high: more effort = more thinking tokens = more cost
 # USD per million tokens: input, output, cache write (5 min), cache read
 PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
