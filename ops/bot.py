@@ -105,11 +105,13 @@ def send_office() -> None:
     html = dashboard.render(data, config.DATA / "dashboard" / "index.html")
     png = config.DATA / "dashboard" / "kantoor.png"
     text = dashboard.summary(data)
-    if dashboard.screenshot(html, png):
+    static = config.DATA / "dashboard" / "kantoor.html"
+    if dashboard.screenshot(html, png, static=static):
         telegram.send_photo(png, text)
+        html = static  # zonder JavaScript: toont ook goed in het voorbeeldvenster van Telegram
     else:
         telegram.send(text)
-    telegram.send_document(html, "Volledig dashboard: open dit bestand op je Mac.")
+    telegram.send_document(html, "Volledig dashboard: open dit bestand op je Mac (in Safari kun je eroverheen bewegen).")
 
 
 def handle(update: dict) -> None:

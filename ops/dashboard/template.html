@@ -314,11 +314,11 @@ $('waiting').innerHTML = D.waiting.length ? D.waiting.map(v => `<div class="wait
   : `<p class="empty">Niets. Jij hoeft pas iets te doen bij de eindvideo (Gate 3), via Telegram.</p>`;
 
 const svc = Object.entries(C.by_service), max = Math.max(1, ...svc.map(([, v]) => v));
-const names = {claude_pro: 'Claude Pro', anthropic: 'Claude API', elevenlabs: 'ElevenLabs', fal: 'fal.ai beelden', hetzner: 'Server', youtube: 'YouTube'};
+const names = {claude_pro: 'Claude Pro', anthropic: 'Claude API', elevenlabs: 'ElevenLabs (extra)', elevenlabs_creator: 'ElevenLabs', fal: 'fal.ai beelden', hetzner: 'Server', hetzner_cpx12: 'Server (Hetzner)', youtube: 'YouTube'};
 $('costs').innerHTML = `<div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'warn' : ''}" style="height:12px"><i style="width:${pct}%"></i></div>
   <p class="note" style="margin:6px 0 10px">${eur(C.month)} van ${eur(C.stop)} stop · limiet ${eur(C.limit)}</p>` +
   svc.map(([k, v]) => `<div class="svc"><span>${esc(names[k] || k)}</span><span class="bar"><i style="width:${v / max * 100}%"></i></span><span>${eur(v)}</span></div>`).join('') +
-  `<p class="note">${C.measured ? 'Gemeten kosten plus vaste kosten.' : 'Nog geen gemeten API-kosten; alleen het abonnement.'}</p>`;
+  `<p class="note">${C.measured ? 'Vaste abonnementen plus gemeten gebruik, incl. btw.' : 'Vaste abonnementen; nog geen gemeten gebruik.'}</p>`;
 
 const firstOpen = D.roadmap.some(r => r.half) ? -1 : D.roadmap.findIndex(r => !r.done);
 $('steps').innerHTML = D.roadmap.map((r, i) => `<li class="${r.done ? 'done' : r.half ? 'half' : i === firstOpen ? 'next' : ''}"><i>${r.done ? '✓' : esc(/^\d+$/.test(r.step) ? r.step : 'F2')}</i>
