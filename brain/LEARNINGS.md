@@ -18,3 +18,10 @@ Format per entry:
 - Proposal: validate the top two for ~1 week (demand, competition, affiliate programs, one test script each) before Jim chooses.
 - Confidence: hypothesis
 - Status: proposed
+
+## 2026-12-09 — First Gate 2 deliberation (video 01, the container)
+- Source: deliberation log /mnt/project-files/proefvideos/01-container/deliberation.md
+- Observation: the first draft was 8 min (too short) and had ~12 unsourced "colour" claims. The fact-checker only sees the sources summary, so details that are in a source but not in the summary get flagged. The critic caught realistic AI likenesses of named real people and a missing affiliate disclosure.
+- Proposal: (1) researcher writes detailed source summaries with every number and qualifier used; (2) scriptwriter drafts 2,000 words so cuts land at ~1,800; (3) add to STYLEGUIDE: named real people only as silhouettes/illustrations, affiliate always labelled "affiliate link".
+- Confidence: supported by data (1 video, 3 rounds)
+- Status: proposed
