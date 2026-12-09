@@ -8,3 +8,7 @@ __pycache__/
 *.mp3
 *.wav
 .venv/
+secrets/
+*.ass
+assets/music/*
+!assets/music/.gitkeep

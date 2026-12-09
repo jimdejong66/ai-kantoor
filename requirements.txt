@@ -1,0 +1,6 @@
+anthropic>=0.40
+requests>=2.31
+pillow>=10.0
+matplotlib>=3.8
+google-api-python-client>=2.100
+google-auth-oauthlib>=1.2

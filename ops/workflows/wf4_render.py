@@ -1,0 +1,50 @@
+"""Workflow 4 — Render: 16:9 main video, 3 shorts (9:16), 3 thumbnail options, subtitle file, contact sheet.
+Output: data/<id>/final/, status rendered."""
+import json
+
+from ops.media_engine import render, visuals
+
+from . import config, db
+
+
+def run(video_id: str) -> None:
+    folder = config.DATA / video_id
+    final = folder / "final"
+    final.mkdir(exist_ok=True)
+    script = json.loads((folder / "script.json").read_text())
+    timings = json.loads((folder / "timings.json").read_text())
+    kinds = json.loads((folder / "visuals.json").read_text())
+    stills = [folder / "visuals" / f"scene_{s['n']:03d}.jpg" for s in script["scenes"]]
+    music = next(iter(sorted((config.ROOT / "assets" / "music").glob("*.mp3"))), None)
+
+    main = render.main_video(folder, stills, kinds, timings, folder / "voice.mp3", final / "main.mp4", music)
+    render.srt(timings, final / "main.srt")
+    db.event("editor", f"hoofdvideo klaar ({render.duration(main) / 60:.1f} min)", video_id)
+
+    with db.connect() as con:
+        con.execute("DELETE FROM clips WHERE video_id = ?", (video_id,))
+    for i, spec in enumerate(script.get("shorts", [])[:3], 1):
+        clip = render.short(main, timings, spec, final / f"short_{i}.mp4")
+        with db.connect() as con:
+            con.execute("INSERT INTO clips(video_id, start_s, end_s, hook, platform_status) VALUES (?,?,?,?,?)",
+                        (video_id, timings[int(spec["from_scene"]) - 1]["start"],
+                         timings[int(spec["from_scene"]) - 1]["start"] + render.duration(clip),
+                         spec.get("hook", ""), json.dumps({"file": clip.name})))
+
+    meta = json.loads((folder / "metadata.json").read_text()) if (folder / "metadata.json").exists() else {}
+    texts = (meta.get("thumbnail_texts") or [script["title"]])[:3]
+    images = [p for p, k in zip(stills, kinds) if k == "image"] or stills
+    for i, text in enumerate(texts, 1):
+        visuals.thumbnail(images[(i - 1) * max(1, len(images) // 3) % len(images)], text, final / f"thumb_{i}.jpg")
+    render.contact_sheet(stills, final / "overview.jpg")
+
+    # Chapters for the description, from the scene timings.
+    chapters, seen = [], set()
+    for s, t in zip(script["scenes"], timings):
+        ch = s.get("chapter")
+        if ch and ch not in seen:
+            seen.add(ch)
+            m, sec = divmod(int(0 if not chapters else t["start"]), 60)
+            chapters.append(f"{m}:{sec:02d} {ch}")
+    (final / "chapters.txt").write_text("\n".join(chapters))
+    db.set_status(video_id, "rendered")

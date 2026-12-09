@@ -1,0 +1,80 @@
+"""Central settings. Reads .env from the repository root; nothing secret lives in code."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load_env(path: Path) -> None:
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_env(ROOT / ".env")
+
+DATA = Path(os.environ.get("AI_KANTOOR_DATA", ROOT / "data"))
+DB_PATH = DATA / "state.db"
+STOP_FLAG = DATA / "STOP"  # created by /stop in Telegram; every workflow checks it
+
+# Mock mode: no paid calls. On automatically when a key is missing, or force with MOCK_MODE=1.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
+ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "")
+FAL_KEY = os.environ.get("FAL_KEY", "")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_OWNER_CHAT_ID = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
+YOUTUBE_CLIENT_SECRET_FILE = os.environ.get("YOUTUBE_CLIENT_SECRET_FILE", str(ROOT / "secrets" / "client_secret.json"))
+YOUTUBE_TOKEN_FILE = os.environ.get("YOUTUBE_TOKEN_FILE", str(ROOT / "secrets" / "youtube_token.json"))
+
+FORCE_MOCK = os.environ.get("MOCK_MODE", "0") == "1"
+
+
+def mock(service: str) -> bool:
+    keys = {"anthropic": ANTHROPIC_API_KEY, "elevenlabs": ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID,
+            "fal": FAL_KEY, "telegram": TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID,
+            "youtube": Path(YOUTUBE_TOKEN_FILE).exists()}
+    return FORCE_MOCK or not keys.get(service)
+
+
+# Models (checked 2026-12-09, platform.claude.com/docs/en/about-claude/pricing)
+MODEL_WRITER = os.environ.get("MODEL_WRITER", "claude-sonnet-5-5")
+MODEL_CHECKER = os.environ.get("MODEL_CHECKER", "claude-haiku-5-5")
+# USD per million tokens: input, output, cache write (5 min), cache read
+PRICES = {
+    "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
+    "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),  # prompts up to 100k tokens
+}
+WEB_SEARCH_USD = 0.01  # $10 per 1,000 searches
+FAL_USD_PER_MP = float(os.environ.get("FAL_USD_PER_MP", "0.025"))  # FLUX dev, rounded up per megapixel
+
+# Money (all budget rules are in EUR incl. VAT)
+USD_TO_EUR = float(os.environ.get("USD_TO_EUR", "0.86"))
+VAT = float(os.environ.get("VAT", "1.21"))
+MONTHLY_HARD_STOP_EUR = float(os.environ.get("MONTHLY_HARD_STOP_EUR", "90"))
+PACKAGE_CAP_EUR = float(os.environ.get("PACKAGE_CAP_EUR", "7.10"))
+# Fixed monthly costs incl. VAT, counted in full from day 1 of the month
+FIXED_MONTHLY_EUR = {
+    "claude_pro": float(os.environ.get("FIXED_CLAUDE_PRO_EUR", "20.80")),
+    "elevenlabs_creator": float(os.environ.get("FIXED_ELEVENLABS_EUR", "22.90")),
+    "hetzner_cx33": float(os.environ.get("FIXED_HETZNER_EUR", "10.90")),
+}
+ELEVENLABS_MONTHLY_CHARS = int(os.environ.get("ELEVENLABS_MONTHLY_CHARS", "275000"))
+
+# Production
+VIDEOS_PER_WEEK = int(os.environ.get("VIDEOS_PER_WEEK", "3"))
+MAX_AI_IMAGES = int(os.environ.get("MAX_AI_IMAGES", "40"))
+IMAGE_GEN_SIZE = (1024, 576)  # <= 1 MP, billed as 1 MP; upscaled locally to 1080p
+VIDEO_SIZE = (1920, 1080)
+SHORT_SIZE = (1080, 1920)
+SHOT_SECONDS = 7.0  # a new visual every 6-8 s
+FONT = os.environ.get("FONT_PATH", "")
+
+# Release schedule after Jim's Gate 3 click (hypothesis: US afternoon audience; analyst may propose changes)
+PUBLISH_DAYS = [int(d) for d in os.environ.get("PUBLISH_DAYS", "0,2,4").split(",")]  # Mon, Wed, Fri
+PUBLISH_HOUR_UTC = int(os.environ.get("PUBLISH_HOUR_UTC", "15"))

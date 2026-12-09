@@ -1,0 +1,87 @@
+"""YouTube Data API v3 (upload, privacy, thumbnail) and YouTube Analytics API v2.
+
+One-time login on Jim's Mac:  python -m ops.integrations.youtube auth
+That stores a refresh token in secrets/youtube_token.json, which the VPS then uses."""
+import datetime as dt
+import sys
+from pathlib import Path
+
+from ops.workflows import config
+
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube",
+          "https://www.googleapis.com/auth/yt-analytics.readonly"]
+
+
+def _creds():
+    from google.oauth2.credentials import Credentials
+    from google.auth.transport.requests import Request
+    creds = Credentials.from_authorized_user_file(config.YOUTUBE_TOKEN_FILE, SCOPES)
+    if creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+        Path(config.YOUTUBE_TOKEN_FILE).write_text(creds.to_json())
+    return creds
+
+
+def auth() -> None:
+    from google_auth_oauthlib.flow import InstalledAppFlow
+    flow = InstalledAppFlow.from_client_secrets_file(config.YOUTUBE_CLIENT_SECRET_FILE, SCOPES)
+    creds = flow.run_local_server(port=0)
+    Path(config.YOUTUBE_TOKEN_FILE).parent.mkdir(parents=True, exist_ok=True)
+    Path(config.YOUTUBE_TOKEN_FILE).write_text(creds.to_json())
+    print("YouTube-koppeling opgeslagen in", config.YOUTUBE_TOKEN_FILE)
+
+
+def upload_private(path: Path, title: str, description: str, tags: list[str], thumbnail: Path | None = None) -> str:
+    """Uploads as PRIVATE. Making it public only happens after Jim's Gate 3 click (set_public)."""
+    if config.mock("youtube"):
+        print(f"[youtube mock] upload private: {title}")
+        return "MOCK_" + path.stem
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+    yt = build("youtube", "v3", credentials=_creds())
+    body = {"snippet": {"title": title[:100], "description": description[:5000], "tags": tags[:30], "categoryId": "27"},
+            "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}}  # AI disclosure field; verify on first upload
+    req = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(path), resumable=True))
+    resp = None
+    while resp is None:
+        _, resp = req.next_chunk()
+    vid = resp["id"]
+    if thumbnail:
+        try:
+            yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(thumbnail))).execute()
+        except Exception as e:  # custom thumbnails need a verified channel
+            print("thumbnail niet gezet:", e)
+    return vid
+
+
+def set_public(youtube_id: str, publish_at: str | None = None) -> None:
+    """Only called by the Telegram bot after Jim approved Gate 3. publish_at = ISO time for scheduling."""
+    if config.mock("youtube"):
+        print(f"[youtube mock] publish {youtube_id} at {publish_at or 'now'}")
+        return
+    from googleapiclient.discovery import build
+    yt = build("youtube", "v3", credentials=_creds())
+    status = {"privacyStatus": "private", "publishAt": publish_at} if publish_at else {"privacyStatus": "public"}
+    status["selfDeclaredMadeForKids"] = False
+    yt.videos().update(part="status", body={"id": youtube_id, "status": status}).execute()
+
+
+def weekly_stats(days: int = 7) -> dict:
+    if config.mock("youtube"):
+        return {"mock": True, "views": 0, "minutes_watched": 0, "avg_view_duration_s": 0, "subscribers_gained": 0}
+    from googleapiclient.discovery import build
+    yta = build("youtubeAnalytics", "v2", credentials=_creds())
+    end = dt.date.today()
+    start = end - dt.timedelta(days=days)
+    res = yta.reports().query(ids="channel==MINE", startDate=start.isoformat(), endDate=end.isoformat(),
+                              metrics="views,estimatedMinutesWatched,averageViewDuration,subscribersGained").execute()
+    row = (res.get("rows") or [[0, 0, 0, 0]])[0]
+    total = yta.reports().query(ids="channel==MINE", startDate=(end - dt.timedelta(days=365)).isoformat(),
+                                endDate=end.isoformat(), metrics="estimatedMinutesWatched").execute()
+    hours_365 = ((total.get("rows") or [[0]])[0][0]) / 60
+    return {"views": row[0], "minutes_watched": row[1], "avg_view_duration_s": row[2], "subscribers_gained": row[3],
+            "watch_hours_365d": round(hours_365, 1), "ypp_target_hours": 8000}
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "auth":
+    auth()

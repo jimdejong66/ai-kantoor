@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Kantoor - elke 30 minuten de volgende stap
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

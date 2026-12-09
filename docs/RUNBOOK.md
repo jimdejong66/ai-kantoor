@@ -1,6 +1,62 @@
-# Runbook
+# Runbook: hoe je het kantoor gebruikt
 
-Wordt gevuld zodra er iets draait (stap 3 en verder): starten, stoppen, kosten bekijken, een vastgelopen video herstarten.
+## Wat Jim dagelijks doet
+Niets, tot er een Telegram-bericht komt "🎬 Klaar voor jouw beoordeling (Gate 3)". Dan:
+1. Open de link naar de (privé) video en de 3 shorts. Je bent ingelogd op YouTube, dus je kunt ze zien.
+2. Kijk naar de thumbnail en het overzicht van alle beelden.
+3. Druk op **✅ Goedkeuren** (video wordt ingepland op het volgende vaste moment: ma/wo/vr 16:00 NL-tijd,
+   shorts de dagen erna) of **❌ Afkeuren** (blijft privé; stuur daarna één zin waarom, het team leert ervan).
 
-## Noodstop
-Tot de bot bestaat: niets draait automatisch. Later: `/stop` in Telegram pauzeert alle workflows.
+## Telegram-commando's
+| Commando | Wat het doet |
+| --- | --- |
+| `/status` | Laatste 10 video's en hun stand |
+| `/kosten` | Kosten deze maand incl. btw, per dienst, tegenover de stop van €90 |
+| `/stop` | **Noodstop**: geen enkele betaalde stap meer, tot je `/start` stuurt |
+| `/start` | Weer verder na een noodstop |
+
+Elke maandag 08:00 krijg je een weekrapport (kijkcijfers, kosten, wat het team heeft geleerd).
+
+## Wat er automatisch gebeurt (elke 30 minuten één stap)
+1. Onderwerpen: researcher stelt 5 voor, critic scoort, GM kiest de beste 3 (≥20/30). Alleen bij geen enkele voldoende krijg je bericht.
+2. Script: bronnen, script, fact-check + critic, max 3 rondes. Lukt het niet: onderwerp overgeslagen, jij krijgt bericht.
+3. Stem (ElevenLabs) + max 40 AI-beelden (fal.ai) + kaarten en grafieken door code.
+4. Montage: hoofdvideo 16:9, 3 shorts 9:16, thumbnails.
+5. Privé uploaden naar YouTube en het Gate 3-bericht naar jou.
+
+Eén video tegelijk, maximaal 3 per week. Elke betaalde stap wordt vooraf gecontroleerd tegen €7,10 per pakket
+en €90 per maand (incl. btw). Wordt een grens geraakt, dan pauzeert alles en krijg je "⛔ Gepauzeerd".
+
+## Gratis proefdraai (zonder sleutels)
+`python -m ops.run demo` maakt met nep-stem en nep-beelden een echte mp4 in `data/<video>/final/`.
+Snelle controles: `python -m tests.test_core`.
+
+## Eenmalige installatie
+Claude doet het technische deel; Jim doet alleen de stappen met betaalgegevens of inloggen.
+1. **Accounts** (zie het abonnementenoverzicht): Anthropic API, ElevenLabs, fal.ai, Hetzner, Google Cloud, Telegram-bot.
+2. **Server**: Hetzner CX33, Ubuntu 24.04, met je SSH-sleutel. Dan `bash deploy/setup_server.sh <repo-url>` als root.
+   De server heeft een "deploy key" (alleen-lezen) op GitHub nodig om de privé-repository op te halen.
+3. **Sleutels**: vul `.env` op de server in (`nano /home/aikantoor/ai-kantoor/.env`). Nooit in chat of e-mail plakken.
+4. **YouTube koppelen** (op je Mac, want er opent een browser):
+   - Google Cloud: project maken, "YouTube Data API v3" en "YouTube Analytics API" aanzetten,
+     OAuth-toestemmingsscherm "External", daarna **Publish app / In production** (anders verloopt de koppeling na 7 dagen;
+     de waarschuwing "app niet geverifieerd" is bij eigen gebruik normaal — onzeker of Google dit later aanscherpt).
+   - OAuth-client "Desktop app" downloaden als `secrets/client_secret.json`.
+   - `python -m ops.integrations.youtube auth` → inloggen met het kanaal-account → `secrets/youtube_token.json`.
+   - Dat bestand naar de server kopiëren: `scp secrets/youtube_token.json root@<server>:/home/aikantoor/ai-kantoor/secrets/`.
+5. **Controle**: stuur `/status` naar je bot. Antwoord = alles draait.
+
+## Als er iets misgaat
+| Melding | Wat te doen |
+| --- | --- |
+| ❗ Er ging iets mis … status 'failed' | Vraag Claude Code: "kijk naar de failed video in data/ en de log (`journalctl -u ai-kantoor-tick`)" |
+| ⛔ Gepauzeerd (budget) | Normaal gedrag. Volgende maand gaat het vanzelf verder; budget verhogen kan alleen Jim in `.env` |
+| ⚠️ Script kwam niet door de fact-check | Niets doen; het team kiest een ander onderwerp |
+| Geen berichten meer | `/status`. Geen antwoord: server herstarten in de Hetzner-console |
+
+Een vastgelopen video opnieuw proberen: in de database de status terugzetten naar de laatste goede stap
+(`topic_selected`, `script_final`, `assets_done` of `rendered`); de beelden die al betaald zijn, worden hergebruikt.
+
+## Muziek (optioneel)
+Zet een rechtenvrij muziekbestand (`.mp3`, bijv. uit de YouTube Audio Library) in `assets/music/`. Het wordt zacht
+onder de stem gemixt. Zonder bestand: alleen stem.

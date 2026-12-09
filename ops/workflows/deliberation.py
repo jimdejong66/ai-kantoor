@@ -1,0 +1,25 @@
+"""The General Manager's rules from brain/sops/00-ai-overleg.md, applied in code."""
+RUBRIC = ["curiosity", "evergreen", "visual_fit", "affiliate", "risk", "originality"]
+PASS_SCORE = 20
+
+
+def rank_topics(scores: list[dict]) -> list[dict]:
+    """Return passing topics, best first. A topic passes at >= 20/30 with no 0 on any criterion."""
+    passing = []
+    for s in scores:
+        values = [int(s.get(k, 0)) for k in RUBRIC]
+        s["total"] = sum(values)
+        if s["total"] >= PASS_SCORE and min(values) > 0:
+            passing.append(s)
+    return sorted(passing, key=lambda s: s["total"], reverse=True)
+
+
+def script_outcome(fact_check: dict, critic: dict, round_no: int, max_rounds: int = 2) -> str:
+    """'final', 'revise' or 'escalate' (SOP: passes when the fact-check has no missing claims and the critic
+    raises no policy issue; the critic's editorial points get revision rounds while rounds remain)."""
+    if critic.get("verdict") == "escalate" or critic.get("policy_doubt"):
+        return "escalate"
+    facts_ok = fact_check.get("verdict") == "pass" and not fact_check.get("missing")
+    if facts_ok:
+        return "final" if critic.get("verdict") == "pass" or round_no >= max_rounds else "revise"
+    return "revise" if round_no < max_rounds else "escalate"

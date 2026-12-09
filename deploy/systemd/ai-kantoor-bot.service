@@ -1,0 +1,13 @@
+[Unit]
+Description=AI Kantoor - Telegram-bot (Gate 3, /status, /stop)
+After=network-online.target
+
+[Service]
+User=aikantoor
+WorkingDirectory=/home/aikantoor/ai-kantoor
+ExecStart=/home/aikantoor/ai-kantoor/.venv/bin/python -m ops.run bot
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

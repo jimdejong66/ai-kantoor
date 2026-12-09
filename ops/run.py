@@ -1,0 +1,114 @@
+"""One command for everything. Usage (from the repository folder, with the virtual environment active):
+
+  python -m ops.run init      # create the database
+  python -m ops.run tick      # do the next step(s); the server runs this every 30 minutes
+  python -m ops.run bot       # start Jim's Telegram bot (runs all the time on the server)
+  python -m ops.run report    # weekly report now
+  python -m ops.run status    # print status of all videos
+  python -m ops.run demo      # free test run with fake AI/voice/images: makes a real mp4 in data/
+
+Order per video: topic_selected -> script_final -> assets_done -> rendered -> awaiting_gate3
+-> (Jim's click) video_approved -> published (scheduled). Escalated or failed videos stop and Jim is told.
+"""
+import datetime as dt
+import sys
+import traceback
+
+from ops.integrations import telegram
+from ops.workflows import config, costs, db, report, wf1_topics, wf2_script, wf3_assets, wf4_render, wf5_gate3
+
+STEPS = {"topic_selected": wf2_script.run, "script_final": wf3_assets.run,
+         "assets_done": wf4_render.run, "rendered": wf5_gate3.run}
+
+
+def started_this_week() -> int:
+    monday = dt.date.today() - dt.timedelta(days=dt.date.today().weekday())
+    with db.connect() as con:
+        return con.execute("SELECT COUNT(*) FROM videos WHERE date(created_at) >= ?", (monday.isoformat(),)).fetchone()[0]
+
+
+def in_progress() -> list:
+    return [v for s in STEPS for v in db.videos(s)]
+
+
+def tick() -> None:
+    db.init()
+    if config.STOP_FLAG.exists():
+        print("Noodstop staat aan; niets gedaan.")
+        return
+    try:
+        # One video at a time keeps the server light and the costs predictable.
+        if not in_progress() and started_this_week() < config.VIDEOS_PER_WEEK:
+            if not db.next_topic():
+                wf1_topics.run()
+            vid = wf2_script.start_next_video()
+            if not vid:
+                telegram.send("⚠️ Het team vond deze week geen onderwerp dat 20/30 haalt. Ik probeer het bij de volgende ronde opnieuw.")
+                return
+        for v in in_progress()[:1]:
+            status = v["status"]
+            STEPS[status](v["id"])
+            new = db.video(v["id"])["status"]
+            print(f"{v['id']}: {status} -> {new}")
+            if new == "escalated":
+                telegram.send(f"⚠️ Script '{v['title']}' kwam na 3 rondes niet door de fact-check of er is beleidstwijfel. "
+                              f"Het team slaat dit onderwerp over. Details: data/{v['id']}/deliberation.json")
+    except costs.BudgetStop as e:
+        telegram.send(f"⛔ Gepauzeerd om binnen budget te blijven: {e}")
+        db.event("general-manager", f"budgetstop: {e}")
+    except Exception as e:
+        vid = (in_progress() or [None])[0]
+        if vid:
+            db.set_status(vid["id"], "failed")
+        db.event("general-manager", f"fout: {e}", vid["id"] if vid else None)
+        telegram.send(f"❗ Er ging iets mis ({type(e).__name__}: {str(e)[:200]}). De video staat op 'failed'.")
+        traceback.print_exc()
+    finally:
+        refresh_dashboard()
+
+
+def refresh_dashboard() -> None:
+    """Keeps Jim's dashboard current when it is installed (ops/dashboard/build.py)."""
+    script = config.ROOT / "ops" / "dashboard" / "build.py"
+    if script.exists():
+        import subprocess
+        subprocess.run([sys.executable, str(script)], cwd=config.ROOT, check=False)
+
+
+def demo() -> None:
+    """Full chain with fake AI, voice and images (no costs). Ends at the Gate 3 message (printed, not sent)."""
+    config.FORCE_MOCK = True
+    db.init()
+    if not db.next_topic() and not in_progress():
+        wf1_topics.run()
+    vid = in_progress()[0]["id"] if in_progress() else wf2_script.start_next_video()
+    while db.video(vid)["status"] in STEPS:
+        status = db.video(vid)["status"]
+        STEPS[status](vid)
+        print(f"{vid}: {status} -> {db.video(vid)['status']}")
+    print(f"\nKlaar. Bekijk: {config.DATA / vid / 'final'}")
+
+
+def main() -> None:
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if cmd == "init":
+        db.init()
+        print("Database klaar:", config.DB_PATH)
+    elif cmd == "tick":
+        tick()
+    elif cmd == "bot":
+        from ops import bot
+        bot.main()
+    elif cmd == "report":
+        print(report.run())
+    elif cmd == "demo":
+        demo()
+    else:
+        db.init()
+        for v in db.videos():
+            print(f"{v['status']:15} {v['id']}  {v['publish_at'] or ''}")
+        print(f"Kosten deze maand: €{costs.month_total_eur():.2f} (stop bij €{config.MONTHLY_HARD_STOP_EUR:.0f})")
+
+
+if __name__ == "__main__":
+    main()
