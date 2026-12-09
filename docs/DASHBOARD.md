@@ -9,6 +9,13 @@ python3 ops/dashboard/build.py --open
 ```
 Dit maakt `data/dashboard/index.html` en opent hem in je browser. Geen installatie, geen kosten, geen account.
 
+## Bekijken op je telefoon (Telegram)
+Stuur `/kantoor` naar de bot. Je krijgt een afbeelding van het kantoor met een korte samenvatting
+(wie aan de beurt is, kosten, wat op jou wacht) en het volledige dashboard als bestand voor je Mac.
+Voor de afbeelding heeft de server eenmalig een browser nodig (gratis):
+`.venv/bin/pip install playwright && .venv/bin/playwright install --with-deps chromium`, daarna de bot herstarten.
+Zonder die browser stuurt de bot alleen de tekst en het bestand.
+
 ## Hoe het vanzelf groeit
 Het script leest alleen wat er al is en schrijft niets terug:
 - medewerkers uit `.claude/agents/`; geplande medewerkers (beeld, stem, montage, Telegram, publisher)
@@ -23,4 +30,4 @@ dan is het scherm altijd bij. Extra mappen meenemen: `--extra <map>` of de varia
 
 ## Wat het (nog) niet doet
 - Goedkeuren gebeurt niet hier maar via Telegram (stap 4). Het dashboard toont alleen wat op Jim wacht.
-- Geen hosting: het is een lokaal bestand. Een online versie of live verversen kan later (stap 5/8), alleen met Jims akkoord als het geld kost.
+- Geen hosting: het is een bestand op de server of je Mac; via Telegram haal je het op. Een online versie of live verversen kan later (stap 5/8), alleen met Jims akkoord als het geld kost.

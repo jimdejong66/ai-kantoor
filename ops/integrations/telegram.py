@@ -43,6 +43,13 @@ def send_video(path: Path, caption: str = "") -> None:
         _call("sendVideo", files={"video": f}, chat_id=config.TELEGRAM_OWNER_CHAT_ID, caption=caption[:1000])
 
 
+def send_document(path: Path, caption: str = "") -> None:
+    if config.mock("telegram"):
+        return _call("sendDocument", caption=caption, document=str(path))
+    with open(path, "rb") as f:
+        _call("sendDocument", files={"document": f}, chat_id=config.TELEGRAM_OWNER_CHAT_ID, caption=caption[:1000])
+
+
 def updates(offset: int, timeout: int = 50) -> list[dict]:
     return _call("getUpdates", offset=offset, timeout=timeout).get("result", [])
 

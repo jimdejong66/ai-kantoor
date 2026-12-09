@@ -2,7 +2,7 @@
 
 Buttons:  ✅ Goedkeuren -> approval is stored, video + shorts get a publish time on the next fixed slot.
           ❌ Afkeuren   -> stays private; Jim can send one line explaining why (stored as a learning).
-Commands: /status  /kosten  /stop (emergency stop for all paid work)  /start (resume)  /help
+Commands: /kantoor (dashboard as picture + file)  /status  /kosten  /stop (emergency stop for all paid work)  /start (resume)  /help
 """
 import datetime as dt
 import json
@@ -11,7 +11,7 @@ import time
 from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db
 
-HELP = ("Commando's:\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
+HELP = ("Commando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -96,6 +96,22 @@ def costs_text() -> str:
             f"Totaal: €{costs.month_total_eur():.2f} van max €{config.MONTHLY_HARD_STOP_EUR:.0f}")
 
 
+def send_office() -> None:
+    """Builds the dashboard and sends it: a picture for the phone plus the full page for the Mac."""
+    from ops.dashboard import build as dashboard
+    data = dashboard.build([], config.DB_PATH)
+    for a in data["activity"]:
+        a["at"] = dashboard.norm_time(a["at"])
+    html = dashboard.render(data, config.DATA / "dashboard" / "index.html")
+    png = config.DATA / "dashboard" / "kantoor.png"
+    text = dashboard.summary(data)
+    if dashboard.screenshot(html, png):
+        telegram.send_photo(png, text)
+    else:
+        telegram.send(text)
+    telegram.send_document(html, "Volledig dashboard: open dit bestand op je Mac.")
+
+
 def handle(update: dict) -> None:
     if not telegram.is_owner(update):
         return  # strangers get no answer at all
@@ -115,6 +131,8 @@ def handle(update: dict) -> None:
     elif text.startswith("/start"):
         config.STOP_FLAG.unlink(missing_ok=True)
         telegram.send("▶️ Het team werkt weer.\n\n" + HELP)
+    elif text.startswith("/kantoor"):
+        send_office()
     elif text.startswith("/status"):
         telegram.send(status_text())
     elif text.startswith("/kosten"):

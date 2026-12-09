@@ -359,6 +359,41 @@ def render(data: dict, out: Path) -> Path:
     return out
 
 
+def screenshot(html: Path, png: Path, width: int = 1600) -> bool:
+    """Maakt een afbeelding van het dashboard (voor Telegram). Werkt alleen als Playwright + Chromium er zijn."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return False
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get("DASHBOARD_CHROMIUM") or None)
+            page = browser.new_page(viewport={"width": width, "height": 1000}, device_scale_factor=1)
+            page.goto(html.resolve().as_uri())
+            page.wait_for_timeout(1500)  # lettertypen laden
+            png.parent.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(png), full_page=True)
+            browser.close()
+        return True
+    except Exception as e:  # geen browser geïnstalleerd e.d.: dashboard zelf blijft werken
+        print(f"Geen afbeelding gemaakt: {e}", file=sys.stderr)
+        return False
+
+
+def summary(data: dict) -> str:
+    """Korte tekst in gewoon Nederlands voor Telegram."""
+    busy = [f"{s['label']} ({s['task'][:40]})" for d in data["departments"] for s in d["staff"] if s["state"] == "bezig"]
+    lines = ["🏢 AI-kantoor",
+             "Aan de beurt: " + (", ".join(busy) if busy else "niemand, het team wacht op de volgende ronde"),
+             f"Kosten deze maand: €{data['costs']['month']:.2f} van €{data['costs']['stop']:.0f}".replace(".", ",", 1)]
+    if data["waiting"]:
+        lines.append("Wacht op jou: " + ", ".join(v["title"][:40] for v in data["waiting"]))
+    if data["activity"]:
+        a = data["activity"][0]
+        lines.append(f"Laatst: {a['who']} – {a['text'][:80]}")
+    return "\n".join(lines)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "dashboard" / "index.html")
@@ -367,6 +402,7 @@ def main() -> None:
     ap.add_argument("--db", type=Path, default=ROOT / "data" / "state.db", help="SQLite-database van de pijplijn")
     ap.add_argument("--json", action="store_true", help="toon alleen de verzamelde gegevens")
     ap.add_argument("--open", action="store_true", help="open het dashboard na het bouwen")
+    ap.add_argument("--png", type=Path, help="maak ook een afbeelding (vereist Playwright + Chromium)")
     a = ap.parse_args()
     extra = a.extra + [Path(p) for p in os.environ.get("DASHBOARD_EXTRA", "").split(os.pathsep) if p]
     data = build(extra, a.db)
@@ -377,6 +413,8 @@ def main() -> None:
         return
     path = render(data, a.out)
     print(f"Dashboard bijgewerkt: {path}")
+    if a.png and screenshot(path, a.png):
+        print(f"Afbeelding: {a.png}")
     if a.open:
         webbrowser.open(path.as_uri())
 
