@@ -11,7 +11,7 @@ import time
 from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db
 
-HELP = ("Commando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
+HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"
         "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
@@ -74,9 +74,19 @@ def save_note(text: str) -> str | None:
     entry = (f"\n## {dt.date.today().isoformat()} — Gate 3 rejected: {info['video_id']}\n"
              f"- Source: Jim (Telegram)\n- Observation: {text}\n- Proposal: team to discuss in next Gate 2 round\n"
              f"- Confidence: confirmed by Jim\n- Status: proposed\n")
-    with open(config.ROOT / "brain" / "LEARNINGS.md", "a") as f:
+    with open(config.LIVE_LEARNINGS, "a") as f:
         f.write(entry)
     return "Dank je, opgeslagen als les voor het team."
+
+
+def save_feedback(text: str) -> str:
+    """Any free text from Jim (or /feedback ...) becomes feedback the team reads at every research, script and
+    deliberation step."""
+    config.DATA.mkdir(parents=True, exist_ok=True)
+    with open(config.LIVE_LEARNINGS, "a") as f:
+        f.write(f"\n## {dt.date.today().isoformat()} — Feedback from Jim (Telegram)\n- {text.strip()}\n")
+    db.event("general-manager", f"feedback van Jim: {text.strip()[:80]}")
+    return "📝 Dank je! Je feedback is doorgegeven aan het team; ze nemen het mee bij de volgende video's."
 
 
 def status_text() -> str:
@@ -165,10 +175,13 @@ def handle(update: dict) -> None:
         telegram.send(status_text())
     elif text.startswith("/kosten"):
         telegram.send(costs_text())
+    elif text.startswith("/feedback"):
+        rest = text[len("/feedback"):].strip()
+        telegram.send(save_feedback(rest) if rest else "Typ je feedback gewoon als bericht, of: /feedback <je tekst>")
     elif text.startswith("/"):
         telegram.send(HELP)
     elif text:
-        telegram.send(save_note(text) or HELP)
+        telegram.send(save_note(text) or save_feedback(text))
 
 
 def main() -> None:

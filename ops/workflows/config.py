@@ -19,6 +19,8 @@ def _load_env(path: Path) -> None:
 _load_env(ROOT / ".env")
 
 DATA = Path(os.environ.get("AI_KANTOOR_DATA", ROOT / "data"))
+# Learnings written on the server (Jim's feedback, weekly report). Lives in data/, not in git, so "git pull" never conflicts.
+LIVE_LEARNINGS = DATA / "learnings_live.md"
 DB_PATH = DATA / "state.db"
 STOP_FLAG = DATA / "STOP"  # created by /stop in Telegram; every workflow checks it
 

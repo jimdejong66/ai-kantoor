@@ -1,5 +1,5 @@
 """Weekly report (analyst): YouTube numbers + costs + production status, in simple Dutch, sent to Telegram.
-Proposed learnings are appended to brain/LEARNINGS.md with status 'proposed'.
+Proposed learnings are appended to data/learnings_live.md (read by the team; copied to brain/ with Jim's OK).
 Research notes in brain/research/*.md with 'status: voor rapport' are added once, as their own message
 (the section '## Samenvatting voor rapport', sent as written: no extra API cost)."""
 import json
@@ -27,7 +27,8 @@ def run() -> str:
     report = out.get("report_nl", "")
     telegram.send("📊 Weekrapport\n\n" + report)
     if out.get("learnings"):
-        with open(config.ROOT / "brain" / "LEARNINGS.md", "a") as f:
+        config.DATA.mkdir(parents=True, exist_ok=True)
+        with open(config.LIVE_LEARNINGS, "a") as f:
             f.write("\n" + "\n\n".join(out["learnings"]) + "\n")
     for summary in research_for_report():
         telegram.send(summary)

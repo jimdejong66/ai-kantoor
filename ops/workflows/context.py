@@ -36,6 +36,10 @@ def system_for(step: str) -> str:
         path = SKILLS / skill / "SKILL.md"
         if path.exists():
             parts.append(f"<procedure name=\"{skill}\">\n{_strip_frontmatter(path.read_text())}\n</procedure>")
+    if step in ("research", "deliberation", "script", "analytics") and config.LIVE_LEARNINGS.exists():
+        recent = config.LIVE_LEARNINGS.read_text()[-6000:]  # newest feedback; bounded so prompts stay small
+        parts.append("<file name=\"Jim's feedback and recent learnings (newest last; Jim's feedback outranks proposals)\">\n"
+                     f"{recent}\n</file>")
     return "\n\n".join(parts)
 
 
