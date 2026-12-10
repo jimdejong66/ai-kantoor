@@ -1,0 +1,219 @@
+"""Shorts style v2 (Jim, 10 Dec 2026): split screen like popular explainer reels, in our own look.
+
+Top: dark stage with spotlights; each scene is an animated element (counter, chart drawing itself, MADE/BROKE
+stamp, or an AI image with slow zoom), plus our small recurring mascot (the logo's fork-arrow).
+Middle: big captions revealed word by word; keywords in orange serif italic.
+Bottom: an animated cartoon robot narrator (our own design, clearly not a human or an expert) whose mouth
+moves while words are spoken and who switches gesture per sentence.
+Everything is drawn with code (Pillow) and encoded with FFmpeg: no extra costs."""
+import math
+import subprocess
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+W, H, FPS = 1080, 1920, 30
+STAGE_H = 1060
+BG = (11, 17, 28)
+FG = (240, 244, 248)
+UP = (46, 204, 138)
+DOWN = (235, 87, 87)
+ACCENT = (247, 166, 74)
+MUTED = (120, 132, 150)
+INTER = "/usr/share/fonts/opentype/inter/"
+SERIF_IT = "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf"
+
+
+def _font(name, size):
+    try:
+        return ImageFont.truetype(name, size)
+    except OSError:
+        return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
+
+
+F_CAP = _font(INTER + "Inter-Bold.otf", 64)
+F_KEY = _font(SERIF_IT, 72)
+F_BIG = _font(INTER + "InterDisplay-Black.otf", 190)
+F_MID = _font(INTER + "Inter-Bold.otf", 52)
+F_SMALL = _font(INTER + "Inter-Medium.otf", 36)
+F_STAMP = _font(INTER + "InterDisplay-Black.otf", 170)
+
+
+def ease(t):
+    t = max(0.0, min(1.0, t))
+    return 1 - (1 - t) ** 3
+
+
+# ---------- stage ----------
+def _stage_base(t):
+    im = Image.new("RGB", (W, STAGE_H), BG)
+    glow = Image.new("RGB", (W, STAGE_H), (0, 0, 0))
+    g = ImageDraw.Draw(glow)
+    sway = math.sin(t * 0.8) * 40
+    for x0, col in ((260 + sway, (120, 50, 40)), (820 - sway, (60, 40, 110))):
+        g.polygon([(x0 - 60, 0), (x0 + 60, 0), (x0 + 330, STAGE_H - 80), (x0 - 330, STAGE_H - 80)], fill=col)
+    glow = glow.filter(ImageFilter.GaussianBlur(60))
+    im = Image.blend(im, glow, 0.55)
+    d = ImageDraw.Draw(im)
+    for i in range(6):  # floor
+        y = STAGE_H - 80 + i * 14
+        d.line([(0, y), (W, y)], fill=(22 + i * 2, 30 + i * 2, 46 + i * 2), width=2)
+    return im
+
+
+def _mascot(d, x, y, s, t):
+    """Small recurring fork-arrow mascot with a bounce and blinking eye."""
+    y += -abs(math.sin(t * 5)) * 10
+    w = max(3, int(s * 0.12))
+    jx = x - 0.2 * s
+    d.line([(x - s, y), (jx, y)], fill=FG, width=w)
+    for col, dy in ((UP, -1), (DOWN, 1)):
+        ex, ey = x + 0.6 * s, y + dy * 0.6 * s
+        d.line([(jx, y), (ex, ey)], fill=col, width=w)
+        ang = math.atan2(ey - y, ex - jx)
+        tip = (ex + 0.2 * s * math.cos(ang), ey + 0.2 * s * math.sin(ang))
+        px, py = -math.sin(ang), math.cos(ang)
+        bx, by = ex - 0.15 * s * math.cos(ang), ey - 0.15 * s * math.sin(ang)
+        d.polygon([tip, (bx + 0.18 * s * px, by + 0.18 * s * py), (bx - 0.18 * s * px, by - 0.18 * s * py)], fill=col)
+    r = w * 1.6
+    d.ellipse([jx - r, y - r, jx + r, y + r], fill=FG)
+    if (t * 1.3) % 3 > 0.12:  # eye (blinks briefly)
+        d.ellipse([jx - r * 0.45, y - r * 0.45, jx + r * 0.45, y + r * 0.45], fill=BG)
+
+
+def _scene(im, sc, lt, dur):
+    d = ImageDraw.Draw(im)
+    k = sc["kind"]
+    p = ease(lt / 0.8)
+    if k == "counter":
+        val = sc["to"] - (sc["to"] - sc.get("from", 0)) * (1 - ease(lt / 1.6))
+        txt = sc.get("fmt", "{:.0f}").format(val)
+        tw = d.textlength(txt, font=F_BIG)
+        d.text(((W - tw) / 2, 330), txt, font=F_BIG, fill=sc.get("color", FG))
+        lab = sc.get("label", "")
+        d.text(((W - d.textlength(lab, font=F_SMALL)) / 2, 560), lab, font=F_SMALL, fill=MUTED)
+    elif k == "chart":
+        pts = sc["points"]
+        x0, x1, y0, y1 = 140, 940, 220, 820
+        lo, hi = min(pts), max(pts)
+        xy = [(x0 + (x1 - x0) * i / (len(pts) - 1), y1 - (y1 - y0) * (v - lo) / (hi - lo or 1)) for i, v in enumerate(pts)]
+        d.rounded_rectangle([x0 - 50, y0 - 120, x1 + 50, y1 + 60], 28, outline=(40, 52, 72), width=3, fill=(14, 22, 36))
+        d.text((x0, y0 - 95), sc.get("title", ""), font=F_MID, fill=FG)
+        n = max(2, int(len(xy) * ease(lt / (dur * 0.7))))
+        col = sc.get("color", UP)
+        d.line(xy[:n], fill=col, width=10, joint="curve")
+        ex, ey = xy[n - 1]
+        d.ellipse([ex - 14, ey - 14, ex + 14, ey + 14], fill=col)
+        if sc.get("end_label") and n == len(xy):
+            d.text((ex - 260, ey - 90), sc["end_label"], font=F_MID, fill=col)
+    elif k == "stamp":
+        word, col = sc["word"], (UP if sc["word"] == "MADE" else DOWN)
+        scale = 1.6 - 0.6 * ease(lt / 0.35)
+        f = _font(INTER + "InterDisplay-Black.otf", int(170 * scale))
+        tw = d.textlength(word, font=f)
+        box = [(W - tw) / 2 - 50, 380 - 40 * scale, (W + tw) / 2 + 50, 380 + 200 * scale]
+        d.rounded_rectangle(box, 30, outline=col, width=14)
+        d.text(((W - tw) / 2, 380 - 20 * scale), word, font=f, fill=col)
+        if sc.get("sub"):
+            d.text(((W - d.textlength(sc["sub"], font=F_SMALL)) / 2, 760), sc["sub"], font=F_SMALL, fill=MUTED)
+    elif k == "image":
+        src = Image.open(sc["path"]).convert("RGB")
+        z = 1.0 + 0.08 * (lt / dur)
+        fw, fh = 900, 620
+        crop_w, crop_h = src.width / z, src.width / z * fh / fw
+        cx, cy = src.width / 2, src.height / 2
+        pic = src.crop((int(cx - crop_w / 2), int(cy - crop_h / 2), int(cx + crop_w / 2), int(cy + crop_h / 2))).resize((fw, fh))
+        mask = Image.new("L", (fw, fh), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, fw, fh], 30, fill=255)
+        im.paste(pic, ((W - fw) // 2, 200), mask)
+    if p < 1:  # quick fade-in per scene
+        im.paste(Image.blend(_stage_base(0), im, p))
+
+
+# ---------- narrator ----------
+def _narrator(d, t, talking, pose):
+    cx, top = W // 2, 1420
+    bob = math.sin(t * 2.2) * 6
+    # body with brand-coloured tie
+    d.rounded_rectangle([cx - 230, top + 300 + bob, cx + 230, H + 40], 90, fill=(52, 62, 80))
+    d.polygon([(cx, top + 330 + bob), (cx - 28, top + 380 + bob), (cx, top + 520 + bob), (cx + 28, top + 380 + bob)], fill=ACCENT)
+    # arms per pose: 0 = relaxed, 1 = pointing up, 2 = both hands open
+    arm = (70, 82, 104)
+    sh_l, sh_r = (cx - 220, top + 360 + bob), (cx + 220, top + 360 + bob)
+    wave = math.sin(t * 6) * 12
+    if pose == 1:
+        hands = [(cx - 300, top + 560 + bob), (cx + 330, top + 120 + bob + wave)]
+    elif pose == 2:
+        hands = [(cx - 380, top + 230 + bob - wave), (cx + 380, top + 230 + bob + wave)]
+    else:
+        hands = [(cx - 300, top + 580 + bob), (cx + 300, top + 580 + bob)]
+    for sh, hd in zip((sh_l, sh_r), hands):
+        d.line([sh, hd], fill=arm, width=46)
+        d.ellipse([hd[0] - 40, hd[1] - 40, hd[0] + 40, hd[1] + 40], fill=(200, 210, 222))
+    # head: friendly robot, clearly not a person
+    hy = top + bob
+    d.line([(cx, hy - 40), (cx, hy - 100)], fill=MUTED, width=10)
+    d.ellipse([cx - 22, hy - 130, cx + 22, hy - 86], fill=ACCENT if int(t * 2) % 2 else UP)
+    d.rounded_rectangle([cx - 210, hy - 40, cx + 210, hy + 300], 70, fill=(214, 222, 232))
+    d.rounded_rectangle([cx - 175, hy + 10, cx + 175, hy + 255], 50, fill=(18, 26, 40))
+    blink = (t % 3.7) < 0.12
+    for ex in (cx - 75, cx + 75):
+        if blink:
+            d.line([(ex - 32, hy + 105), (ex + 32, hy + 105)], fill=UP, width=10)
+        else:
+            d.ellipse([ex - 32, hy + 72, ex + 32, hy + 136], fill=UP)
+            d.ellipse([ex - 8, hy + 86, ex + 10, hy + 104], fill=FG)
+    open_ = (abs(math.sin(t * 16)) * 0.8 + 0.2) if talking else 0.08
+    mh = 10 + 46 * open_
+    d.rounded_rectangle([cx - 60, hy + 190 - mh / 2, cx + 60, hy + 190 + mh / 2], 18, fill=UP)
+
+
+# ---------- captions ----------
+def _captions(d, words, t):
+    """Shows the current line (up to ~5 words); spoken words white, upcoming dim, keywords orange serif."""
+    cur = max((i for i, w in enumerate(words) if w["start"] <= t), default=0)
+    line_start = cur - (cur % 5)
+    line = words[line_start:line_start + 5]
+    fonts = [F_KEY if w.get("key") else F_CAP for w in line]
+    widths = [d.textlength(w["w"], font=f) for w, f in zip(line, fonts)]
+    total = sum(widths) + 22 * (len(line) - 1)
+    x = (W - total) / 2
+    for w, f, wd in zip(line, fonts, widths):
+        spoken = w["start"] <= t
+        col = (ACCENT if w.get("key") else FG) if spoken else (70, 80, 98)
+        y = 1150 if f is F_CAP else 1142
+        d.text((x, y), w["w"], font=f, fill=col)
+        x += wd + 22
+
+
+def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None = None, total: float | None = None):
+    """scenes: [{start, end, kind, ...}], words: [{w, start, end, key?, pose?}] (times in seconds)."""
+    total = total or max(words[-1]["end"], scenes[-1]["end"]) + 0.6
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+           "-r", str(FPS), "-i", "-"]
+    if audio:
+        cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "192k", "-shortest"]
+    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", str(out)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    pose_for = {}
+    for i, w in enumerate(words):
+        pose_for[i] = w.get("pose", pose_for.get(i - 1, 0))
+    for f in range(int(total * FPS)):
+        t = f / FPS
+        frame = Image.new("RGB", (W, H), BG)
+        sc = next((s for s in scenes if s["start"] <= t < s["end"]), scenes[-1])
+        stage = _stage_base(t)
+        _scene(stage, sc, t - sc["start"], sc["end"] - sc["start"])
+        sd = ImageDraw.Draw(stage)
+        mx = 160 + ((t * 70) % (W - 320))
+        _mascot(sd, mx, STAGE_H - 140, 60, t)
+        frame.paste(stage, (0, 0))
+        d = ImageDraw.Draw(frame)
+        _captions(d, words, t)
+        talking = any(w["start"] <= t < w["end"] for w in words)
+        cur = max((i for i, w in enumerate(words) if w["start"] <= t), default=0)
+        _narrator(d, t, talking, pose_for.get(cur, 0))
+        proc.stdin.write(frame.tobytes())
+    proc.stdin.close()
+    proc.wait()
+    return out
