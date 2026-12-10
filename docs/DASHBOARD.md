@@ -40,3 +40,8 @@ dan is het scherm altijd bij. Extra mappen meenemen: `--extra <map>` of de varia
 ## Wat het (nog) niet doet
 - Goedkeuren gebeurt niet hier maar via Telegram (stap 4). Het dashboard toont alleen wat op Jim wacht.
 - Geen hosting: het is een bestand op de server of je Mac; via Telegram haal je het op. Een online versie of live verversen kan later (stap 5/8), alleen met Jims akkoord als het geld kost.
+
+## Agenda
+Het blok "Agenda" leest `docs/AGENDA.md` (punten van het team, via git) plus `data/agenda.json` op de server
+(punten die Jim via Telegram toevoegt). In Telegram: `/agenda` bekijken, `/agenda 17-12 boekhouder bellen` toevoegen,
+`/afgerond 2` afvinken. Code: `ops/dashboard/agenda.py`.
