@@ -308,8 +308,12 @@ $('tiles').innerHTML = [
 $('feed').innerHTML = D.activity.length ? D.activity.slice(0, 8).map(a => `<li class="k-${esc(a.kind)}"><time>${esc(fmtTime(a.at))}</time>
   <span><b>${esc(a.who)}</b> · ${esc(a.text)}</span></li>`).join('') : '<li class="empty">Nog geen activiteit.</li>';
 
-$('projects').innerHTML = (D.videos.length ? D.videos.slice(0, 6).map(v => `<div class="proj"><span>${esc(v.title)}<small>${esc(v.status_nl)}${v.clips ? ` · ${v.clips} clips` : ''}</small></span>
+const SKIPPED = ['escalated', 'rejected'];  // overgeslagen of afgekeurd: niet meer actief
+const activeVids = D.videos.filter(v => !SKIPPED.includes(v.status));
+const skippedN = D.videos.length - activeVids.length;
+$('projects').innerHTML = (activeVids.length ? activeVids.slice(0, 6).map(v => `<div class="proj"><span>${esc(v.title)}<small>${esc(v.status_nl)}${v.clips ? ` · ${v.clips} clips` : ''}</small></span>
   <div class="meter"><i style="width:${v.pct}%"></i></div><span>${v.pct}%</span></div>`).join('') : '<p class="empty">Nog geen video in productie.</p>') +
+  (skippedN ? `<p class="note">${skippedN} onderwerp${skippedN > 1 ? 'en' : ''} overgeslagen of afgekeurd (niet meer actief).</p>` : '') +
   (D.topics && D.topics.length ? `<p class="note"><b>Op de plank:</b> ${D.topics.map(esc).join(' · ')}</p>` : '');
 
 const agMeta = a => [a.when ? a.label : '', a.who && a.who !== 'Jim' ? a.who : ''].filter(Boolean).join(' · ');
