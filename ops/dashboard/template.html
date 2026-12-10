@@ -308,7 +308,7 @@ $('tiles').innerHTML = [
 ].map(([i, n, l]) => `<div class="tile">${i}<div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('') +
   `<div style="grid-column:1/-1"><div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'warn' : ''}"><i style="width:${pct}%"></i></div>
    <p class="note">${eur(C.month)} van de ${eur(C.stop)} kostenstop deze maand · ${busyN} medewerker${busyN === 1 ? '' : 's'} aan de beurt</p></div>` +
-  (D.credits && D.credits.length ? `<div class="credits"><h4 class="psub">Nog te besteden</h4>${D.credits.map(c => {
+  (D.credits && D.credits.length ? `<div class="credits"><h4 class="psub">Tegoed in je wallets</h4>${D.credits.map(c => {
     const val = c.left == null ? '?' : c.unit === 'credits' ? c.left.toLocaleString('nl-NL') + ' credits'
       : c.unit === '€' ? eur(c.left) : c.unit + c.left.toFixed(2);
     const pc = c.left != null && c.of ? Math.max(0, Math.min(100, 100 * c.left / c.of)) : null;

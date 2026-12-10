@@ -46,10 +46,8 @@ Het blok "Agenda" leest `docs/AGENDA.md` (punten van het team, via git) plus `da
 (punten die Jim via Telegram toevoegt). In Telegram: `/agenda` bekijken, `/agenda 17-12 boekhouder bellen` toevoegen,
 `/afgerond 2` afvinken. Code: `ops/dashboard/agenda.py`.
 
-## Nog te besteden (tegoed)
-In het blok Kantooroverzicht staat wat er nog over is:
-- **Budget deze maand**: €90 kostenstop min wat er deze maand al uitgegeven is.
-- **ElevenLabs**: maandcredits van het abonnement min wat de stem deze maand gebruikte.
+## Tegoed in je wallets
+In het blok Kantooroverzicht staat hoeveel er nog in de wallets zit die je zelf bijkoopt (geen abonnementen):
 - **Claude API en fal.ai** (vooraf betaald): hun saldo is niet automatisch op te vragen. Kijk op hun site
   en stuur het saldo via Telegram: `/tegoed claude 18,50` of `/tegoed fal 10`. Daarna trekt het dashboard
   zelf de kosten af die sindsdien gemaakt zijn. Doe dit opnieuw na het bijstorten (de herinnering op de 21e).
