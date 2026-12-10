@@ -94,6 +94,12 @@ def set_public(youtube_id: str, publish_at: str | None = None) -> None:
     yt.videos().update(part="status", body={"id": youtube_id, "status": status}).execute()
 
 
+def yt_subs() -> int:
+    from googleapiclient.discovery import build
+    st = build("youtube", "v3", credentials=_creds()).channels().list(part="statistics", mine=True).execute()
+    return int(st["items"][0]["statistics"].get("subscriberCount", 0))
+
+
 def weekly_stats(days: int = 7) -> dict:
     if config.mock("youtube"):
         return {"mock": True, "views": 0, "minutes_watched": 0, "avg_view_duration_s": 0, "subscribers_gained": 0}
@@ -107,8 +113,10 @@ def weekly_stats(days: int = 7) -> dict:
     total = yta.reports().query(ids="channel==MINE", startDate=(end - dt.timedelta(days=365)).isoformat(),
                                 endDate=end.isoformat(), metrics="estimatedMinutesWatched").execute()
     hours_365 = ((total.get("rows") or [[0]])[0][0]) / 60
+    subs = yt_subs()
     return {"views": row[0], "minutes_watched": row[1], "avg_view_duration_s": row[2], "subscribers_gained": row[3],
-            "watch_hours_365d": round(hours_365, 1), "ypp_target_hours": 8000}
+            "watch_hours_365d": round(hours_365, 1), "ypp_target_hours": 8000,
+            "subscribers_total": subs}
 
 
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "auth":

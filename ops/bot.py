@@ -15,6 +15,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"
         "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
+        "/inkomsten <bedrag> – YouTube-inkomsten van deze maand doorgeven\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -175,6 +176,13 @@ def handle(update: dict) -> None:
         telegram.send(status_text())
     elif text.startswith("/kosten"):
         telegram.send(costs_text())
+    elif text.startswith("/inkomsten"):
+        from ops.workflows import milestones
+        try:
+            amount = float(text.split(maxsplit=1)[1].replace("€", "").replace(",", "."))
+            telegram.send(milestones.record_revenue(amount))
+        except (IndexError, ValueError):
+            telegram.send("Typ het bedrag van deze maand uit YouTube Studio > Inkomsten, bijvoorbeeld: /inkomsten 125")
     elif text.startswith("/feedback"):
         rest = text[len("/feedback"):].strip()
         telegram.send(save_feedback(rest) if rest else "Typ je feedback gewoon als bericht, of: /feedback <je tekst>")

@@ -30,6 +30,11 @@ def run() -> str:
         config.DATA.mkdir(parents=True, exist_ok=True)
         with open(config.LIVE_LEARNINGS, "a") as f:
             f.write("\n" + "\n\n".join(out["learnings"]) + "\n")
+    from . import milestones
+    ypp = milestones.ypp_note(data["youtube"])
+    if ypp:
+        telegram.send(ypp)
+    milestones.check()  # sends the Shopify nudge itself, once
     for summary in research_for_report():
         telegram.send(summary)
     db.event("analyst", "weekrapport verstuurd")
