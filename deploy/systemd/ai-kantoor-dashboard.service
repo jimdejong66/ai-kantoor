@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Kantoor - dashboard-webpagina verversen
+
+[Service]
+Type=oneshot
+User=aikantoor
+WorkingDirectory=/home/aikantoor/ai-kantoor
+ExecStart=/home/aikantoor/ai-kantoor/.venv/bin/python ops/dashboard/build.py --live --out /var/www/kantoor/index.html
+Nice=15
+TimeoutStartSec=5min

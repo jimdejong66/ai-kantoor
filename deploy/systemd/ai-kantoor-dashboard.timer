@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Kantoor - dashboard elke 15 minuten verversen
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

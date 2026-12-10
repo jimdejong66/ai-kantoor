@@ -410,10 +410,12 @@ def main() -> None:
     ap.add_argument("--db", type=Path, default=ROOT / "data" / "state.db", help="SQLite-database van de pijplijn")
     ap.add_argument("--json", action="store_true", help="toon alleen de verzamelde gegevens")
     ap.add_argument("--open", action="store_true", help="open het dashboard na het bouwen")
+    ap.add_argument("--live", action="store_true", help="webpagina op de server: herlaadt zichzelf elke 5 minuten")
     ap.add_argument("--png", type=Path, help="maak ook een afbeelding (vereist Playwright + Chromium)")
     a = ap.parse_args()
     extra = a.extra + [Path(p) for p in os.environ.get("DASHBOARD_EXTRA", "").split(os.pathsep) if p]
     data = build(extra, a.db)
+    data["live"] = a.live
     for act in data["activity"]:
         act["at"] = norm_time(act["at"])
     if a.json:
