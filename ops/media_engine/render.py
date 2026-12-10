@@ -61,18 +61,30 @@ def plan_shots(timings: list[dict], total: float) -> list[tuple[int, float]]:
 
 
 def main_video(folder: Path, stills: list[Path], kinds: list[str], timings: list[dict], voice: Path,
-               out: Path, music: Path | None = None) -> Path:
+               out: Path, music: Path | None = None, style: str = "", verdict: str = "") -> Path:
+    """style "robot" (long_v2) or "cartoon" (long_story); anything else or an error: classic slow camera moves."""
     work = folder / "shots"
     work.mkdir(exist_ok=True)
     total = duration(voice) + 0.8
-    files = []
-    for k, (scene, seconds) in enumerate(plan_shots(timings, total)):
-        f = work / f"shot_{k:03d}.mp4"
-        shot(stills[scene], seconds, k, f, still_chart=kinds[scene] == "chart")
-        files.append(f)
-    (work / "list.txt").write_text("".join(f"file '{f.name}'\n" for f in files))
     silent = folder / "video_silent.mp4"
-    ff("-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", str(silent.resolve()), cwd=work)
+    done = False
+    if style in ("robot", "cartoon"):
+        try:
+            import copy
+            from ops.media_engine import long_story, long_v2
+            mod = long_v2 if style == "robot" else long_story
+            mod.render(copy.deepcopy(timings), stills, kinds, total, silent.resolve(), verdict=verdict)
+            done = True
+        except Exception as e:  # never lose the video over the new style
+            print(f"{style} style failed, using classic montage: {e}")
+    if not done:
+        files = []
+        for k, (scene, seconds) in enumerate(plan_shots(timings, total)):
+            f = work / f"shot_{k:03d}.mp4"
+            shot(stills[scene], seconds, k, f, still_chart=kinds[scene] == "chart")
+            files.append(f)
+        (work / "list.txt").write_text("".join(f"file '{f.name}'\n" for f in files))
+        ff("-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", str(silent.resolve()), cwd=work)
     if music and music.exists():
         audio = ["-i", str(voice), "-stream_loop", "-1", "-i", str(music), "-filter_complex",
                  "[1:a]loudnorm=I=-14:TP=-1.5[v];[2:a]volume=0.07[m];[v][m]amix=inputs=2:duration=first:normalize=0[a]",

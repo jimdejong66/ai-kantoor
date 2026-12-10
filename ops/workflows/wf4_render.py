@@ -4,7 +4,7 @@ import json
 
 from ops.media_engine import render, visuals
 
-from . import config, db
+from . import config, db, style
 
 
 def make_thumbnails(video_id: str) -> list:
@@ -29,33 +29,6 @@ def make_thumbnails(video_id: str) -> list:
     return out
 
 
-def story_images(video_id: str, script: dict, spec: dict, index: int) -> list:
-    """Flat-cartoon images for the story-style short, from the image prompts of its scenes (max STORY_IMAGES,
-    about €0.03 each, logged via costs.py). Existing files are reused, so a remake does not pay twice."""
-    from ops.integrations import fal
-    from ops.media_engine import short_story
-    folder = config.DATA / video_id / "story" / f"short_{index}"
-    folder.mkdir(parents=True, exist_ok=True)
-    a, b = int(spec["from_scene"]) - 1, int(spec["to_scene"]) - 1
-    scenes = script["scenes"][max(0, a):b + 1]
-    prompts = [s["visual"].get("prompt") or s["narration"][:200] for s in scenes]
-    if not prompts:
-        return []
-    step = max(1, len(prompts) / config.STORY_IMAGES)
-    picked = [prompts[int(i * step)] for i in range(min(config.STORY_IMAGES, len(prompts)))]
-    out = []
-    try:
-        for n, p in enumerate(picked):
-            f = folder / f"img_{n:02d}.jpg"
-            if not f.exists():
-                fal.generate(short_story.STYLE_PROMPT + p, f, video_id, seed=1000 + n, size=(576, 1024))
-            out.append(f)
-    except Exception as e:  # budget stop or API error: fall back to the robot style
-        db.event("editor", f"tekenfilmbeelden mislukt, short {index} in robotstijl ({e})", video_id)
-        return []
-    return out
-
-
 def run(video_id: str) -> None:
     folder = config.DATA / video_id
     final = folder / "final"
@@ -68,18 +41,21 @@ def run(video_id: str) -> None:
     tracks = sorted((config.ROOT / "assets" / "music").glob("*.mp3"))
     music = tracks[sum(map(ord, video_id)) % len(tracks)] if tracks else None
 
-    main = render.main_video(folder, stills, kinds, timings, folder / "voice.mp3", final / "main.mp4", music)
+    look = style.get(video_id)
+    verdict = str(script.get("verdict", "")).upper()
+    main = render.main_video(folder, stills, kinds, timings, folder / "voice.mp3", final / "main.mp4", music,
+                             style=look, verdict=verdict)
     render.srt(timings, final / "main.srt")
-    db.event("editor", f"hoofdvideo klaar ({render.duration(main) / 60:.1f} min)", video_id)
+    db.event("editor", f"hoofdvideo klaar ({render.duration(main) / 60:.1f} min, stijl {look})", video_id)
 
     with db.connect() as con:
         con.execute("DELETE FROM clips WHERE video_id = ?", (video_id,))
     for i, spec in enumerate(script.get("shorts", [])[:3], 1):
-        # Jim (10 Dec 2026) likes both new styles: short 2 is the cartoon "story" style, the others the robot style.
-        # Weekly YouTube stats show which style does better.
-        story = story_images(video_id, script, spec, i) if i == config.STORY_SHORT_INDEX else None
+        # Shorts follow the video's style (robot / cartoon). Cartoon shorts reuse the video's cartoon images.
+        a, b = int(spec["from_scene"]) - 1, int(spec["to_scene"]) - 1
+        cartoon = [p for p, k in zip(stills[max(0, a):b + 1], kinds[max(0, a):b + 1]) if k == "image" and p.exists()]
         clip = render.short(main, timings, spec, final / f"short_{i}.mp4", stills=stills, kinds=kinds,
-                            style="story" if story else None, story_images=story)
+                            style="story" if look == "cartoon" and cartoon else "v2", story_images=cartoon or None)
         with db.connect() as con:
             con.execute("INSERT INTO clips(video_id, start_s, end_s, hook, platform_status) VALUES (?,?,?,?,?)",
                         (video_id, timings[int(spec["from_scene"]) - 1]["start"],

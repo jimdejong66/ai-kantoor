@@ -22,6 +22,7 @@ def run() -> str:
             "costs_month_eur": round(costs.month_total_eur(), 2), "hard_stop_eur": config.MONTHLY_HARD_STOP_EUR,
             "elevenlabs_credits_used": costs.elevenlabs_credits_this_month(),
             "elevenlabs_credits_limit": config.ELEVENLABS_MONTHLY_CREDITS}
+    data["style_comparison"] = style_comparison()
     out = llm.ask_json("analyst", "analytics", prompt("report", data=json.dumps(data, ensure_ascii=False)),
                        model=config.MODEL_CHECKER, max_tokens=2000, estimate_eur=0.02)
     report = out.get("report_nl", "")
@@ -39,6 +40,31 @@ def run() -> str:
         telegram.send(summary)
     db.event("analyst", "weekrapport verstuurd")
     return report
+
+
+def style_comparison() -> dict:
+    """Average views and watch % per visual style (robot / cartoon), long-form and shorts apart."""
+    from . import style
+    rows = []
+    for vid, look in style.all_styles().items():
+        f = config.DATA / vid / "final" / "youtube.json"
+        if f.exists():
+            ids = json.loads(f.read_text())
+            rows += [(ids.get("main"), look, "long")] + [(s, look, "short") for s in ids.get("shorts", [])]
+    try:
+        stats = youtube.video_stats([r[0] for r in rows])
+    except Exception as e:
+        return {"error": str(e)[:200]}
+    out = {}
+    for yid, look, kind in rows:
+        if yid in stats:
+            b = out.setdefault(f"{look}_{kind}", {"videos": 0, "views": 0, "avg_view_pct_sum": 0.0})
+            b["videos"] += 1
+            b["views"] += stats[yid]["views"]
+            b["avg_view_pct_sum"] += stats[yid]["avg_view_pct"]
+    for b in out.values():
+        b["avg_view_pct"] = round(b.pop("avg_view_pct_sum") / b["videos"], 1)
+    return out
 
 
 def research_for_report(mark_sent: bool = True) -> list[str]:

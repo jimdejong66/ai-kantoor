@@ -5,7 +5,7 @@ import json
 from ops.integrations import elevenlabs, fal
 from ops.media_engine import visuals
 
-from . import config, costs, db
+from . import config, costs, db, style
 
 
 def run(video_id: str) -> None:
@@ -24,6 +24,7 @@ def run(video_id: str) -> None:
     db.event("visual-director", f"stem klaar ({len(timings)} scènes)", video_id)
 
     out = folder / "visuals"
+    look = style.get(video_id)  # robot or cartoon; alternates per video
     out.mkdir(exist_ok=True)
     kinds, used_ai, last_image = [], 0, None
     for s in scenes:
@@ -39,6 +40,8 @@ def run(video_id: str) -> None:
             prompt = v.get("prompt", s["narration"][:200])
             if kind == "map":
                 prompt = f"stylised illustrated map, muted colours, documentary style, {prompt}, no text, no labels"
+            elif look == "cartoon":
+                prompt = style.CARTOON_PROMPT + prompt
             fal.generate(prompt, raw, video_id, seed=n)
             used_ai += 1
             visuals.upscale(raw, target)

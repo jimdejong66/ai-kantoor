@@ -119,5 +119,19 @@ def weekly_stats(days: int = 7) -> dict:
             "subscribers_total": subs}
 
 
+def video_stats(ids: list[str], days: int = 28) -> dict:
+    """Views and average view duration per video id (for the robot-vs-cartoon style comparison)."""
+    ids = [i for i in ids if i]
+    if not ids or config.mock("youtube"):
+        return {}
+    from googleapiclient.discovery import build
+    yta = build("youtubeAnalytics", "v2", credentials=_creds())
+    end = dt.date.today()
+    res = yta.reports().query(ids="channel==MINE", startDate=(end - dt.timedelta(days=days)).isoformat(),
+                              endDate=end.isoformat(), metrics="views,averageViewDuration,averageViewPercentage",
+                              dimensions="video", filters="video==" + ",".join(ids[:200])).execute()
+    return {r[0]: {"views": r[1], "avg_view_s": r[2], "avg_view_pct": r[3]} for r in res.get("rows") or []}
+
+
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "auth":
     auth()
