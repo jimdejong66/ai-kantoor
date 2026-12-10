@@ -212,6 +212,27 @@ def video_folders(dirs: list[Path]) -> list[dict]:
     return found
 
 
+def reached_stage(video_id: str, extra: list[Path]) -> str:
+    """Laatste stap waarvan de bestanden er zijn (zelfde regels als ops/run.py retry)."""
+    for base in [ROOT / "data", *extra]:
+        f = base / video_id
+        if (f / "final" / "main.mp4").exists():
+            return "rendered"
+        if (f / "visuals.json").exists():
+            return "assets_done"
+        if (f / "metadata.json").exists():
+            return "script_final"
+    return "topic_selected"
+
+
+def upload_waiting() -> bool:
+    f = ROOT / "data" / "youtube_upload_wait"
+    try:
+        return dt.datetime.now(dt.timezone.utc) < dt.datetime.fromisoformat(f.read_text().strip())
+    except (OSError, ValueError):
+        return False
+
+
 def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     db = from_db(db_path)
@@ -230,8 +251,15 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
     for v in videos.values():
         st = v.get("status") or "topic_selected"
         idx = STATUSES.index(st) if st in STATUSES else (0 if st == "script_draft" else -1)
+        label = STATUS_NL.get(st, st)
+        if st == "failed":  # toon hoe ver hij kwam, zoals /opnieuw dat ook bepaalt
+            reached = reached_stage(v["id"], extra)
+            idx = STATUSES.index(reached)
+            label = f"Vastgelopen na: {STATUS_NL[reached].lower()} · /opnieuw in Telegram"
+        elif st == "rendered" and upload_waiting():
+            label = "Klaar, wacht op YouTube-uploadlimiet"
         vlist.append({"id": v["id"], "title": v.get("title") or v["id"], "status": st,
-                      "status_nl": STATUS_NL.get(st, st), "pct": round(100 * (idx + 1) / len(STATUSES)) if idx >= 0 else 0,
+                      "status_nl": label, "pct": round(100 * (idx + 1) / len(STATUSES)) if idx >= 0 else 0,
                       "updated": v.get("updated_at"), "clips": clip_count.get(v["id"], 0),
                       "words": v.get("words"), "rounds": v.get("rounds"), "hooks": v.get("hooks")})
     vlist.sort(key=lambda v: v["updated"] or "", reverse=True)
