@@ -308,11 +308,11 @@ $('tiles').innerHTML = [
 ].map(([i, n, l]) => `<div class="tile">${i}<div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('') +
   `<div style="grid-column:1/-1"><div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'warn' : ''}"><i style="width:${pct}%"></i></div>
    <p class="note">${eur(C.month)} van de ${eur(C.stop)} kostenstop deze maand · ${busyN} medewerker${busyN === 1 ? '' : 's'} aan de beurt</p></div>` +
-  (D.credits && D.credits.length ? `<div class="credits"><h4 class="psub">Tegoed in je wallets</h4>${D.credits.map(c => {
+  (D.credits && D.credits.length ? `<div class="credits"><h4 class="psub">Je wallets</h4>${D.credits.map(c => {
     const val = c.left == null ? '?' : c.unit === 'credits' ? c.left.toLocaleString('nl-NL') + ' credits'
       : c.unit === '€' ? eur(c.left) : c.unit + c.left.toFixed(2);
     const pc = c.left != null && c.of ? Math.max(0, Math.min(100, 100 * c.left / c.of)) : null;
-    return `<div class="cr"><span>${esc(c.name)}<small>${esc(c.note || '')}</small></span><b class="${c.left != null && c.left <= 0 ? 'low' : ''}">${esc(val)}</b>
+    return `<div class="cr"><span>${esc(c.name)}<small>${esc(c.note || '')}</small></span><b class="${!c.used && c.left != null && c.left <= 2 ? 'low' : ''}">${esc(val)}</b>
       ${pc == null ? '' : `<div class="meter ${pc <= 10 ? 'stop' : pc <= 25 ? 'warn' : ''}" style="grid-column:1/-1"><i style="width:${pc}%"></i></div>`}</div>`; }).join('')}</div>` : '');
 
 $('feed').innerHTML = D.activity.length ? D.activity.slice(0, 8).map(a => `<li class="k-${esc(a.kind)}"><time>${esc(fmtTime(a.at))}</time>

@@ -18,7 +18,6 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
         "/inkomsten <bedrag> – YouTube-inkomsten van deze maand doorgeven\n"
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n"
-        "/tegoed claude <saldo> of /tegoed fal <saldo> – saldo doorgeven voor het dashboard\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -196,9 +195,6 @@ def handle(update: dict) -> None:
     elif text.startswith("/agenda"):
         from ops.dashboard import agenda
         telegram.send(agenda.add(text[len("/agenda"):]))
-    elif text.startswith("/tegoed"):
-        from ops.dashboard import credits
-        telegram.send(credits.set_balance(text[len("/tegoed"):]))
     elif text.startswith("/afgerond"):
         from ops.dashboard import agenda
         telegram.send(agenda.done(text[len("/afgerond"):].strip()))
