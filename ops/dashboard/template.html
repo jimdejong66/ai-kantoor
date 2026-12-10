@@ -44,7 +44,9 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .tip{position:fixed;z-index:9;pointer-events:none;max-width:260px;background:#06100e;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none}
 .row{display:grid;gap:14px;margin-top:14px}
 .r1{grid-template-columns:1.05fr 1.25fr 1fr}
-.r2{grid-template-columns:repeat(4,minmax(0,1fr))}
+.r2{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.ag{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #15272e;font-size:13.5px}.ag:last-child{border:0}
+.ag time{color:var(--teal);font-weight:600;white-space:nowrap}.ag.late time{color:var(--warm)}.ag small{color:var(--mute)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
 .card h3{font-size:17px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -97,6 +99,7 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
     <div class="card"><h3>Actieve projecten</h3><div id="projects"></div></div>
   </div>
   <div class="row r2">
+    <div class="card"><h3>Agenda</h3><div id="agenda"></div></div>
     <div class="card"><h3>Wacht op Jim</h3><div id="waiting"></div></div>
     <div class="card"><h3>Kosten deze maand</h3><div id="costs"></div></div>
     <div class="card"><h3>Zo groeit het kantoor</h3><ol class="steps" id="steps"></ol></div>
@@ -308,6 +311,10 @@ $('feed').innerHTML = D.activity.length ? D.activity.slice(0, 8).map(a => `<li c
 $('projects').innerHTML = (D.videos.length ? D.videos.slice(0, 6).map(v => `<div class="proj"><span>${esc(v.title)}<small>${esc(v.status_nl)}${v.clips ? ` · ${v.clips} clips` : ''}</small></span>
   <div class="meter"><i style="width:${v.pct}%"></i></div><span>${v.pct}%</span></div>`).join('') : '<p class="empty">Nog geen video in productie.</p>') +
   (D.topics && D.topics.length ? `<p class="note"><b>Op de plank:</b> ${D.topics.map(esc).join(' · ')}</p>` : '');
+
+$('agenda').innerHTML = (D.agenda && D.agenda.length ? D.agenda.slice(0, 8).map(a => `<div class="ag${a.overdue ? ' late' : ''}"><time>${esc(a.date ? a.label : '')}</time>
+  <span>${esc(a.what)}${a.date ? '' : `<br><small>${esc(a.label)}</small>`}${a.who && a.who !== 'Jim' ? `<br><small>${esc(a.who)}</small>` : ''}</span></div>`).join('')
+  : '<p class="empty">Geen agendapunten.</p>') + '<p class="note">Toevoegen via Telegram: /agenda 17-12 boekhouder bellen</p>';
 
 $('waiting').innerHTML = D.waiting.length ? D.waiting.map(v => `<div class="wait"><b>${esc(v.title)}</b><br>
   <small>${esc(v.status_nl)}. Je antwoordt via de Telegram-bot.</small></div>`).join('')

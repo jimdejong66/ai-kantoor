@@ -331,6 +331,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                   "by_service": {k: round(v, 2) for k, v in sorted(by_service.items(), key=lambda x: -x[1])},
                   "limit": MONTH_LIMIT, "stop": HARD_STOP, "measured": bool(db["costs"])},
         "goals": goals,
+        "agenda": agenda_items(),
         "topics": [t["title"] for t in db["topics"]][:5],
         "activity": act[:14],
         "roadmap": rm,
@@ -341,6 +342,16 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                    "events_today": sum(1 for e in db["events"] if norm_time(e["at"]).startswith(today)),
                    "steps_done": sum(1 for r in rm if r["done"]), "steps": len(rm)},
     }
+
+
+def agenda_items() -> list[dict]:
+    try:
+        sys.path.insert(0, str(HERE))
+        import agenda
+        return agenda.load()
+    except Exception as e:  # agenda mag het dashboard nooit breken
+        print(f"Agenda niet geladen: {e}", file=sys.stderr)
+        return []
 
 
 def norm_time(s: str | None) -> str:
