@@ -72,6 +72,15 @@ FIXED_MONTHLY_EUR = {
 ELEVENLABS_MONTHLY_CREDITS = int(os.environ.get("ELEVENLABS_MONTHLY_CREDITS", "121000"))
 ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 ELEVENLABS_CREDITS_PER_CHAR = 0.5 if ("flash" in ELEVENLABS_MODEL or "turbo" in ELEVENLABS_MODEL) else 1.0
+# Livelier long-form narration (Jim, 10 Dec: "the full video is a bit boring"). Lower stability = more
+# expression; style adds emphasis; speed slightly up. Same credit cost.
+ELEVENLABS_VOICE_SETTINGS = {
+    "stability": float(os.environ.get("VOICE_STABILITY", "0.35")),
+    "similarity_boost": float(os.environ.get("VOICE_SIMILARITY", "0.75")),
+    "style": float(os.environ.get("VOICE_STYLE", "0.35")),
+    "use_speaker_boost": True,
+    "speed": float(os.environ.get("VOICE_SPEED", "1.06")),
+}
 
 # Production
 VIDEOS_PER_WEEK = int(os.environ.get("VIDEOS_PER_WEEK", "3"))

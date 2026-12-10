@@ -53,6 +53,7 @@ def synthesize(paragraphs: list[str], folder: Path, video_id: str) -> tuple[Path
             r = requests.post(URL.format(voice=config.ELEVENLABS_VOICE_ID),
                               headers={"xi-api-key": config.ELEVENLABS_API_KEY, "Content-Type": "application/json"},
                               json={"text": text, "model_id": config.ELEVENLABS_MODEL,
+                                    "voice_settings": config.ELEVENLABS_VOICE_SETTINGS,
                                     "previous_text": paragraphs[group[0] - 1] if group[0] else None},
                               timeout=300)
             r.raise_for_status()

@@ -37,7 +37,9 @@ def run(video_id: str) -> None:
     timings = json.loads((folder / "timings.json").read_text())
     kinds = json.loads((folder / "visuals.json").read_text())
     stills = [folder / "visuals" / f"scene_{s['n']:03d}.jpg" for s in script["scenes"]]
-    music = next(iter(sorted((config.ROOT / "assets" / "music").glob("*.mp3"))), None)
+    # A different background track per video (free tracks from the YouTube Audio Library in assets/music).
+    tracks = sorted((config.ROOT / "assets" / "music").glob("*.mp3"))
+    music = tracks[sum(map(ord, video_id)) % len(tracks)] if tracks else None
 
     main = render.main_video(folder, stills, kinds, timings, folder / "voice.mp3", final / "main.mp4", music)
     render.srt(timings, final / "main.srt")

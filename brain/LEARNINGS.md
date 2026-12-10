@@ -39,3 +39,10 @@ Format per entry:
 - Proposal: At Gate 1, consider one business-story package on GTA 6 ("the $2B, 12-year single-product bet") soon, with charts and neutral AI scenes only: no footage, characters, logos or GTA-style art. No recurring gaming content.
 - Confidence: hypothesis
 - Status: proposed
+
+## 2026-12-10 — Long-form feels flat (Jim, Gate 3 of video 1)
+- Source: Jim's feedback on "Why Amazon Started Renting Out Its Own Servers": the voice works well in the shorts, the full video is "a bit boring".
+- Observation: the long-form had no music (assets/music was empty) and used ElevenLabs default voice settings (stability 0.5, style 0). The shorts have captions, a hook and fast cuts, so they feel livelier.
+- Proposal: (1) voice settings stability 0.35, style 0.35, speed 1.06 (done in config); (2) a free background track per video from the YouTube Audio Library; (3) next step: on-screen key numbers/lower-thirds and a sharper cold open in the long-form; the critic checks retention beats every ~60 s.
+- Confidence: hypothesis (1 video)
+- Status: proposed
