@@ -105,17 +105,19 @@ def remake() -> str:
     import json
     from ops.integrations import youtube
     db.init()
-    waiting = db.videos("awaiting_gate3")
-    if not waiting:
-        return "Er wacht geen video op jouw beoordeling."
-    v = waiting[-1]
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # Waiting at Gate 3, or approved but not yet live (scheduled = still private on YouTube).
+    candidates = db.videos("awaiting_gate3") + [v for v in db.videos("published") if (v["publish_at"] or "") > now]
+    if not candidates:
+        return "Er is geen video die nog niet live staat; opnieuw maken kan alleen vóór publicatie."
+    v = sorted(candidates, key=lambda r: r["updated_at"])[-1]
     yt = config.DATA / v["id"] / "final" / "youtube.json"
     if yt.exists():
         ids = json.loads(yt.read_text())
         for vid in [ids.get("main")] + ids.get("shorts", []):
             youtube.delete_if_private(vid)
         yt.unlink()
-    db.set_status(v["id"], "script_final", youtube_id=None)
+    db.set_status(v["id"], "script_final", youtube_id=None, publish_at=None)
     db.event("general-manager", "opnieuw maken: nieuwe stem en muziek (Jims feedback)", v["id"])
     music = list((config.ROOT / "assets" / "music").glob("*.mp3"))
     note = "" if music else "\n⚠️ Er staat nog geen muziek op de server; de video wordt zonder muziek gemaakt."
