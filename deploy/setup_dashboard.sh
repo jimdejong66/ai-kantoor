@@ -7,7 +7,7 @@
 set -euo pipefail
 APP=/home/aikantoor/ai-kantoor
 WEB=/var/www/kantoor
-IP=${1:-$(hostname -I | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | grep -vE '^(10|127|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.' | head -1)}
+IP=${1:-$(hostname -I | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | grep -vE '^(10|127|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.' | head -1 || true)}
 [ -n "$IP" ] || { echo "Kon het publieke IP-adres niet vinden. Geef het mee: bash deploy/setup_dashboard.sh 1.2.3.4"; exit 1; }
 HOST="${IP//./-}.sslip.io"   # gratis webadres dat naar dit IP wijst; nodig voor het HTTPS-certificaat
 
