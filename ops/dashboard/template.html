@@ -326,6 +326,7 @@ $('steps').innerHTML = D.roadmap.map((r, i) => `<li class="${r.done ? 'done' : r
 
 $('decisions').innerHTML = D.decisions.slice(0, 5).map(d => `<div class="dec">${esc(d.what)}<br><small>${esc(d.date)} · ${esc(d.by)}</small></div>`).join('');
 
+if (D.live) setTimeout(() => location.reload(), 5 * 60 * 1000);  // webpagina op de server: blijft vanzelf bij
 $('foot').textContent = `${D.counts.steps_done} van ${D.counts.steps} roadmapstappen klaar. Dit scherm leest alleen gegevens en ververst na elke productiestap. Zelf verversen: python3 ops/dashboard/build.py --open`;
 }
 </script>

@@ -9,6 +9,15 @@ python3 ops/dashboard/build.py --open
 ```
 Dit maakt `data/dashboard/index.html` en opent hem in je browser. Geen installatie, geen kosten, geen account.
 
+## Live webpagina met wachtwoord
+Eenmalig vanaf je Mac (Terminal), daarna nooit meer:
+```
+ssh -t root@167.233.238.242 "cd /home/aikantoor/ai-kantoor && sudo -u aikantoor git pull -q && bash deploy/setup_dashboard.sh"
+```
+Je kiest een wachtwoord; het script geeft het webadres (`https://167-233-238-242.sslip.io`, gebruiker `jim`).
+De server ververst het dashboard elke 15 minuten (timer `ai-kantoor-dashboard`), de pagina herlaadt zichzelf elke 5 minuten.
+Gratis: Caddy als webserver met automatisch HTTPS-certificaat, sslip.io als webadres. Nieuw wachtwoord: script opnieuw draaien.
+
 ## Bekijken op je telefoon (Telegram)
 Stuur `/kantoor` naar de bot. Je krijgt een afbeelding van het kantoor met een korte samenvatting
 (wie aan de beurt is, kosten, wat op jou wacht) en het volledige dashboard als bestand voor je Mac.
