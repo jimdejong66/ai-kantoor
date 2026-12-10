@@ -15,8 +15,11 @@ for item in text:
     words.append(dict(w=w,start=t,end=t+d,key=key,pose=pose)); t+=d+0.06
     if w.endswith((".","?")): t+=0.35
 scenes=[
- dict(start=0,end=3.2,kind="counter",from_=0,to=2006,fmt="{:.0f}",label="the year AWS launched",color=(240,244,248)),
- dict(start=3.2,end=6.6,kind="chart",title="AWS yearly revenue ($bn)",points=[0.5,1,2,3,5,8,12,17,26,35,45,62,80,91,108],end_label="$108bn",color=UP),
- dict(start=6.6,end=20,kind="stamp",word="MADE",sub="a side project became the profit engine"),
+ dict(start=0,end=2.2,layout="office",points=[1,1.5,2,3,5,8,13],color=UP),
+ dict(start=2.2,end=4.4,layout="full",tag="Amazon's spare servers"),
+ dict(start=4.4,end=6.6,layout="split",kind="chart",title="AWS yearly revenue ($bn)",points=[0.5,1,2,3,5,8,12,17,26,35,45,62,80,91,108],end_label="$108bn",color=UP),
+ dict(start=6.6,end=8.6,layout="split",kind="counter",to=100,fmt="${:.0f}bn+",label="AWS revenue per year",color=UP),
+ dict(start=8.6,end=10.4,layout="closeup"),
+ dict(start=10.4,end=30,layout="split",kind="stamp",word="MADE",sub="a side project became the profit engine"),
 ]
 print(render(scenes, words, Path(sys.argv[1]), total=t+0.8))

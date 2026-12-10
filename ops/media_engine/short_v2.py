@@ -186,8 +186,127 @@ def _captions(d, words, t):
         x += wd + 22
 
 
+
+# ---------- extra full-frame layouts (v2b: Jim wants the video to keep switching shots) ----------
+def _office(t, talking, pose, sc, lt, dur):
+    """Full-frame office: robot behind a desk, night skyline in the window, monitor shows the scene's element."""
+    im = Image.new("RGB", (W, H), (18, 24, 36))
+    d = ImageDraw.Draw(im)
+    # window with skyline
+    d.rounded_rectangle([90, 160, 990, 900], 24, fill=(24, 34, 58), outline=(60, 72, 96), width=10)
+    for i, (bx, bw, bh) in enumerate(((120, 120, 420), (260, 90, 560), (370, 150, 330), (540, 110, 620), (670, 140, 450), (830, 140, 520))):
+        d.rectangle([bx, 890 - bh, bx + bw, 890], fill=(30 + i * 3, 42 + i * 3, 68 + i * 2))
+        for wy in range(int(890 - bh) + 30, 870, 44):
+            for wx in range(bx + 16, bx + bw - 16, 34):
+                if (wx * 7 + wy * 3 + int(t * 0.7)) % 5 == 0:
+                    d.rectangle([wx, wy, wx + 14, wy + 20], fill=(250, 214, 140))
+    d.line([(540, 160), (540, 900)], fill=(60, 72, 96), width=10)
+    # robot (behind desk)
+    _narrator_at(d, t, talking, pose, cx=W // 2, top=760, scale=1.0)
+    # desk + monitor
+    d.rectangle([0, 1330, W, H], fill=(46, 36, 30))
+    d.rectangle([0, 1330, W, 1370], fill=(74, 58, 46))
+    mx0, my0 = 600, 1010
+    d.rounded_rectangle([mx0, my0, mx0 + 400, my0 + 270], 16, fill=(10, 14, 22), outline=(90, 100, 120), width=8)
+    d.rectangle([mx0 + 180, my0 + 270, mx0 + 220, 1330], fill=(90, 100, 120))
+    pts = sc.get("points") or [1, 2, 2.5, 4, 6, 9, 14]
+    n = max(2, int(len(pts) * ease(lt / max(0.5, dur * 0.7))))
+    lo, hi = min(pts), max(pts)
+    xy = [(mx0 + 30 + 340 * i / (len(pts) - 1), my0 + 240 - 200 * (v - lo) / (hi - lo or 1)) for i, v in enumerate(pts)]
+    d.line(xy[:n], fill=sc.get("color", UP), width=7)
+    # lamp + mug
+    d.polygon([(140, 1150), (260, 1150), (230, 1080), (170, 1080)], fill=ACCENT)
+    d.rectangle([195, 1150, 205, 1330], fill=(90, 100, 120))
+    d.rounded_rectangle([380, 1250, 450, 1330], 12, fill=(200, 210, 222))
+    return im
+
+
+def _servers(t, sc, lt, dur):
+    """Full-frame illustrative server hall with blinking LEDs, slow push-in (stand-in for an AI image)."""
+    z = 1.0 + 0.10 * (lt / dur)
+    base = Image.new("RGB", (W, H), (8, 12, 20))
+    d = ImageDraw.Draw(base)
+    vp = (W / 2, 820)
+    for side in (-1, 1):
+        for i in range(7):
+            x_near = W / 2 + side * (560 - i * 62)
+            h = 1400 - i * 150
+            w = 120 - i * 12
+            x0 = x_near - (w if side > 0 else 0)
+            y0 = vp[1] - h / 2
+            d.rectangle([x0, y0, x0 + w, y0 + h], fill=(26 + i * 3, 32 + i * 3, 44 + i * 3), outline=(50, 60, 80))
+            for ly in range(int(y0) + 20, int(y0 + h) - 20, max(10, 40 - i * 4)):
+                on = (ly * 13 + i * 31 + int(t * 8)) % 7 < 3
+                col = UP if (ly + i) % 3 else (90, 170, 255)
+                if on:
+                    d.ellipse([x0 + 10, ly, x0 + 10 + max(4, 12 - i), ly + max(4, 12 - i)], fill=col)
+    d.polygon([(W / 2 - 60, vp[1]), (W / 2 + 60, vp[1]), (W, H), (0, H)], fill=(16, 22, 34))
+    cw, ch = W / z, H / z
+    im = base.crop((int((W - cw) / 2), int((H - ch) / 2), int((W + cw) / 2), int((H + ch) / 2))).resize((W, H))
+    if sc.get("tag"):
+        dd = ImageDraw.Draw(im)
+        tw = dd.textlength(sc["tag"], font=F_MID)
+        dd.rounded_rectangle([(W - tw) / 2 - 30, 180, (W + tw) / 2 + 30, 270], 20, fill=(0, 0, 0))
+        dd.text(((W - tw) / 2, 195), sc["tag"], font=F_MID, fill=FG)
+    return im
+
+
+def _closeup(t, talking, pose):
+    im = Image.new("RGB", (W, H), (14, 20, 32))
+    glow = Image.new("RGB", (W, H), (0, 0, 0))
+    ImageDraw.Draw(glow).ellipse([140, 300, 940, 1300], fill=(40, 90, 70))
+    im = Image.blend(im, glow.filter(ImageFilter.GaussianBlur(120)), 0.6)
+    _narrator_at(ImageDraw.Draw(im), t, talking, pose, cx=W // 2, top=520, scale=1.9)
+    return im
+
+
+def _narrator_at(d, t, talking, pose, cx, top, scale):
+    """Same robot as _narrator, positioned and scaled freely."""
+    s = scale
+    bob = math.sin(t * 2.2) * 6 * s
+    P = lambda x, y: (cx + x * s, top + y * s + bob)
+    R = lambda x0, y0, x1, y1: [cx + x0 * s, top + y0 * s + bob, cx + x1 * s, top + y1 * s + bob]
+    d.rounded_rectangle(R(-230, 300, 230, 900), int(90 * s), fill=(52, 62, 80))
+    d.polygon([P(0, 330), P(-28, 380), P(0, 520), P(28, 380)], fill=ACCENT)
+    wave = math.sin(t * 6) * 12
+    hands = {1: [(-300, 560), (330, 120 + wave)], 2: [(-380, 230 - wave), (380, 230 + wave)]}.get(pose, [(-300, 580), (300, 580)])
+    for sh, hd in zip(((-220, 360), (220, 360)), hands):
+        d.line([P(*sh), P(*hd)], fill=(70, 82, 104), width=int(46 * s))
+        hx, hy = P(*hd)
+        d.ellipse([hx - 40 * s, hy - 40 * s, hx + 40 * s, hy + 40 * s], fill=(200, 210, 222))
+    d.line([P(0, -40), P(0, -100)], fill=MUTED, width=int(10 * s))
+    d.ellipse(R(-22, -130, 22, -86), fill=ACCENT if int(t * 2) % 2 else UP)
+    d.rounded_rectangle(R(-210, -40, 210, 300), int(70 * s), fill=(214, 222, 232))
+    d.rounded_rectangle(R(-175, 10, 175, 255), int(50 * s), fill=(18, 26, 40))
+    blink = (t % 3.7) < 0.12
+    for ex in (-75, 75):
+        if blink:
+            d.line([P(ex - 32, 105), P(ex + 32, 105)], fill=UP, width=int(10 * s))
+        else:
+            d.ellipse(R(ex - 32, 72, ex + 32, 136), fill=UP)
+            d.ellipse(R(ex - 8, 86, ex + 10, 104), fill=FG)
+    open_ = (abs(math.sin(t * 16)) * 0.8 + 0.2) if talking else 0.08
+    mh = 10 + 46 * open_
+    d.rounded_rectangle(R(-60, 190 - mh / 2, 60, 190 + mh / 2), int(18 * s), fill=UP)
+
+
+def _captions_at(d, words, t, y):
+    cur = max((i for i, w in enumerate(words) if w["start"] <= t), default=0)
+    line_start = cur - (cur % 4)
+    line = words[line_start:line_start + 4]
+    fonts = [F_KEY if w.get("key") else F_CAP for w in line]
+    widths = [d.textlength(w["w"], font=f) for w, f in zip(line, fonts)]
+    total = sum(widths) + 22 * (len(line) - 1)
+    x = (W - total) / 2
+    d.rounded_rectangle([x - 36, y - 26, x + total + 36, y + 100], 30, fill=(0, 0, 0))
+    for w, f, wd in zip(line, fonts, widths):
+        col = (ACCENT if w.get("key") else FG) if w["start"] <= t else (90, 100, 118)
+        d.text((x, y if f is F_CAP else y - 8), w["w"], font=f, fill=col)
+        x += wd + 22
+
+
 def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None = None, total: float | None = None):
-    """scenes: [{start, end, kind, ...}], words: [{w, start, end, key?, pose?}] (times in seconds)."""
+    """scenes: [{start, end, layout: split|office|full|closeup, kind, ...}]; words: [{w, start, end, key?, pose?}]."""
     total = total or max(words[-1]["end"], scenes[-1]["end"]) + 0.6
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
            "-r", str(FPS), "-i", "-"]
@@ -200,19 +319,34 @@ def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None 
         pose_for[i] = w.get("pose", pose_for.get(i - 1, 0))
     for f in range(int(total * FPS)):
         t = f / FPS
-        frame = Image.new("RGB", (W, H), BG)
         sc = next((s for s in scenes if s["start"] <= t < s["end"]), scenes[-1])
-        stage = _stage_base(t)
-        _scene(stage, sc, t - sc["start"], sc["end"] - sc["start"])
-        sd = ImageDraw.Draw(stage)
-        mx = 160 + ((t * 70) % (W - 320))
-        _mascot(sd, mx, STAGE_H - 140, 60, t)
-        frame.paste(stage, (0, 0))
-        d = ImageDraw.Draw(frame)
-        _captions(d, words, t)
+        lt, dur = t - sc["start"], sc["end"] - sc["start"]
         talking = any(w["start"] <= t < w["end"] for w in words)
         cur = max((i for i, w in enumerate(words) if w["start"] <= t), default=0)
-        _narrator(d, t, talking, pose_for.get(cur, 0))
+        pose = pose_for.get(cur, 0)
+        layout = sc.get("layout", "split")
+        if layout == "office":
+            frame = _office(t, talking, pose, sc, lt, dur)
+            _captions_at(ImageDraw.Draw(frame), words, t, 1560)
+        elif layout == "full":
+            frame = _servers(t, sc, lt, dur)
+            _captions_at(ImageDraw.Draw(frame), words, t, 1500)
+        elif layout == "closeup":
+            frame = _closeup(t, talking, pose)
+            _captions_at(ImageDraw.Draw(frame), words, t, 1640)
+        else:
+            frame = Image.new("RGB", (W, H), BG)
+            stage = _stage_base(t)
+            _scene(stage, sc, lt, dur)
+            _mascot(ImageDraw.Draw(stage), 160 + ((t * 70) % (W - 320)), STAGE_H - 140, 60, t)
+            frame.paste(stage, (0, 0))
+            d = ImageDraw.Draw(frame)
+            _captions(d, words, t)
+            _narrator(d, t, talking, pose)
+        if lt < 0.12:  # cut accent: short zoom punch
+            z = 1.06 - 0.5 * lt
+            cw, ch = int(W / z), int(H / z)
+            frame = frame.crop(((W - cw) // 2, (H - ch) // 2, (W + cw) // 2, (H + ch) // 2)).resize((W, H))
         proc.stdin.write(frame.tobytes())
     proc.stdin.close()
     proc.wait()
