@@ -1,6 +1,4 @@
-"""Tegoed per dienst: wat er nog te besteden is.
-- Budget: maandstop min wat er deze maand al uitgegeven is.
-- ElevenLabs: maandcredits van het abonnement min wat de stem deze maand gebruikte (uit de kostentabel).
+"""Tegoed in de wallets die Jim zelf handmatig bijkoopt (geen abonnementen).
 - Claude API en fal.ai zijn vooraf betaald; hun saldo is niet op te vragen met de gewone sleutel.
   Jim typt het saldo dat hij op de site ziet via Telegram (/tegoed claude 18,50); daarna trekt het
   dashboard zelf de kosten af die sindsdien gemaakt zijn. Alleen standaard-Python."""
@@ -13,9 +11,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 try:
-    from ops.workflows.config import ELEVENLABS_MONTHLY_CREDITS, USD_TO_EUR
+    from ops.workflows.config import USD_TO_EUR
 except Exception:  # dashboard blijft werken zonder de pijplijn
-    ELEVENLABS_MONTHLY_CREDITS, USD_TO_EUR = 121000, 0.86
+    USD_TO_EUR = 0.86
 
 PREPAID = {  # sleutel in de kostentabel: (naam, munt, waar je het saldo ziet)
     "anthropic": ("Claude API", "$", "https://platform.claude.com/settings/billing"),
@@ -62,20 +60,7 @@ def set_balance(text: str) -> str:
 
 
 def load(costs: list[dict], month_total: float, stop: float) -> list[dict]:
-    month = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m")
-    out = [{"name": "Budget deze maand", "left": round(stop - month_total, 2), "unit": "€",
-            "of": stop, "note": f"van €{stop:.0f} kostenstop"}]
-    used = 0
-    for c in costs:
-        if c.get("service") == "elevenlabs" and str(c.get("at", "")).startswith(month) and c.get("units"):
-            try:
-                used += int(str(c["units"]).split()[0])
-            except ValueError:
-                pass
-    left = ELEVENLABS_MONTHLY_CREDITS - used
-    total = f"{ELEVENLABS_MONTHLY_CREDITS:,}".replace(",", ".")  # 121.000
-    out.append({"name": "ElevenLabs stem", "left": left, "unit": "credits", "of": ELEVENLABS_MONTHLY_CREDITS,
-                "note": f"≈ {max(left, 0) // 900} min stem, van {total} deze maand"})
+    out = []  # alleen wallets die Jim zelf bijkoopt; abonnementen niet (Jims keuze, 10 dec)
     saved = _read()
     for service, (name, cur, url) in PREPAID.items():
         s = saved.get(service)
