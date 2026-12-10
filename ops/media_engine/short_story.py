@@ -237,3 +237,81 @@ if __name__ == "__main__":  # style sample: Amazon / AWS
              people=[dict(x=200, coat=BLUE, arm="wave"), dict(x=880, coat=RED, arm="up")]),
     ]
     print(render(scenes, words, Path(sys.argv[1] if len(sys.argv) > 1 else "story_sample.mp4"), total=t + 0.8))
+
+
+# ---------- production entry point (backgrounds = AI cartoon images) ----------
+STYLE_PROMPT = ("flat 2D cartoon illustration, simple characters with round heads and dot eyes, bold clean outlines, "
+                "storybook explainer style, dark navy night palette with warm orange and mint green accents, "
+                "vertical composition, no text, no logos, no real people: ")
+
+
+def _cover(src, lt, dur):
+    z = 1.0 + 0.06 * (lt / dur) + 0.08 * (1 - ease(lt / 0.2))
+    ch = src.height / z
+    cw = ch * W / H
+    if cw > src.width:
+        cw = src.width / z
+        ch = cw * H / W
+    cx, cy = src.width / 2, src.height / 2
+    return src.crop((int(cx - cw / 2), int(cy - ch / 2), int(cx + cw / 2), int(cy + ch / 2))).resize((W, H))
+
+
+def make(words: list[dict], images: list[Path], audio: Path, out: Path, hook: str = "", verdict: str = "",
+         shot_s: float = 2.5) -> Path:
+    """words: [{w, start, end}] relative to clip start. New shot every ~shot_s s, cycling through the images.
+    Headline per shot: a number being spoken (year, $ amount), else the hook on the first shot."""
+    import re
+    total = words[-1]["end"] + 0.5
+    ws, prev = [], ""
+    for w in words:
+        key = bool(re.search(r"\d", w["w"])) or (w["w"][:1].isupper() and len(w["w"]) > 3
+                                                and prev and not prev.endswith((".", "!", "?")))
+        ws.append(dict(w=w["w"], start=w["start"], end=w["end"], key=key))
+        prev = w["w"]
+    shots, t, k = [], 0.0, 0
+    while t < total:
+        end = min(total, t + shot_s)
+        head = ""
+        for i, w in enumerate(ws):
+            if t <= w["start"] < end and re.search(r"\d", w["w"]):
+                head = w["w"].strip(".,")
+                nxt = ws[i + 1]["w"].strip(".,").lower() if i + 1 < len(ws) else ""
+                if nxt in ("billion", "million", "percent", "years", "thousand", "dollars"):
+                    head += " " + nxt
+                break
+        if not head and k == 0:
+            head = hook
+        shots.append(dict(start=t, end=end, img=images[k % len(images)], head=head.upper()))
+        t, k = end, k + 1
+    if verdict in ("MADE", "BROKE"):
+        shots[-1]["stamp"] = verdict
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+           "-r", str(FPS), "-i", "-", "-i", str(audio), "-c:a", "aac", "-b:a", "192k", "-shortest",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", str(out)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    cache = {}
+    for fr in range(int(total * FPS)):
+        tt = fr / FPS
+        sc = next((s for s in shots if s["start"] <= tt < s["end"]), shots[-1])
+        lt, dur = tt - sc["start"], sc["end"] - sc["start"]
+        if sc["img"] not in cache:
+            cache.clear()
+            cache[sc["img"]] = Image.open(sc["img"]).convert("RGB")
+        im = _cover(cache[sc["img"]], lt, dur)
+        d = ImageDraw.Draw(im)
+        if sc.get("stamp"):
+            col = UP if sc["stamp"] == "MADE" else DOWN
+            s = 1.6 - 0.6 * ease(lt / 0.3)
+            f = _f(int(190 * s))
+            tw = d.textlength(sc["stamp"], font=f)
+            d.rounded_rectangle([(W - tw) / 2 - 50, 700 - 30 * s, (W + tw) / 2 + 50, 700 + 230 * s], 30,
+                                outline=col, width=16, fill=(0, 0, 0))
+            d.text(((W - tw) / 2, 700), sc["stamp"], font=f, fill=col)
+        if sc["head"]:
+            headline(d, sc["head"], None, lt)
+        word_caption(d, ws, tt)
+        proc.stdin.write(im.tobytes())
+    proc.stdin.close()
+    if proc.wait() != 0:
+        raise RuntimeError(f"ffmpeg failed for {out}")
+    return out

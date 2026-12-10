@@ -13,5 +13,5 @@ Return JSON:
   "visual": {"type": "image|map|chart", "prompt": "for image/map: what to draw, no text in image",
              "labels": ["for map: place names to overlay"],
              "chart": {"kind": "bar|line|timeline|quote|card", "title": "...", "data": [{"label": "...", "value": 0}], "source": "[n]"}}}],
- "shorts": [{"from_scene": 1, "to_scene": 4, "hook": "..."}],
+ "shorts": [{"from_scene": 1, "to_scene": 4, "hook": "...", "verdict": "MADE, BROKE or empty if the clip does not reveal the outcome"}],
  "affiliate": {"product": "...", "programme": "..."}}

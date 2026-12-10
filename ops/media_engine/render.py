@@ -130,13 +130,45 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return out
 
 
-def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: float = 58.0) -> Path:
-    """9:16 cut: blurred full-frame background, sharp 16:9 picture in the middle, big word captions, 2 s hook."""
+def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: float = 58.0,
+          stills: list[Path] | None = None, kinds: list[str] | None = None, style: str | None = None,
+          story_images: list[Path] | None = None) -> Path:
+    """9:16 short. Style "v2" (default since 10 Dec 2026, Jim's choice): switching shots with stage, office,
+    full-frame images and the robot narrator (ops/media_engine/short_v2.py). Style "classic" or any v2 error:
+    blurred background, 16:9 picture in the middle, big word captions."""
     a, b = int(spec["from_scene"]) - 1, int(spec["to_scene"]) - 1
     a, b = max(0, a), min(len(timings) - 1, max(a, b))
     t0 = timings[a]["start"]
     t1 = min(timings[b]["end"] + 0.4, t0 + max_seconds)
     words = [w for t in timings[a:b + 1] for w in t["words"] if w["start"] < t1]
+    style = style or config.SHORT_STYLE
+    if style == "story" and story_images and words:
+        try:
+            from ops.media_engine import short_story
+            audio = out.with_suffix(".m4a")
+            ff("-ss", f"{t0:.2f}", "-to", f"{t1:.2f}", "-i", str(main.resolve()), "-vn", "-c:a", "aac", "-b:a", "192k",
+               str(audio.resolve()))
+            rel = [dict(w=w["w"], start=w["start"] - t0, end=w["end"] - t0) for w in words]
+            short_story.make(rel, story_images, audio, out, hook=spec.get("hook", ""),
+                             verdict=str(spec.get("verdict", "")).upper())
+            audio.unlink(missing_ok=True)
+            return out
+        except Exception as e:
+            print(f"short_story failed, using v2 style: {e}")
+            style = "v2"
+    if style == "v2" and stills and words:
+        try:
+            from ops.media_engine import short_v2
+            audio = out.with_suffix(".m4a")
+            ff("-ss", f"{t0:.2f}", "-to", f"{t1:.2f}", "-i", str(main.resolve()), "-vn", "-c:a", "aac", "-b:a", "192k",
+               str(audio.resolve()))
+            rel = [dict(w=w["w"], start=w["start"] - t0, end=w["end"] - t0) for w in words]
+            short_v2.make(rel, stills[a:b + 1], (kinds or ["image"] * len(stills))[a:b + 1], audio, out,
+                          hook=spec.get("hook", ""), verdict=str(spec.get("verdict", "")).upper())
+            audio.unlink(missing_ok=True)
+            return out
+        except Exception as e:  # never lose a short over the new style
+            print(f"short_v2 failed, using classic style: {e}")
     ass = _short_ass(words, spec.get("hook", ""), t0, out.with_suffix(".ass"))
     vf = (f"[0:v]split[a][b];[a]scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},gblur=sigma=30,"
           f"eq=brightness=-0.12[bg];[b]scale={SW}:-2[fg];[bg][fg]overlay=0:(H-h)/2-80,ass={ass.name}[v]")

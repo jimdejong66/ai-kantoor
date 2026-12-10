@@ -11,8 +11,8 @@ from ops.workflows import config, costs
 MODEL = "fal-ai/flux/dev"
 
 
-def generate(prompt: str, out: Path, video_id: str, seed: int | None = None) -> Path:
-    w, h = config.IMAGE_GEN_SIZE
+def generate(prompt: str, out: Path, video_id: str, seed: int | None = None, size: tuple | None = None) -> Path:
+    w, h = size or config.IMAGE_GEN_SIZE
     est = costs.usd_to_eur_incl_vat(costs.image_cost_usd(w, h))
     costs.guard(est, video_id)
     if config.mock("fal"):

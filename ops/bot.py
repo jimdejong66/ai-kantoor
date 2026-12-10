@@ -14,6 +14,7 @@ from ops.workflows import config, costs, db
 HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"
+        "/nieuweshorts – wachtende video opnieuw monteren met de shorts in de nieuwe stijl\n"
         "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
         "/inkomsten <bedrag> – YouTube-inkomsten van deze maand doorgeven\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
@@ -157,6 +158,9 @@ def handle(update: dict) -> None:
     elif text.startswith("/start"):
         config.STOP_FLAG.unlink(missing_ok=True)
         telegram.send("▶️ Het team werkt weer.\n\n" + HELP)
+    elif text.startswith("/nieuweshorts"):
+        from ops.run import remake
+        telegram.send(remake(keep_voice=True))
     elif text.startswith("/overmaken"):
         from ops.run import remake
         telegram.send(remake())

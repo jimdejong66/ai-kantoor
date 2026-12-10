@@ -86,7 +86,7 @@ def _scene(im, sc, lt, dur):
     k = sc["kind"]
     p = ease(lt / 0.8)
     if k == "counter":
-        val = sc["to"] - (sc["to"] - sc.get("from", 0)) * (1 - ease(lt / 1.6))
+        val = sc["to"] - (sc["to"] - sc.get("from_", sc.get("from", 0))) * (1 - ease(lt / 1.6))
         txt = sc.get("fmt", "{:.0f}").format(val)
         tw = d.textlength(txt, font=F_BIG)
         d.text(((W - tw) / 2, 330), txt, font=F_BIG, fill=sc.get("color", FG))
@@ -117,7 +117,7 @@ def _scene(im, sc, lt, dur):
         if sc.get("sub"):
             d.text(((W - d.textlength(sc["sub"], font=F_SMALL)) / 2, 760), sc["sub"], font=F_SMALL, fill=MUTED)
     elif k == "image":
-        src = Image.open(sc["path"]).convert("RGB")
+        src = _load(sc["path"])
         z = 1.0 + 0.08 * (lt / dur)
         fw, fh = 900, 620
         crop_w, crop_h = src.width / z, src.width / z * fh / fw
@@ -305,7 +305,8 @@ def _captions_at(d, words, t, y):
         x += wd + 22
 
 
-def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None = None, total: float | None = None):
+def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None = None, total: float | None = None,
+           hook: str = ""):
     """scenes: [{start, end, layout: split|office|full|closeup, kind, ...}]; words: [{w, start, end, key?, pose?}]."""
     total = total or max(words[-1]["end"], scenes[-1]["end"]) + 0.6
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
@@ -325,7 +326,10 @@ def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None 
         cur = max((i for i, w in enumerate(words) if w["start"] <= t), default=0)
         pose = pose_for.get(cur, 0)
         layout = sc.get("layout", "split")
-        if layout == "office":
+        if layout == "fullimg":
+            frame = _full_image(sc["path"], lt, dur)
+            _captions_at(ImageDraw.Draw(frame), words, t, 1500)
+        elif layout == "office":
             frame = _office(t, talking, pose, sc, lt, dur)
             _captions_at(ImageDraw.Draw(frame), words, t, 1560)
         elif layout == "full":
@@ -347,7 +351,116 @@ def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None 
             z = 1.06 - 0.5 * lt
             cw, ch = int(W / z), int(H / z)
             frame = frame.crop(((W - cw) // 2, (H - ch) // 2, (W + cw) // 2, (H + ch) // 2)).resize((W, H))
+        if hook and t < 2.4:
+            _hook(ImageDraw.Draw(frame), hook)
         proc.stdin.write(frame.tobytes())
     proc.stdin.close()
-    proc.wait()
+    if proc.wait() != 0:
+        raise RuntimeError(f"ffmpeg failed for {out}")
     return out
+
+
+def _hook(d, text):
+    text = text.upper()
+    size = 76
+    while d.textlength(text, font=_font(INTER + "InterDisplay-Black.otf", size)) > W - 120 and size > 44:
+        size -= 4
+    f = _font(INTER + "InterDisplay-Black.otf", size)
+    tw = d.textlength(text, font=f)
+    d.rounded_rectangle([(W - tw) / 2 - 36, 70, (W + tw) / 2 + 36, 100 + size + 20], 24, fill=ACCENT)
+    d.text(((W - tw) / 2, 88), text, font=f, fill=BG)
+
+
+# ---------- production entry point ----------
+_IMG = {}
+
+
+def _load(path):
+    if path not in _IMG:
+        _IMG.clear()  # keep at most one big image in memory
+        _IMG[path] = Image.open(path).convert("RGB")
+    return _IMG[path]
+
+
+def _full_image(path, lt, dur):
+    """Full-frame 9:16 crop of an AI image with a slow push-in."""
+    src = _load(path)
+    z = 1.0 + 0.08 * (lt / dur)
+    ch = src.height / z
+    cw = ch * W / H
+    if cw > src.width:
+        cw = src.width / z
+        ch = cw * H / W
+    cx, cy = src.width / 2, src.height / 2
+    return src.crop((int(cx - cw / 2), int(cy - ch / 2), int(cx + cw / 2), int(cy + ch / 2))).resize((W, H))
+
+
+def _is_key(word: str, prev: str) -> bool:
+    w = word.strip(".,!?;:\"'()")
+    if any(c.isdigit() for c in w):
+        return True
+    return bool(w[:1].isupper() and len(w) > 3 and prev and not prev.endswith((".", "!", "?")))
+
+
+def _number(word: str):
+    import re
+    m = re.match(r"^\$?(\d[\d,]*\.?\d*)", word.strip("\"'("))
+    if not m:
+        return None
+    try:
+        return float(m.group(1).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def plan(words: list[dict], stills: list[Path], kinds: list[str], shot_s: float = 2.3) -> list[dict]:
+    """Cuts every ~shot_s seconds, rotating layouts; a number being spoken gets a counter shot."""
+    total = words[-1]["end"] + 0.5
+    images = [p for p, k in zip(stills, kinds) if k == "image" and Path(p).exists()]
+    charts = [p for p, k in zip(stills, kinds) if k != "image" and Path(p).exists()]
+    cycle = ["split_img", "full", "office", "split_chart", "closeup", "full", "split_img"]
+    scenes, t, k, used_nums = [], 0.0, 0, set()
+    while t < total:
+        end = min(total, t + shot_s)
+        num_word = next((w for w in words if t <= w["start"] < end and _number(w["w"]) is not None
+                         and w["w"] not in used_nums), None)
+        kind = cycle[k % len(cycle)]
+        if num_word and kind not in ("office", "closeup"):
+            used_nums.add(num_word["w"])
+            val = _number(num_word["w"])
+            is_year = 1800 <= val <= 2100 and "$" not in num_word["w"]
+            fmt = "{:.0f}" if is_year else ("${:,.0f}" if "$" in num_word["w"] else "{:,.0f}")
+            nxt = next((w["w"] for w in words if w["start"] > num_word["start"]), "")
+            label = nxt.strip(".,").lower() if nxt.strip(".,").lower() in ("billion", "million", "percent", "years",
+                                                                        "thousand", "dollars") else ""
+            scenes.append(dict(start=t, end=end, layout="split", kind="counter", to=val, fmt=fmt,
+                               from_=val - 40 if is_year else 0, label=label, color=UP))
+        elif kind == "full" and images:
+            scenes.append(dict(start=t, end=end, layout="fullimg", path=images[k % len(images)]))
+        elif kind == "split_chart" and charts:
+            scenes.append(dict(start=t, end=end, layout="split", kind="image", path=charts[k % len(charts)]))
+        elif kind in ("split_img", "full", "split_chart") and (images or charts):
+            pool = images or charts
+            scenes.append(dict(start=t, end=end, layout="split", kind="image", path=pool[k % len(pool)]))
+        elif kind == "closeup":
+            scenes.append(dict(start=t, end=end, layout="closeup"))
+        else:
+            scenes.append(dict(start=t, end=end, layout="office", color=UP))
+        t, k = end, k + 1
+    return scenes
+
+
+def make(words: list[dict], stills: list[Path], kinds: list[str], audio: Path, out: Path, hook: str = "",
+         verdict: str = "") -> Path:
+    """words: [{w, start, end}] relative to the clip start. Adds keywords, gestures and a final MADE/BROKE stamp."""
+    ws, prev, pose = [], "", 0
+    for w in words:
+        if prev.endswith((".", "!", "?")):
+            pose = (pose + 1) % 3
+        ws.append(dict(w=w["w"], start=w["start"], end=w["end"], key=_is_key(w["w"], prev), pose=pose))
+        prev = w["w"]
+    scenes = plan(ws, stills, kinds)
+    if verdict in ("MADE", "BROKE") and scenes:
+        last = scenes[-1]
+        scenes[-1] = dict(start=last["start"], end=last["end"], layout="split", kind="stamp", word=verdict)
+    return render(scenes, ws, out, audio=audio, hook=hook)

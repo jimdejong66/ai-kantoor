@@ -99,8 +99,9 @@ def retry() -> str:
     return f"🔁 '{v['title']}' gaat opnieuw verder vanaf stap '{status}' bij de volgende ronde (binnen 30 min)."
 
 
-def remake() -> str:
+def remake(keep_voice: bool = False) -> str:
     """Jim rejected the sound of the video waiting at Gate 3: new voice-over and music, same script and images.
+    keep_voice=True (/nieuweshorts): only render again (new shorts style), no new voice-over costs.
     The old private drafts on YouTube are removed so Studio stays tidy."""
     import json
     from ops.integrations import youtube
@@ -117,6 +118,12 @@ def remake() -> str:
         for vid in [ids.get("main")] + ids.get("shorts", []):
             youtube.delete_if_private(vid)
         yt.unlink()
+    if keep_voice:
+        db.set_status(v["id"], "assets_done", youtube_id=None, publish_at=None)
+        db.event("general-manager", "opnieuw monteren: shorts in de nieuwe stijl (Jims feedback)", v["id"])
+        return (f"🔁 '{v['title']}' wordt opnieuw gemonteerd met de shorts in de nieuwe stijl (stem en beelden "
+                f"blijven hetzelfde). De oude privéversies zijn van YouTube gehaald. Je krijgt hem binnen ± 1 uur "
+                f"opnieuw ter beoordeling.")
     db.set_status(v["id"], "script_final", youtube_id=None, publish_at=None)
     db.event("general-manager", "opnieuw maken: nieuwe stem en muziek (Jims feedback)", v["id"])
     music = list((config.ROOT / "assets" / "music").glob("*.mp3"))
