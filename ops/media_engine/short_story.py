@@ -21,7 +21,10 @@ INTER = "/usr/share/fonts/opentype/inter/"
 
 
 def _f(size, name="InterDisplay-Black.otf"):
-    return ImageFont.truetype(INTER + name, size)
+    try:
+        return ImageFont.truetype(INTER + name, size)
+    except OSError:  # server without fonts-inter
+        return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
 
 
 F_HEAD, F_SUB, F_WORD, F_SIGN = _f(130), _f(78), _f(118), _f(64, "InterDisplay-Bold.otf")

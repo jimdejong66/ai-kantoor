@@ -5,7 +5,7 @@
 set -euo pipefail
 APP=/home/aikantoor/ai-kantoor
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-pip ffmpeg fonts-dejavu git sqlite3 ufw unattended-upgrades
+DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-pip ffmpeg fonts-dejavu fonts-inter fonts-liberation git sqlite3 ufw unattended-upgrades
 ufw allow OpenSSH && ufw --force enable          # alleen SSH open; de bot belt zelf naar Telegram
 id aikantoor >/dev/null 2>&1 || useradd -m -s /bin/bash aikantoor
 # GitHub deploy key (alleen-lezen) ook voor de gebruiker aikantoor, zodat 'git pull' werkt voor updates
