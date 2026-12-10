@@ -133,7 +133,8 @@ def roadmap() -> list[dict]:
         num = re.match(r"\d+", r[0])
         out.append({"step": num.group(0) if num else re.sub(r"[✓◐]", "", r[0]).strip(),
                     "what": re.split(r":|\(", clean(r[1]))[0].strip()[:90],
-                    "done": "✓" in r[0], "half": "◐" in r[0]})
+                    "done": "✓" in r[0], "half": "◐" in r[0],
+                    "eta": clean(r[3]) if len(r) >= 4 and clean(r[3]).lower() != "klaar" else ""})
     return out
 
 

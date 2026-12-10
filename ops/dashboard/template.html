@@ -322,7 +322,7 @@ $('costs').innerHTML = `<div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'w
 
 const firstOpen = D.roadmap.some(r => r.half) ? -1 : D.roadmap.findIndex(r => !r.done);
 $('steps').innerHTML = D.roadmap.map((r, i) => `<li class="${r.done ? 'done' : r.half ? 'half' : i === firstOpen ? 'next' : ''}"><i>${r.done ? '✓' : esc(/^\d+$/.test(r.step) ? r.step : 'F2')}</i>
-  <span>${esc(r.what)}${r.half ? ' <small style="color:var(--warm)">· gebouwd</small>' : i === firstOpen ? ' <small style="color:var(--warm)">· nu</small>' : ''}</span></li>`).join('');
+  <span>${esc(r.what)}${r.half ? ' <small style="color:var(--warm)">· gebouwd</small>' : i === firstOpen ? ' <small style="color:var(--warm)">· nu</small>' : ''}${r.eta && !r.done ? `<small style="display:block;color:var(--mute)">Verwacht: ${esc(r.eta)}</small>` : ''}</span></li>`).join('');
 
 $('decisions').innerHTML = D.decisions.slice(0, 5).map(d => `<div class="dec">${esc(d.what)}<br><small>${esc(d.date)} · ${esc(d.by)}</small></div>`).join('');
 
