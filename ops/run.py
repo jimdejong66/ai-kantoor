@@ -49,6 +49,9 @@ def tick() -> None:
                 return
         for v in in_progress()[:1]:
             status = v["status"]
+            if status == "rendered" and wf5_gate3.upload_wait_active():
+                print(f"{v['id']}: wacht op YouTube-uploadlimiet")
+                continue
             if status == "rendered" and not config.FORCE_MOCK and config.mock("youtube"):
                 # Wait instead of failing: the video is finished, only the YouTube link is missing.
                 flag = config.ROOT / "data" / v["id"] / "waiting_for_youtube"
@@ -75,6 +78,10 @@ def tick() -> None:
         telegram.send(f"❗ Er ging iets mis ({type(e).__name__}: {str(e)[:200]}). De video staat op 'failed'. Stuur /opnieuw om hem opnieuw te proberen.")
         traceback.print_exc()
     finally:
+        try:
+            wf5_gate3.retry_pending_shorts()
+        except Exception as e:
+            print("shorts later uploaden mislukt:", e)
         refresh_dashboard()
 
 

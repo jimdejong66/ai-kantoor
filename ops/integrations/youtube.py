@@ -32,8 +32,14 @@ def auth() -> None:
     print("YouTube-koppeling opgeslagen in", config.YOUTUBE_TOKEN_FILE)
 
 
-def upload_private(path: Path, title: str, description: str, tags: list[str], thumbnail: Path | None = None) -> str:
-    """Uploads as PRIVATE. Making it public only happens after Jim's Gate 3 click (set_public)."""
+class UploadLimit(Exception):
+    """YouTube's daily upload limit for the channel was reached (new channels have a low limit)."""
+
+
+def upload_private(path: Path, title: str, description: str, tags: list[str], thumbnail: Path | None = None,
+                   publish_at: str | None = None) -> str:
+    """Uploads as PRIVATE (optionally scheduled with publish_at, only after Jim's Gate 3 approval).
+    Raises UploadLimit when YouTube refuses more uploads today."""
     if config.mock("youtube"):
         print(f"[youtube mock] upload private: {title}")
         return "MOCK_" + path.stem
@@ -42,10 +48,17 @@ def upload_private(path: Path, title: str, description: str, tags: list[str], th
     yt = build("youtube", "v3", credentials=_creds())
     body = {"snippet": {"title": title[:100], "description": description[:5000], "tags": tags[:30], "categoryId": "27"},
             "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}}  # AI disclosure field; verify on first upload
+    if publish_at:
+        body["status"]["publishAt"] = publish_at
     req = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(path), resumable=True))
     resp = None
-    while resp is None:
-        _, resp = req.next_chunk()
+    try:
+        while resp is None:
+            _, resp = req.next_chunk()
+    except Exception as e:
+        if "exceeded the number of videos" in str(e) or "uploadLimitExceeded" in str(e):
+            raise UploadLimit(str(e)[:200]) from e
+        raise
     vid = resp["id"]
     if thumbnail:
         try:

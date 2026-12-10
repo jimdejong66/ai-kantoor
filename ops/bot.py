@@ -44,12 +44,16 @@ def approve(video_id: str) -> str:
     at = slot.strftime("%Y-%m-%dT%H:%M:%SZ")
     ids = json.loads((config.DATA / video_id / "final" / "youtube.json").read_text())
     youtube.set_public(ids["main"], at)
-    for i, sid in enumerate(ids.get("shorts", []), 1):
-        youtube.set_public(sid, (slot + dt.timedelta(days=i, hours=-2)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    for i, sid in enumerate(ids.get("shorts", []), 1):  # older packages: shorts were already on YouTube
+        if sid:
+            youtube.set_public(sid, (slot + dt.timedelta(days=i, hours=-2)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    from ops.workflows import wf5_gate3
+    left = wf5_gate3.upload_shorts(video_id, slot) if not ids.get("shorts") else 0
     db.set_status(video_id, "published", publish_at=at)
     db.event("general-manager", f"Jim keurde goed; ingepland op {at}", video_id)
     local = slot.replace(tzinfo=dt.timezone.utc).astimezone().strftime("%A %d %B %H:%M")
-    return f"✅ Goedgekeurd. Video gaat live op {local} (servertijd); shorts de dagen erna."
+    extra = " De shorts volgen zodra YouTube weer uploads toelaat." if left else ""
+    return f"✅ Goedgekeurd. Video gaat live op {local} (servertijd); shorts de dagen erna.{extra}"
 
 
 def reject(video_id: str) -> str:
