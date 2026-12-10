@@ -7,6 +7,28 @@ from ops.media_engine import render, visuals
 from . import config, db
 
 
+def make_thumbnails(video_id: str) -> list:
+    """Always 3 options (different text and image), so Jim can pick one in Telegram. Free: made with code."""
+    folder = config.DATA / video_id
+    final = folder / "final"
+    script = json.loads((folder / "script.json").read_text())
+    kinds = json.loads((folder / "visuals.json").read_text())
+    stills = [folder / "visuals" / f"scene_{s['n']:03d}.jpg" for s in script["scenes"]]
+    meta = json.loads((folder / "metadata.json").read_text()) if (folder / "metadata.json").exists() else {}
+    texts = []
+    for t in (meta.get("thumbnail_texts") or []) + (meta.get("titles") or []) + [script["title"]]:
+        if t and t not in texts:
+            texts.append(t)
+    images = [p for p, k in zip(stills, kinds) if k == "image" and p.exists()] or [p for p in stills if p.exists()]
+    out = []
+    for i in range(1, 4):
+        text = texts[(i - 1) % len(texts)]
+        img = images[((i - 1) * max(1, len(images) // 3)) % len(images)]
+        visuals.thumbnail(img, text, final / f"thumb_{i}.jpg")
+        out.append(final / f"thumb_{i}.jpg")
+    return out
+
+
 def run(video_id: str) -> None:
     folder = config.DATA / video_id
     final = folder / "final"
@@ -31,11 +53,7 @@ def run(video_id: str) -> None:
                          timings[int(spec["from_scene"]) - 1]["start"] + render.duration(clip),
                          spec.get("hook", ""), json.dumps({"file": clip.name})))
 
-    meta = json.loads((folder / "metadata.json").read_text()) if (folder / "metadata.json").exists() else {}
-    texts = (meta.get("thumbnail_texts") or [script["title"]])[:3]
-    images = [p for p, k in zip(stills, kinds) if k == "image"] or stills
-    for i, text in enumerate(texts, 1):
-        visuals.thumbnail(images[(i - 1) * max(1, len(images) // 3) % len(images)], text, final / f"thumb_{i}.jpg")
+    make_thumbnails(video_id)
     render.contact_sheet(stills, final / "overview.jpg")
 
     # Chapters for the description, from the scene timings.

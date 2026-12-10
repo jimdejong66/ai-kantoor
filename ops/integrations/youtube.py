@@ -55,6 +55,20 @@ def upload_private(path: Path, title: str, description: str, tags: list[str], th
     return vid
 
 
+def set_thumbnail(video_id: str, path: Path) -> str:
+    """Returns '' when it worked, otherwise the reason (custom thumbnails need a phone-verified channel)."""
+    if config.mock("youtube"):
+        return ""
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+    try:
+        build("youtube", "v3", credentials=_creds()).thumbnails().set(
+            videoId=video_id, media_body=MediaFileUpload(str(path))).execute()
+        return ""
+    except Exception as e:
+        return str(e)[:200]
+
+
 def set_public(youtube_id: str, publish_at: str | None = None) -> None:
     """Only called by the Telegram bot after Jim approved Gate 3. publish_at = ISO time for scheduling."""
     if config.mock("youtube"):

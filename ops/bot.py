@@ -12,6 +12,7 @@ from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db
 
 HELP = ("Commando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
+        "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
@@ -121,6 +122,16 @@ def handle(update: dict) -> None:
     if "callback_query" in update:
         q = update["callback_query"]
         kind, decision, video_id = (q.get("data", "") + "::").split(":")[:3]
+        if kind == "th":
+            from ops.integrations import youtube
+            v = db.video(video_id)
+            path = config.DATA / video_id / "final" / f"thumb_{decision}.jpg"
+            err = youtube.set_thumbnail(v["youtube_id"], path) if v and v["youtube_id"] and path.exists() else "video niet gevonden"
+            msg = (f"🖼️ Thumbnail {decision} staat nu op de video." if not err else
+                   f"Thumbnail kon niet gezet worden: {err}\nTip: eigen thumbnails werken pas na telefoonverificatie: https://www.youtube.com/verify")
+            telegram.answer_callback(q["id"], msg[:190])
+            telegram.send(msg)
+            return
         if kind == "g3":
             msg = approve(video_id) if decision == "ok" else reject(video_id) if decision == "no" else "?"
             telegram.answer_callback(q["id"], msg[:190])
@@ -137,6 +148,13 @@ def handle(update: dict) -> None:
     elif text.startswith("/opnieuw"):
         from ops.run import retry
         telegram.send(retry())
+    elif text.startswith("/thumbs"):
+        from ops.workflows.wf5_gate3 import send_thumbnail_choice
+        waiting = db.videos("awaiting_gate3")
+        if not waiting:
+            telegram.send("Er wacht geen video op jouw beoordeling.")
+        for v in waiting:
+            send_thumbnail_choice(v["id"])
     elif text.startswith("/kantoor"):
         send_office()
     elif text.startswith("/status"):

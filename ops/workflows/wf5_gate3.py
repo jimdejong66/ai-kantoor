@@ -44,8 +44,21 @@ def run(video_id: str) -> None:
             f"Deze maand totaal: €{costs.month_total_eur():.2f} van €{config.MONTHLY_HARD_STOP_EUR:.0f}.\n\n"
             f"Bekijk de video en shorts. Goedkeuren = inplannen op het volgende vaste moment. "
             f"Afkeuren = blijft privé.")
-    telegram.send_photo(final / "thumb_1.jpg", "Thumbnail (optie 1)")
+    send_thumbnail_choice(video_id)
     if (final / "overview.jpg").exists():
         telegram.send_photo(final / "overview.jpg", "Alle beelden in de video")
     telegram.send(text, buttons=[[("✅ Goedkeuren", f"g3:ok:{video_id}"), ("❌ Afkeuren", f"g3:no:{video_id}")]])
     db.event("general-manager", "Gate 3-pakket naar Jim gestuurd", video_id)
+
+
+def send_thumbnail_choice(video_id: str) -> None:
+    """Sends the 3 thumbnail options with a button per option. Option 1 is on YouTube until Jim picks another."""
+    final = config.DATA / video_id / "final"
+    if not (final / "thumb_3.jpg").exists():
+        from .wf4_render import make_thumbnails
+        make_thumbnails(video_id)
+    opts = [i for i in range(1, 4) if (final / f"thumb_{i}.jpg").exists()]
+    for i in opts:
+        telegram.send_photo(final / f"thumb_{i}.jpg", f"Thumbnail optie {i}")
+    telegram.send("Welke thumbnail wil je? (optie 1 staat er nu op)",
+                  buttons=[[(f"Kies {i}", f"th:{i}:{video_id}") for i in opts]])
