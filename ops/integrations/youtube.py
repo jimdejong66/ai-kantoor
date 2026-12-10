@@ -69,6 +69,19 @@ def set_thumbnail(video_id: str, path: Path) -> str:
         return str(e)[:200]
 
 
+def delete_if_private(video_id: str) -> bool:
+    """Removes a superseded draft. Only ever deletes videos that are still private (never published ones)."""
+    if config.mock("youtube") or not video_id:
+        return False
+    from googleapiclient.discovery import build
+    yt = build("youtube", "v3", credentials=_creds())
+    items = yt.videos().list(part="status", id=video_id).execute().get("items", [])
+    if items and items[0]["status"]["privacyStatus"] == "private":
+        yt.videos().delete(id=video_id).execute()
+        return True
+    return False
+
+
 def set_public(youtube_id: str, publish_at: str | None = None) -> None:
     """Only called by the Telegram bot after Jim approved Gate 3. publish_at = ISO time for scheduling."""
     if config.mock("youtube"):

@@ -99,6 +99,30 @@ def retry() -> str:
     return f"🔁 '{v['title']}' gaat opnieuw verder vanaf stap '{status}' bij de volgende ronde (binnen 30 min)."
 
 
+def remake() -> str:
+    """Jim rejected the sound of the video waiting at Gate 3: new voice-over and music, same script and images.
+    The old private drafts on YouTube are removed so Studio stays tidy."""
+    import json
+    from ops.integrations import youtube
+    db.init()
+    waiting = db.videos("awaiting_gate3")
+    if not waiting:
+        return "Er wacht geen video op jouw beoordeling."
+    v = waiting[-1]
+    yt = config.DATA / v["id"] / "final" / "youtube.json"
+    if yt.exists():
+        ids = json.loads(yt.read_text())
+        for vid in [ids.get("main")] + ids.get("shorts", []):
+            youtube.delete_if_private(vid)
+        yt.unlink()
+    db.set_status(v["id"], "script_final", youtube_id=None)
+    db.event("general-manager", "opnieuw maken: nieuwe stem en muziek (Jims feedback)", v["id"])
+    music = list((config.ROOT / "assets" / "music").glob("*.mp3"))
+    note = "" if music else "\n⚠️ Er staat nog geen muziek op de server; de video wordt zonder muziek gemaakt."
+    return (f"🔁 '{v['title']}' wordt opnieuw gemaakt met de nieuwe stem en muziek (beelden worden hergebruikt). "
+            f"De oude privéversies zijn van YouTube gehaald. Je krijgt hem binnen ± 2 uur opnieuw ter beoordeling.{note}")
+
+
 def refresh_dashboard() -> None:
     """Keeps Jim's dashboard current when it is installed (ops/dashboard/build.py)."""
     script = config.ROOT / "ops" / "dashboard" / "build.py"
@@ -136,6 +160,8 @@ def main() -> None:
     elif cmd == "topup":
         from ops.workflows import topup
         print(topup.run())
+    elif cmd == "remake":
+        print(remake())
     elif cmd == "retry":
         print(retry())
     elif cmd == "demo":
