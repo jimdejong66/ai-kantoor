@@ -79,11 +79,11 @@ def load(include_done: bool = False) -> list[dict]:
 
 
 def add(text: str) -> str:
-    """'/agenda 17-12 boekhouder bellen' of '/agenda boekhouder bellen'."""
+    """'/agenda boekhouder bellen' of met optionele datum '/agenda 17-12 boekhouder bellen'."""
     text = text.strip()
     if not text:
         return listing()
-    when = "binnenkort"
+    when = ""
     m = re.match(r"^(\d{1,2})[-/.](\d{1,2})(?:[-/.](\d{2,4}))?\s+(.+)$", text)
     if m:
         day, month, year, text = int(m[1]), int(m[2]), m[3], m[4]
@@ -99,7 +99,7 @@ def add(text: str) -> str:
     data = _read_store()
     data.setdefault("items", []).append({"when": when, "what": text, "who": "Jim"})
     _write_store(data)
-    return f"📅 Op de agenda gezet: {label(when)} – {text}"
+    return f"☑️ Op je checklist gezet: {text}" + (f" ({label(when)})" if when else "")
 
 
 def done(number: str) -> str:
@@ -117,8 +117,8 @@ def done(number: str) -> str:
 def listing() -> str:
     items = load()
     if not items:
-        return "📅 De agenda is leeg."
-    lines = [f"{n}. {'⚠️ ' if i['overdue'] else ''}{i['label']} – {i['what']}" + (f" ({i['who']})" if i["who"] != "Jim" else "")
+        return "☑️ Je checklist is leeg. Toevoegen: /agenda <wat je wilt uitzoeken>"
+    lines = [f"{n}. {i['what']}" + (f" ({i['label']})" if i["when"] else "") + (f" – {i['who']}" if i["who"] != "Jim" else "")
              for n, i in enumerate(items, 1)]
-    return ("📅 Agenda\n" + "\n".join(lines) +
-            "\n\nToevoegen: /agenda 17-12 boekhouder bellen\nAfvinken: /afgerond <nummer>")
+    return ("☑️ Checklist\n" + "\n".join(lines) +
+            "\n\nToevoegen: /agenda <punt>  (datum mag, hoeft niet: /agenda 17-12 <punt>)\nAfvinken: /afgerond <nummer>")

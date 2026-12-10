@@ -1,9 +1,9 @@
-# Agenda
+# Agenda (checklist)
 
-Punten voor Jim en het team. Het dashboard en `/agenda` in Telegram lezen deze tabel.
-- **Wanneer**: een datum (`2026-12-17`) of gewone tekst (bijv. `zodra inkomsten ~€350/mnd`).
+Dingen die Jim wil uitzoeken of regelen; een datum is niet nodig. Het dashboard en `/agenda` in Telegram lezen deze tabel.
+- **Wanneer**: mag leeg blijven; een datum (`2026-12-17`) of korte tekst (bijv. `zodra inkomsten ~€350/mnd`) mag ook.
 - **Status**: leeg = open, `klaar` = afgerond (verdwijnt van het dashboard).
-- Jim kan ook via Telegram punten toevoegen: `/agenda 17-12 boekhouder bellen`. Die staan op de server in `data/agenda.json`.
+- Jim kan ook via Telegram punten toevoegen: `/agenda boekhouder bellen` (datum optioneel: `/agenda 17-12 ...`). Die staan op de server in `data/agenda.json`.
 
 | Wanneer | Wat | Wie | Status |
 | --- | --- | --- | --- |
@@ -11,5 +11,5 @@ Punten voor Jim en het team. Het dashboard en `/agenda` in Telegram lezen deze t
 | 2026-12-17 | KvK-naam aanpassen | Jim | |
 | 2026-12-17 | Btw regelen met de boekhouder | Jim | |
 | 2026-12-17 | Alle abonnementen op het kantoormailadres zetten | Jim | |
-| binnenkort | TikTok- en Instagram-accounts aanmaken ("Made or Broke") | Jim | |
+|  | TikTok- en Instagram-accounts aanmaken ("Made or Broke") | Jim | |
 | zodra inkomsten ~€350/mnd | Shopify-winkel starten | Jim + team | |
