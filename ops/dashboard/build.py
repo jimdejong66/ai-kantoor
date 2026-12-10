@@ -360,6 +360,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                   "limit": MONTH_LIMIT, "stop": HARD_STOP, "measured": bool(db["costs"])},
         "goals": goals,
         "agenda": agenda_items(),
+        "credits": credit_items(db["costs"], month_total, HARD_STOP),
         "topics": [t["title"] for t in db["topics"]][:5],
         "activity": act[:14],
         "roadmap": rm,
@@ -370,6 +371,16 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                    "events_today": sum(1 for e in db["events"] if norm_time(e["at"]).startswith(today)),
                    "steps_done": sum(1 for r in rm if r["done"]), "steps": len(rm)},
     }
+
+
+def credit_items(costs: list[dict], month_total: float, stop: float) -> list[dict]:
+    try:
+        sys.path.insert(0, str(HERE))
+        import credits
+        return credits.load(costs, month_total, stop)
+    except Exception as e:  # tegoed mag het dashboard nooit breken
+        print(f"Tegoed niet geladen: {e}", file=sys.stderr)
+        return []
 
 
 def agenda_items() -> list[dict]:
