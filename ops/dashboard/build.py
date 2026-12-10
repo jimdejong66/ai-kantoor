@@ -45,7 +45,7 @@ STATUS_NL = {
     "topic_selected": "Onderwerp gekozen (Gate 1)", "script_draft": "Script in de maak",
     "script_final": "Script klaar (Gate 2)", "assets_done": "Beelden en stem klaar", "rendered": "Video gemonteerd",
     "awaiting_gate3": "Wacht op jouw akkoord (Gate 3)", "video_approved": "Goedgekeurd door Jim",
-    "published": "Ingepland op YouTube", "escalated": "AI-overleg vraagt jouw mening", "rejected": "Afgekeurd",
+    "published": "Ingepland op YouTube", "escalated": "Overgeslagen: haalde de fact-check niet", "rejected": "Afgekeurd",
     "failed": "Vastgelopen",
 }
 # Wie er aan de beurt is bij welke status
@@ -317,7 +317,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
     act += git_log()
     act.sort(key=lambda a: norm_time(a["at"]), reverse=True)
 
-    waiting = [v for v in vlist if v["status"] in ("awaiting_gate3", "escalated")]
+    waiting = [v for v in vlist if v["status"] == "awaiting_gate3"]  # escalated = team slaat het over, niets voor Jim
     rm = roadmap()
     return {
         "generated": now.isoformat(),
