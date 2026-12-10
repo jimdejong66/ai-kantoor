@@ -260,7 +260,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
             label = "Klaar, wacht op YouTube-uploadlimiet"
         vlist.append({"id": v["id"], "title": v.get("title") or v["id"], "status": st,
                       "status_nl": label, "pct": round(100 * (idx + 1) / len(STATUSES)) if idx >= 0 else 0,
-                      "updated": v.get("updated_at"), "clips": clip_count.get(v["id"], 0),
+                      "updated": v.get("updated_at"), "publish_at": v.get("publish_at"), "clips": clip_count.get(v["id"], 0),
                       "words": v.get("words"), "rounds": v.get("rounds"), "hooks": v.get("hooks")})
     vlist.sort(key=lambda v: v["updated"] or "", reverse=True)
 

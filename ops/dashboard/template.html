@@ -65,6 +65,8 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .proj{display:grid;grid-template-columns:minmax(0,1fr) 110px 40px;gap:10px;align-items:center;padding:7px 0;font-size:14px}
 .proj span:last-child{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
 .proj small{display:block;color:var(--mute);font-size:12px}
+.psub{margin:14px 0 4px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:600}.psub:first-child{margin-top:0}
+.pdone{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;padding:5px 0;font-size:13.5px}.pdone small{display:block;color:var(--mute);font-size:12px}.pi{color:var(--teal);font-weight:700}
 .wait{padding:10px;border-radius:10px;background:#1d1a12;border:1px solid #5b4626;margin-bottom:8px;font-size:14px}
 .empty{color:var(--mute);font-size:14px;margin:0}
 .steps{list-style:none;margin:0;padding:0}
@@ -308,12 +310,21 @@ $('tiles').innerHTML = [
 $('feed').innerHTML = D.activity.length ? D.activity.slice(0, 8).map(a => `<li class="k-${esc(a.kind)}"><time>${esc(fmtTime(a.at))}</time>
   <span><b>${esc(a.who)}</b> · ${esc(a.text)}</span></li>`).join('') : '<li class="empty">Nog geen activiteit.</li>';
 
-const SKIPPED = ['escalated', 'rejected'];  // overgeslagen of afgekeurd: niet meer actief
-const activeVids = D.videos.filter(v => !SKIPPED.includes(v.status));
-const skippedN = D.videos.length - activeVids.length;
-$('projects').innerHTML = (activeVids.length ? activeVids.slice(0, 6).map(v => `<div class="proj"><span>${esc(v.title)}<small>${esc(v.status_nl)}${v.clips ? ` · ${v.clips} clips` : ''}</small></span>
-  <div class="meter"><i style="width:${v.pct}%"></i></div><span>${v.pct}%</span></div>`).join('') : '<p class="empty">Nog geen video in productie.</p>') +
-  (skippedN ? `<p class="note">${skippedN} onderwerp${skippedN > 1 ? 'en' : ''} overgeslagen of afgekeurd (niet meer actief).</p>` : '') +
+const SKIPPED = ['escalated', 'rejected'], DONE = ['published'];
+const activeVids = D.videos.filter(v => !SKIPPED.includes(v.status) && !DONE.includes(v.status));
+const doneVids = D.videos.filter(v => DONE.includes(v.status));
+const skipVids = D.videos.filter(v => SKIPPED.includes(v.status));
+const shortDate = s => { const d = s ? new Date(String(s).replace(' ', 'T') + (/[zZ+]/.test(String(s).slice(10)) ? '' : 'Z')) : null;
+  return d && !isNaN(d) ? d.toLocaleDateString('nl-NL', {day: 'numeric', month: 'short'}) : ''; };
+const vlistHtml = (vs, icon, txt) => vs.slice(0, 5).map(v => `<div class="pdone"><span class="pi">${icon}</span><span>${esc(v.title)}<small>${esc(txt(v))}</small></span></div>`).join('') +
+  (vs.length > 5 ? `<p class="note">+ ${vs.length - 5} meer</p>` : '');
+$('projects').innerHTML = '<h4 class="psub">In productie</h4>' +
+  (activeVids.length ? activeVids.slice(0, 6).map(v => `<div class="proj"><span>${esc(v.title)}<small>${esc(v.status_nl)}${v.clips ? ` · ${v.clips} clips` : ''}</small></span>
+  <div class="meter"><i style="width:${v.pct}%"></i></div><span>${v.pct}%</span></div>`).join('') : '<p class="empty">Nu geen video in productie.</p>') +
+  '<h4 class="psub">Gepubliceerd</h4>' +
+  (doneVids.length ? vlistHtml(doneVids, '✓', v => ['Op YouTube', shortDate(v.publish_at || v.updated)].filter(Boolean).join(' · ')) : '<p class="empty">Nog niets gepubliceerd.</p>') +
+  '<h4 class="psub">Overgeslagen / afgekeurd</h4>' +
+  (skipVids.length ? vlistHtml(skipVids, '–', v => [v.status_nl, shortDate(v.updated)].filter(Boolean).join(' · ')) : '<p class="empty">Geen.</p>') +
   (D.topics && D.topics.length ? `<p class="note"><b>Op de plank:</b> ${D.topics.map(esc).join(' · ')}</p>` : '');
 
 const agMeta = a => [a.when ? a.label : '', a.who && a.who !== 'Jim' ? a.who : ''].filter(Boolean).join(' · ');
