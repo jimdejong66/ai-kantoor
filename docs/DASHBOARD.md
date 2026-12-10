@@ -46,8 +46,8 @@ Het blok "Agenda" leest `docs/AGENDA.md` (punten van het team, via git) plus `da
 (punten die Jim via Telegram toevoegt). In Telegram: `/agenda` bekijken, `/agenda 17-12 boekhouder bellen` toevoegen,
 `/afgerond 2` afvinken. Code: `ops/dashboard/agenda.py`.
 
-## Tegoed in je wallets
-In het blok Kantooroverzicht staat hoeveel er nog in de wallets zit die je zelf bijkoopt (geen abonnementen):
-- **Claude API en fal.ai** (vooraf betaald): hun saldo is niet automatisch op te vragen. Kijk op hun site
-  en stuur het saldo via Telegram: `/tegoed claude 18,50` of `/tegoed fal 10`. Daarna trekt het dashboard
-  zelf de kosten af die sindsdien gemaakt zijn. Doe dit opnieuw na het bijstorten (de herinnering op de 21e).
+## Je wallets
+In het blok Kantooroverzicht staan de wallets die je zelf bijkoopt (geen abonnementen), zonder dat je iets hoeft in te vullen:
+- **fal.ai**: het saldo wordt elk uur automatisch opgehaald (gratis API van fal.ai, met de bestaande `FAL_KEY`).
+  Lukt dat niet (bijv. sleutel zonder leesrecht op billing), dan staat er "saldo nu niet op te halen".
+- **Claude API**: Anthropic geeft het saldo niet door via de API. Daarom staat er wat het kantoor deze maand verbruikte.
