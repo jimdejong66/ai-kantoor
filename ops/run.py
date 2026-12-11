@@ -29,6 +29,19 @@ def started_this_week() -> int:
         return con.execute("SELECT COUNT(*) FROM videos WHERE date(created_at) >= ?", (monday.isoformat(),)).fetchone()[0]
 
 
+def started_this_month() -> int:
+    first = dt.date.today().replace(day=1)
+    with db.connect() as con:
+        return con.execute("SELECT COUNT(*) FROM videos WHERE date(created_at) >= ? AND status != 'escalated'",
+                           (first.isoformat(),)).fetchone()[0]
+
+
+def ahead() -> int:
+    """Finished videos waiting for Jim or scheduled but not yet live: the stock we work ahead on."""
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return len(db.videos("awaiting_gate3")) + len([v for v in db.videos("published") if (v["publish_at"] or "") > now])
+
+
 def in_progress() -> list:
     return [v for s in STEPS for v in db.videos(s)]
 
@@ -40,7 +53,7 @@ def tick() -> None:
         return
     try:
         # One video at a time keeps the server light and the costs predictable.
-        if not in_progress() and started_this_week() < config.VIDEOS_PER_WEEK:
+        if not in_progress() and ahead() < config.BUFFER_VIDEOS and started_this_month() < config.MAX_VIDEOS_PER_MONTH:
             if not db.next_topic():
                 wf1_topics.run()
             vid = wf2_script.start_next_video()
