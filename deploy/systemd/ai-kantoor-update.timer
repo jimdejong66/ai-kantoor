@@ -1,0 +1,9 @@
+[Unit]
+Description=AI Kantoor - elke 10 minuten kijken of er een nieuwe versie is
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=10min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,6 @@
+# Extra system packages; auto_update.sh installs them when this file changes.
+ffmpeg
+fonts-dejavu
+fonts-inter
+fonts-liberation
+sqlite3

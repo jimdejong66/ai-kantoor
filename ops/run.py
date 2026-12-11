@@ -47,6 +47,14 @@ def in_progress() -> list:
 
 
 def tick() -> None:
+    import fcntl
+    config.DATA.mkdir(parents=True, exist_ok=True)
+    lock = open(config.DATA / "tick.lock", "w")
+    try:  # one production step at a time (timer and /nu can both start one)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("Er loopt al een stap; niets gedaan.")
+        return
     db.init()
     if config.STOP_FLAG.exists():
         print("Noodstop staat aan; niets gedaan.")

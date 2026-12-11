@@ -1,0 +1,7 @@
+[Unit]
+Description=AI Kantoor - automatisch bijwerken vanaf GitHub (alleen als de tests slagen)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/aikantoor/ai-kantoor/deploy/auto_update.sh
+TimeoutStartSec=20min
