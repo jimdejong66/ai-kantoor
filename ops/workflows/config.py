@@ -89,7 +89,8 @@ VIDEOS_PER_WEEK = int(os.environ.get("VIDEOS_PER_WEEK", "3"))  # publish rhythm 
 # Work ahead (Jim, 11 Dec 2026): keep BUFFER_VIDEOS finished videos waiting/scheduled; never more than
 # MAX_VIDEOS_PER_MONTH new videos per calendar month (ElevenLabs Creator ~11 videos; €90 stop still applies).
 BUFFER_VIDEOS = int(os.environ.get("BUFFER_VIDEOS", "1"))  # Jim: always 1 video in stock
-MAX_VIDEOS_PER_MONTH = int(os.environ.get("MAX_VIDEOS_PER_MONTH", "11"))
+MAX_VIDEOS_PER_MONTH = int(os.environ.get("MAX_VIDEOS_PER_MONTH", "14"))  # incl. skipped scripts
+MAX_SKIPS_PER_DAY = int(os.environ.get("MAX_SKIPS_PER_DAY", "2"))  # skipped scripts per day before pausing
 MAX_AI_IMAGES = int(os.environ.get("MAX_AI_IMAGES", "32"))
 IMAGE_GEN_SIZE = (1024, 576)  # <= 1 MP, billed as 1 MP; upscaled locally to 1080p
 VIDEO_SIZE = (1920, 1080)

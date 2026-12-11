@@ -32,14 +32,38 @@ def started_this_week() -> int:
 def started_this_month() -> int:
     first = dt.date.today().replace(day=1)
     with db.connect() as con:
-        return con.execute("SELECT COUNT(*) FROM videos WHERE date(created_at) >= ? AND status != 'escalated'",
-                           (first.isoformat(),)).fetchone()[0]
+        return con.execute("SELECT COUNT(*) FROM videos WHERE date(created_at) >= ?", (first.isoformat(),)).fetchone()[0]
+
+
+def escalated_today() -> int:
+    """Skipped scripts today. Each costs research + writing (~€1-2), so after MAX_SKIPS_PER_DAY we pause until tomorrow."""
+    with db.connect() as con:
+        return con.execute("SELECT COUNT(*) FROM videos WHERE status = 'escalated' AND date(updated_at) = date('now')"
+                           ).fetchone()[0]
 
 
 def ahead() -> int:
     """Finished videos waiting for Jim or scheduled but not yet live: the stock we work ahead on."""
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return len(db.videos("awaiting_gate3")) + len([v for v in db.videos("published") if (v["publish_at"] or "") > now])
+
+
+def skip_reason(video_id: str) -> str:
+    """One plain-Dutch line on why the AI team skipped a script (from deliberation.json)."""
+    import json
+    try:
+        last = json.loads((config.DATA / video_id / "deliberation.json").read_text())[-1]
+    except Exception:
+        return "reden onbekend."
+    fact, critic = last.get("fact_check") or {}, last.get("critic") or {}
+    if critic.get("verdict") == "escalate" or critic.get("policy_doubt"):
+        p = (critic.get("problems") or [{}])[0]
+        return f"de critic twijfelde over de YouTube-regels ({str(p.get('fix') or p.get('quote') or '')[:140]})."
+    missing = fact.get("missing") or []
+    if missing:
+        return (f"na 3 rondes stonden er nog {len(missing)} bewering(en) in die de bronnen niet onderbouwen "
+                f"(bijv. \"{str(missing[0].get('quote', ''))[:100]}\").")
+    return "de fact-check keurde het script niet goed."
 
 
 def in_progress() -> list:
@@ -61,6 +85,13 @@ def tick() -> None:
         return
     try:
         # One video at a time keeps the server light and the costs predictable.
+        if not in_progress() and ahead() < config.BUFFER_VIDEOS and escalated_today() >= config.MAX_SKIPS_PER_DAY:
+            flag = config.DATA / f"skip_pause_{dt.date.today().isoformat()}"
+            if not flag.exists():
+                flag.write_text("1")
+                telegram.send(f"⏸️ Vandaag zijn {escalated_today()} scripts niet door de fact-check gekomen. Om geen geld te "
+                              "verspillen pauzeert het team tot morgen; dan gaat het vanzelf verder.")
+            return
         if not in_progress() and ahead() < config.BUFFER_VIDEOS and started_this_month() < config.MAX_VIDEOS_PER_MONTH:
             if not db.next_topic():
                 wf1_topics.run()
@@ -86,8 +117,8 @@ def tick() -> None:
             new = db.video(v["id"])["status"]
             print(f"{v['id']}: {status} -> {new}")
             if new == "escalated":
-                telegram.send(f"⚠️ Script '{v['title']}' kwam na 3 rondes niet door de fact-check of er is beleidstwijfel. "
-                              f"Het team slaat dit onderwerp over. Details: data/{v['id']}/deliberation.json")
+                telegram.send(f"⚠️ Script '{v['title']}' overgeslagen: {skip_reason(v['id'])} "
+                              "Het team kiest een ander onderwerp; je hoeft niets te doen.")
     except costs.BudgetStop as e:
         telegram.send(f"⛔ Gepauzeerd om binnen budget te blijven: {e}")
         db.event("general-manager", f"budgetstop: {e}")

@@ -17,8 +17,10 @@ def rank_topics(scores: list[dict]) -> list[dict]:
 def script_outcome(fact_check: dict, critic: dict, round_no: int, max_rounds: int = 2) -> str:
     """'final', 'revise' or 'escalate' (SOP: passes when the fact-check has no missing claims and the critic
     raises no policy issue; the critic's editorial points get revision rounds while rounds remain)."""
-    if critic.get("verdict") == "escalate" or critic.get("policy_doubt"):
+    if critic.get("verdict") == "escalate":
         return "escalate"
+    if critic.get("policy_doubt"):  # fixable (e.g. a line that sounds like advice): revise while rounds remain
+        return "revise" if round_no < max_rounds else "escalate"
     facts_ok = fact_check.get("verdict") == "pass" and not fact_check.get("missing")
     if facts_ok:
         return "final" if critic.get("verdict") == "pass" or round_no >= max_rounds else "revise"
