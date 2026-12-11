@@ -35,13 +35,20 @@ def next_slot(after: dt.datetime) -> dt.datetime:
     return after + dt.timedelta(days=1)
 
 
-def approve(video_id: str) -> str:
+def today_slot(now: dt.datetime) -> dt.datetime:
+    """'Vandaag live' (Jim, 11 Dec 2026): the next full hour at least 45 minutes from now."""
+    slot = (now + dt.timedelta(minutes=45)).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+    return slot
+
+
+def approve(video_id: str, today: bool = False) -> str:
     v = db.video(video_id)
     if not v or v["status"] != "awaiting_gate3":
         return "Deze video wacht niet (meer) op goedkeuring."
     db.record_jim_approval(video_id, "approved")
     db.set_status(video_id, "video_approved")
-    slot = next_slot(dt.datetime.now(dt.timezone.utc).replace(tzinfo=None))
+    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    slot = today_slot(now) if today else next_slot(now)
     at = slot.strftime("%Y-%m-%dT%H:%M:%SZ")
     ids = json.loads((config.DATA / video_id / "final" / "youtube.json").read_text())
     youtube.set_public(ids["main"], at)
@@ -52,9 +59,10 @@ def approve(video_id: str) -> str:
     left = wf5_gate3.upload_shorts(video_id, slot) if not ids.get("shorts") else 0
     db.set_status(video_id, "published", publish_at=at)
     db.event("general-manager", f"Jim keurde goed; ingepland op {at}", video_id)
-    local = slot.replace(tzinfo=dt.timezone.utc).astimezone().strftime("%A %d %B %H:%M")
+    from zoneinfo import ZoneInfo
+    local = slot.replace(tzinfo=dt.timezone.utc).astimezone(ZoneInfo("Europe/Amsterdam")).strftime("%d-%m om %H:%M")
     extra = " De shorts volgen zodra YouTube weer uploads toelaat." if left else ""
-    return f"✅ Goedgekeurd. Video gaat live op {local} (servertijd); shorts de dagen erna.{extra}"
+    return f"✅ Goedgekeurd. Video gaat live op {local} (NL-tijd); shorts de dagen erna.{extra}"
 
 
 def reject(video_id: str) -> str:
@@ -151,7 +159,8 @@ def handle(update: dict) -> None:
             telegram.send(msg)
             return
         if kind == "g3":
-            msg = approve(video_id) if decision == "ok" else reject(video_id) if decision == "no" else "?"
+            msg = (approve(video_id) if decision == "ok" else approve(video_id, today=True) if decision == "today"
+                   else reject(video_id) if decision == "no" else "?")
             telegram.answer_callback(q["id"], msg[:190])
             telegram.send(msg)
         return

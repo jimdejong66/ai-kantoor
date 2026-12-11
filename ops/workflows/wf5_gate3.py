@@ -48,7 +48,7 @@ def run(video_id: str) -> None:
             f"{(' Critic: ' + str(critic.get('summary', ''))[:300]) if critic.get('summary') else ''}\n"
             f"Kosten dit pakket: €{costs.package_eur(video_id):.2f} (grens €{config.PACKAGE_CAP_EUR:.2f}). "
             f"Deze maand totaal: €{costs.month_total_eur():.2f} van €{config.MONTHLY_HARD_STOP_EUR:.0f}.\n\n"
-            f"Bekijk de video en shorts. Goedkeuren = inplannen op het volgende vaste moment. "
+            f"Bekijk de video en shorts. Goedkeuren = inplannen op het volgende vaste moment; 🚀 = binnen ± 1 uur live. "
             f"Afkeuren = blijft privé.")
     send_thumbnail_choice(video_id)
     for i, spec in enumerate(script.get("shorts", [])[:3], 1):
@@ -57,7 +57,8 @@ def run(video_id: str) -> None:
             telegram.send_video(f, f"Short {i}: {spec.get('hook', '')}"[:200])
     if (final / "overview.jpg").exists():
         telegram.send_photo(final / "overview.jpg", "Alle beelden in de video")
-    telegram.send(text, buttons=[[("✅ Goedkeuren", f"g3:ok:{video_id}"), ("❌ Afkeuren", f"g3:no:{video_id}")]])
+    telegram.send(text, buttons=[[("✅ Goedkeuren", f"g3:ok:{video_id}"), ("❌ Afkeuren", f"g3:no:{video_id}")],
+                                 [("🚀 Goedkeuren en binnen ± 1 uur live", f"g3:today:{video_id}")]])
     db.event("general-manager", "Gate 3-pakket naar Jim gestuurd", video_id)
 
 
