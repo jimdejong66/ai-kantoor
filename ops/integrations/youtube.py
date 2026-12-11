@@ -107,6 +107,30 @@ def set_public(youtube_id: str, publish_at: str | None = None) -> None:
     yt.videos().update(part="status", body={"id": youtube_id, "status": status}).execute()
 
 
+def add_to_series_playlist(video_id: str, name: str = "Made or Broke: every story") -> str:
+    """Adds an approved long video to the channel's public series playlist (created once; id kept in
+    data/playlist.json). Playlists help viewers binge and give YouTube more signals. Returns '' or the error."""
+    import json
+    if config.mock("youtube") or not video_id:
+        return ""
+    from googleapiclient.discovery import build
+    yt = build("youtube", "v3", credentials=_creds())
+    store = config.DATA / "playlist.json"
+    try:
+        pid = json.loads(store.read_text()).get("id") if store.exists() else None
+        if not pid:
+            pid = yt.playlists().insert(part="snippet,status", body={
+                "snippet": {"title": name, "description": "Tech decisions that made or broke companies. "
+                            "One story at a time, with sources in every description."},
+                "status": {"privacyStatus": "public"}}).execute()["id"]
+            store.write_text(json.dumps({"id": pid}))
+        yt.playlistItems().insert(part="snippet", body={"snippet": {
+            "playlistId": pid, "resourceId": {"kind": "youtube#video", "videoId": video_id}}}).execute()
+        return ""
+    except Exception as e:
+        return str(e)[:200]
+
+
 def yt_subs() -> int:
     from googleapiclient.discovery import build
     st = build("youtube", "v3", credentials=_creds()).channels().list(part="statistics", mine=True).execute()

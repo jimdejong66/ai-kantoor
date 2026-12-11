@@ -126,7 +126,8 @@ def upload_shorts(video_id: str, slot: dt.datetime) -> int:
             break
         try:
             sid = youtube.upload_private(f, f"{spec.get('hook', ids.get('title', ''))[:90]} #shorts",
-                                         f"Full story: {ids.get('title', '')}\n\n#shorts", ids.get("tags", []),
+                                         (f"Full story ▶ https://youtu.be/{ids.get('main', '')}\n{ids.get('title', '')}\n\n"
+                                          "#shorts #business #technology #madeorbroke"), ids.get("tags", []),
                                          publish_at=at.strftime("%Y-%m-%dT%H:%M:%SZ"))
         except youtube.UploadLimit:
             set_upload_wait("de goedgekeurde shorts")

@@ -59,6 +59,9 @@ def approve(video_id: str, today: bool = False) -> str:
     left = wf5_gate3.upload_shorts(video_id, slot) if not ids.get("shorts") else 0
     db.set_status(video_id, "published", publish_at=at)
     db.event("general-manager", f"Jim keurde goed; ingepland op {at}", video_id)
+    err = youtube.add_to_series_playlist(ids["main"])
+    if err:
+        db.event("general-manager", f"afspeellijst niet bijgewerkt: {err}", video_id)
     from zoneinfo import ZoneInfo
     local = slot.replace(tzinfo=dt.timezone.utc).astimezone(ZoneInfo("Europe/Amsterdam")).strftime("%d-%m om %H:%M")
     extra = " De shorts volgen zodra YouTube weer uploads toelaat." if left else ""
