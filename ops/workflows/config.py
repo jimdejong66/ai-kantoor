@@ -29,7 +29,7 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
 # Default voice "Bill" (American, trustworthy, narration; ElevenLabs default voice, chosen by AI deliberation 2026-12-09).
 # Backup: "George" JBFqnCBsd6RMkjVDRZzb (British, warm). Not a secret; override in .env.
-ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID") or "pqHfZKP75CvOlQylNhV4"
+ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID") or "TX3LPaxmHKxFdv7VOQHJ"  # Liam (young, energetic); was Bill pqHfZKP75CvOlQylNhV4 until 11 Dec 2026
 FAL_KEY = os.environ.get("FAL_KEY", "")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_OWNER_CHAT_ID = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
