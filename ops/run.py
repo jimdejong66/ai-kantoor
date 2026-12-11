@@ -115,7 +115,9 @@ def remake(keep_voice: bool = False) -> str:
     db.init()
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     # Waiting at Gate 3, or approved but not yet live (scheduled = still private on YouTube).
-    candidates = db.videos("awaiting_gate3") + [v for v in db.videos("published") if (v["publish_at"] or "") > now]
+    # Also a video Jim just rejected (still private): he may reject first and then ask for a remake.
+    candidates = (db.videos("awaiting_gate3") + db.videos("rejected")
+                  + [v for v in db.videos("published") if (v["publish_at"] or "") > now])
     if not candidates:
         return "Er is geen video die nog niet live staat; opnieuw maken kan alleen vóór publicatie."
     v = sorted(candidates, key=lambda r: r["updated_at"])[-1]
