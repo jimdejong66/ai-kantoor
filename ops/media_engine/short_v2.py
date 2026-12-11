@@ -313,7 +313,7 @@ def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None 
            "-r", str(FPS), "-i", "-"]
     if audio:
         cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "192k", "-shortest"]
-    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", str(out)]
+    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     pose_for = {}
     for i, w in enumerate(words):

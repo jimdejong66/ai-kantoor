@@ -76,7 +76,7 @@ def render(timings: list[dict], stills: list[Path], kinds: list[str], total: flo
     if verdict in ("MADE", "BROKE"):
         shots[-1]["stamp"] = verdict
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
-           "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(out)]
+           "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     si, wi = 0, 0
     for fr in range(int(total * FPS)):

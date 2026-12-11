@@ -173,7 +173,7 @@ def render(scenes, words, out: Path, audio: Path | None = None, total=None):
            "-r", str(FPS), "-i", "-"]
     if audio:
         cmd += ["-i", str(audio), "-c:a", "aac", "-b:a", "192k", "-shortest"]
-    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", str(out)]
+    cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for fr in range(int(total * FPS)):
         t = fr / FPS
@@ -296,7 +296,7 @@ def make(words: list[dict], images: list[Path], audio: Path, out: Path, hook: st
         shots[-1]["stamp"] = verdict
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
            "-r", str(FPS), "-i", "-", "-i", str(audio), "-c:a", "aac", "-b:a", "192k", "-shortest",
-           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", str(out)]
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20", "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     cache = {}
     for fr in range(int(total * FPS)):

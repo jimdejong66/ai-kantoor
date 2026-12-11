@@ -39,8 +39,17 @@ def send_video(path: Path, caption: str = "") -> None:
         return send(f"(bestand te groot voor Telegram: {path.name})")
     if config.mock("telegram"):
         return _call("sendVideo", caption=caption, video=str(path))
+    # Pass the real size: without it some Telegram apps show a 9:16 short stretched to a wide frame.
+    import subprocess
+    try:
+        wh = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                             "-of", "csv=p=0", str(path)], capture_output=True, text=True).stdout.strip().split(",")
+        w, h = int(wh[0]), int(wh[1])
+    except Exception:
+        w, h = 1080, 1920
     with open(path, "rb") as f:
-        _call("sendVideo", files={"video": f}, chat_id=config.TELEGRAM_OWNER_CHAT_ID, caption=caption[:1000])
+        _call("sendVideo", files={"video": f}, chat_id=config.TELEGRAM_OWNER_CHAT_ID, caption=caption[:1000],
+              width=w, height=h, supports_streaming="true")
 
 
 def send_document(path: Path, caption: str = "") -> None:
