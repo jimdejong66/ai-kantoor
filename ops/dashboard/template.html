@@ -41,6 +41,13 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
  .busy .scr{animation:glow 1.4s ease-in-out infinite alternate}@keyframes glow{from{fill:#1e5a52}to{fill:#62f0d6}}
  .busy .tp circle{animation:tp 1.2s infinite}.busy .tp circle:nth-child(2){animation-delay:.2s}.busy .tp circle:nth-child(3){animation-delay:.4s}
  @keyframes tp{0%,100%{opacity:.25}50%{opacity:1}}}
+.who{position:fixed;inset:0;z-index:20;background:rgba(2,8,10,.66);display:none;align-items:center;justify-content:center;padding:16px}
+.wbox{position:relative;background:var(--panel,#0d1a1f);border:1px solid var(--line);border-radius:16px;padding:22px 24px;max-width:520px;width:100%;max-height:85vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.wbox h3{margin:0 0 4px}.wsub{color:var(--mute);font-size:13.5px;margin:0 0 6px}
+.wx{position:absolute;top:10px;right:12px;background:none;border:0;color:var(--mute);font-size:26px;cursor:pointer;line-height:1}
+.wl{list-style:none;margin:0;padding:0}.wl li{padding:7px 0;border-bottom:1px solid #15272e;font-size:13.5px}.wl li:last-child{border:0}
+.wl b{display:block;color:var(--teal);font-family:ui-monospace,monospace;font-size:13px}.wl span{color:var(--ink,#dfe9ea)}
+.kn{display:flex;flex-wrap:wrap;gap:6px;margin:0}.kn span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;color:var(--mute)}
 .tip{position:fixed;z-index:9;pointer-events:none;max-width:260px;background:#06100e;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none}
 .row{display:grid;gap:14px;margin-top:14px}
 .r1{grid-template-columns:1.05fr 1.25fr 1fr}
@@ -112,6 +119,7 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
   <footer id="foot"></footer>
 </div>
 <div class="tip" id="tip"></div>
+<div class="who" id="who" role="dialog" aria-modal="true"><div class="wbox"></div></div>
 <script>
 {
 const D = /*__DATA__*/null;
@@ -172,7 +180,7 @@ function bot(x, y, s, big) {           // x,y = midden bovenkant van het bureau
   const label = s.label;
   const status = planned ? `Komt in stap ${s.step}` : busy ? 'Aan de beurt: ' + short(s.task, 22) : 'Standby';
   const lw = Math.max(tw(label, 7.6), tw(status, 6.2)) + 24, top = planned ? -160 : -168;
-  return `<g class="desk-g ${s.state}" transform="translate(${x} ${y}) scale(${k})" tabindex="0" data-tip="${esc(s.label)}|${esc(s.model ? 'model ' + s.model : '')}|${esc(s.desc)}|${esc(status)}">
+  return `<g class="desk-g ${s.state}" data-id="${esc(s.id)}" role="button" aria-label="${esc(s.label)}: bekijk skills" transform="translate(${x} ${y}) scale(${k})" tabindex="0" data-tip="${esc(s.label)}|${esc(s.model ? 'model ' + s.model : '')}|${esc(s.desc)}|${esc(status)}">
     ${lamp(0, 20, 95)}
     <rect x="-30" y="-70" width="60" height="70" rx="14" fill="#1d2a31"/>
     <g>${head}${ghost}</g>
@@ -286,13 +294,41 @@ ${lower.map((d, i) => room(20 + i * (roomW + 16), 352, roomW, 518, d, 't' + (i %
 
 const tip = $('tip');
 document.querySelectorAll('.desk-g').forEach(g => {
-  const show = () => { const [n, m, d, st] = g.dataset.tip.split('|'); tip.innerHTML = `<b>${esc(n)}</b>${m ? ' · ' + esc(m) : ''}<br>${esc(d)}<br><span style="color:#3fd6bd">${esc(st)}</span>`;
+  const show = () => { const [n, m, d, st] = g.dataset.tip.split('|'); tip.innerHTML = `<b>${esc(n)}</b>${m ? ' · ' + esc(m) : ''}<br>${esc(d)}<br><span style="color:#3fd6bd">${esc(st)}</span><br><small style="color:#8ea4aa">Klik voor skills</small>`;
     const r = g.getBoundingClientRect(); tip.style.display = 'block';
     tip.style.left = Math.min(innerWidth - 270, Math.max(8, r.left + r.width / 2 - 130)) + 'px'; tip.style.top = (r.bottom + 6) + 'px'; };
   g.addEventListener('mouseenter', show); g.addEventListener('focus', show);
   g.addEventListener('mouseleave', () => tip.style.display = 'none'); g.addEventListener('blur', () => tip.style.display = 'none');
 });
 addEventListener('scroll', () => tip.style.display = 'none', {passive: true});
+
+// Klik op een medewerker: welke skills en kennis die beheert
+const who = $('who');
+const KNOW_NL = {'COMPANY.md': 'Bedrijf', 'GOALS.md': 'Doelen', 'NICHE.md': 'Niche', 'POLICIES.md': 'Huisregels',
+  'STYLEGUIDE.md': 'Schrijfstijl', 'LEARNINGS.md': 'Lessen en feedback van Jim', 'sops/00-ai-overleg.md': 'Werkwijze AI-overleg',
+  'sops/01-research.md': 'Werkwijze research', 'sops/02-script.md': 'Werkwijze script', 'sops/05-publish-analytics.md': 'Werkwijze publiceren en cijfers'};
+function openWho(id) {
+  const s = staff.find(x => x.id === id); if (!s) return;
+  tip.style.display = 'none';
+  const skills = (s.skills || []).length
+    ? `<ul class="wl">${s.skills.map(k => `<li><b>${esc(k.name)}</b><span>${esc(k.desc)}</span></li>`).join('')}</ul>`
+    : `<p class="empty">${esc(s.program ? 'Geen AI-skills: dit is een programma.' : (s.note || 'Nog geen skills.'))}</p>`;
+  const know = (s.knowledge || []).length
+    ? `<h4 class="psub">Kennis uit het Second Brain</h4><p class="kn">${s.knowledge.map(k => `<span>${esc(KNOW_NL[k] || k)}</span>`).join('')}</p>` : '';
+  who.querySelector('.wbox').innerHTML = `<button class="wx" aria-label="Sluiten">×</button>
+    <h3>${esc(s.label)}</h3><p class="wsub">${esc(s.desc)}${s.model ? ` · model ${esc(s.model)}` : ''}</p>
+    <h4 class="psub">Skills</h4>${skills}${s.skills && s.skills.length && s.note ? `<p class="note">${esc(s.note)}</p>` : ''}
+    ${s.program ? `<h4 class="psub">Werkt met</h4><p class="kn"><span>${esc(s.program)}</span></p>` : ''}${know}`;
+  who.style.display = 'flex'; who.querySelector('.wx').focus();
+  who.querySelector('.wx').onclick = () => who.style.display = 'none';
+}
+who.addEventListener('click', e => { if (e.target === who) who.style.display = 'none'; });
+addEventListener('keydown', e => { if (e.key === 'Escape') who.style.display = 'none'; });
+document.querySelectorAll('.desk-g').forEach(g => {
+  g.style.cursor = 'pointer';
+  g.addEventListener('click', () => openWho(g.dataset.id));
+  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openWho(g.dataset.id); } });
+});
 
 /* ---------- panelen ---------- */
 const ico = {

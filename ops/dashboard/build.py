@@ -86,6 +86,52 @@ DEPARTMENTS = [
 ]
 
 
+# Welke productiestap (ops/workflows/context.py) door welke medewerker wordt gedaan
+STEP_AGENT = {"research": ["researcher"], "deliberation": ["critic", "general-manager"],
+              "script": ["scriptwriter"], "factcheck": ["fact-checker"], "analytics": ["analyst"]}
+SKILL_NL = {
+    "retention-script": "Schrijft een Engels long-form script (±1.800–2.000 woorden) dat kijkers vasthoudt, met 3 hooks voor shorts en een beeldplan.",
+    "youtube-seo": "Maakt titels, beschrijving met bronnen, hoofdstukken en tags voor YouTube.",
+    "fact-check": "Controleert elke bewering in het script tegen de bronnen en de huisregels, zonder zelf te herschrijven.",
+    "cost-report": "Maakt het kosten- en budgetrapport tegen de grens van €100 per maand.",
+}
+NOTE_NL = {
+    "visual-director": "Geen eigen skill: het beeldplan komt mee uit de skill retention-script; daarna maakt code de beelden, kaarten en grafieken.",
+    "general-manager": "Geen eigen skill: weegt de oordelen van criticus en fact-checker volgens de overleg-SOP en besluit.",
+    "critic": "Geen eigen skill: beoordeelt onderwerpen en scripts volgens de overleg-SOP.",
+    "researcher": "Geen eigen skill: zoekt onderwerpen en bronnen volgens de research-SOP.",
+}
+# Medewerkers die een programma zijn (geen AI met skills): wat ze gebruiken
+PROGRAM_NL = {
+    "telegram-bot": "Telegram-bot (ops/bot.py)", "publisher": "YouTube-koppeling (ops/integrations/youtube.py)",
+    "image-maker": "fal.ai (ops/integrations/fal.py)", "voice-artist": "ElevenLabs (ops/integrations/elevenlabs.py)",
+    "video-editor": "FFmpeg (ops/media_engine)",
+}
+
+
+def agent_skills() -> dict[str, dict]:
+    """Per medewerker: skills en Second Brain-bestanden die het kantoor in productie meegeeft."""
+    try:
+        from ops.workflows.context import STEP_FILES, STEP_SKILLS
+    except Exception:
+        STEP_FILES, STEP_SKILLS = {}, {}
+    descs = {}
+    for f in sorted((ROOT / ".claude" / "skills").glob("*/SKILL.md")):
+        m = re.search(r"^description:\s*(.*)$", read(f), re.M)
+        descs[f.parent.name] = m.group(1).strip() if m else ""
+    out: dict[str, dict] = {}
+    for step, agents_ in STEP_AGENT.items():
+        for a in agents_:
+            o = out.setdefault(a, {"skills": [], "knowledge": []})
+            for sk in STEP_SKILLS.get(step, []):
+                if sk not in [x["name"] for x in o["skills"]]:
+                    o["skills"].append({"name": sk, "desc": SKILL_NL.get(sk) or descs.get(sk, "")})
+            for kf in STEP_FILES.get(step, []):
+                if kf not in o["knowledge"]:
+                    o["knowledge"].append(kf)
+    return out
+
+
 def read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
@@ -272,6 +318,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
             busy[w] = v["title"]
 
     depts = []
+    skillmap = agent_skills()
     for d in DEPARTMENTS:
         staff = []
         for s in d["staff"]:
@@ -283,7 +330,10 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
             state = "gepland" if planned else ("bezig" if s["agent"] in busy else "standby")
             staff.append({"id": s["agent"], "label": s["label"], "state": state,
                           "task": busy.get(s["agent"], ""), "step": s.get("step"),
-                          "desc": s.get("desc") or info.get("desc", ""), "model": info.get("model", "")})
+                          "desc": s.get("desc") or info.get("desc", ""), "model": info.get("model", ""),
+                          "skills": skillmap.get(s["agent"], {}).get("skills", []),
+                          "knowledge": skillmap.get(s["agent"], {}).get("knowledge", []),
+                          "program": PROGRAM_NL.get(s["agent"], ""), "note": NOTE_NL.get(s["agent"], "")})
         depts.append({"name": d["name"], "sub": d["sub"], "staff": staff})
 
     # Kosten
