@@ -208,8 +208,14 @@ def render(scenes, words, out: Path, audio: Path | None = None, total=None):
         d = ImageDraw.Draw(im)
         headline(d, sc.get("head", ""), sc.get("sub"), lt)
         word_caption(d, words, t)
-        proc.stdin.write(im.tobytes())
-    proc.stdin.close()
+        try:
+            proc.stdin.write(im.tobytes())
+        except BrokenPipeError:  # ffmpeg stops at the end of the audio (-shortest)
+            break
+    try:
+        proc.stdin.close()
+    except BrokenPipeError:
+        pass
     proc.wait()
     return out
 
@@ -313,8 +319,14 @@ def make(words: list[dict], images: list[Path], audio: Path, out: Path, hook: st
         if sc["head"]:
             headline(d, sc["head"], None, lt)
         word_caption(d, ws, tt)
-        proc.stdin.write(im.tobytes())
-    proc.stdin.close()
+        try:
+            proc.stdin.write(im.tobytes())
+        except BrokenPipeError:  # ffmpeg stops at the end of the audio (-shortest)
+            break
+    try:
+        proc.stdin.close()
+    except BrokenPipeError:
+        pass
     if proc.wait() != 0:
         raise RuntimeError(f"ffmpeg failed for {out}")
     return out

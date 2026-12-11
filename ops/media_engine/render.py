@@ -77,6 +77,7 @@ def main_video(folder: Path, stills: list[Path], kinds: list[str], timings: list
             done = True
         except Exception as e:  # never lose the video over the new style
             print(f"{style} style failed, using classic montage: {e}")
+            _log_fallback(out, style, e)
     if not done:
         files = []
         for k, (scene, seconds) in enumerate(plan_shots(timings, total)):
@@ -167,6 +168,7 @@ def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: f
             return out
         except Exception as e:
             print(f"short_story failed, using v2 style: {e}")
+            _log_fallback(out, "tekenfilm", e)
             style = "v2"
     if style == "v2" and stills and words:
         try:
@@ -181,12 +183,23 @@ def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: f
             return out
         except Exception as e:  # never lose a short over the new style
             print(f"short_v2 failed, using classic style: {e}")
+            _log_fallback(out, "robot", e)
     ass = _short_ass(words, spec.get("hook", ""), t0, out.with_suffix(".ass"))
     vf = (f"[0:v]split[a][b];[a]scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},gblur=sigma=30,"
           f"eq=brightness=-0.12[bg];[b]scale={SW}:-2[fg];[bg][fg]overlay=0:(H-h)/2-80,ass={ass.name}[v]")
     ff("-ss", f"{t0:.2f}", "-to", f"{t1:.2f}", "-i", str(main.resolve()), "-filter_complex", vf, "-map", "[v]", "-map", "0:a",
        *ENC, "-c:a", "aac", "-b:a", "160k", str(out.resolve()), cwd=out.parent)
     return out
+
+
+def _log_fallback(out: Path, style: str, err: Exception) -> None:
+    """Makes a style fallback visible (dashboard events + server log) instead of only printing it."""
+    try:
+        from ops.workflows import db
+        db.event("editor", f"{out.name}: {style}-stijl mislukt, oude stijl gebruikt ({type(err).__name__}: {str(err)[:150]})",
+                 out.parent.parent.name)
+    except Exception:
+        pass
 
 
 def contact_sheet(stills: list[Path], out: Path, cols: int = 8) -> Path:

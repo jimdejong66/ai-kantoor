@@ -353,8 +353,14 @@ def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None 
             frame = frame.crop(((W - cw) // 2, (H - ch) // 2, (W + cw) // 2, (H + ch) // 2)).resize((W, H))
         if hook and t < 2.4:
             _hook(ImageDraw.Draw(frame), hook)
-        proc.stdin.write(frame.tobytes())
-    proc.stdin.close()
+        try:
+            proc.stdin.write(frame.tobytes())
+        except BrokenPipeError:  # ffmpeg stops at the end of the audio (-shortest)
+            break
+    try:
+        proc.stdin.close()
+    except BrokenPipeError:
+        pass
     if proc.wait() != 0:
         raise RuntimeError(f"ffmpeg failed for {out}")
     return out
