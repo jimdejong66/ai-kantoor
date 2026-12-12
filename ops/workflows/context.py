@@ -15,8 +15,10 @@ STEP_FILES = {
     "factcheck": ["POLICIES.md"],
     "analytics": ["GOALS.md", "sops/05-publish-analytics.md", "LEARNINGS.md"],
     "training": ["POLICIES.md", "STYLEGUIDE.md", "sops/00-ai-overleg.md"],
+    "clipping": ["POLICIES.md", "sops/06-clipping.md"],
 }
-STEP_SKILLS = {"script": ["retention-script", "youtube-seo"], "factcheck": ["fact-check"], "analytics": ["cost-report"]}
+STEP_SKILLS = {"script": ["retention-script", "youtube-seo"], "factcheck": ["fact-check"], "analytics": ["cost-report"],
+               "clipping": ["clip-picker"]}
 
 
 def _strip_frontmatter(text: str) -> str:
@@ -45,6 +47,10 @@ def system_for(step: str) -> str:
     lessons = training.lessons_for_step(step)
     if lessons:
         parts.append(lessons)
+    if step == "clipping":
+        lessons = config.DATA / "clip_lessons.md"  # written by the clip counter from real view numbers
+        if lessons.exists():
+            parts.append(f"<file name=\"What worked on our clip channel so far (real views)\">\n{lessons.read_text()[-4000:]}\n</file>")
     return "\n\n".join(parts)
 
 

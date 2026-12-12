@@ -1,0 +1,423 @@
+"""Clipping branch (test from 12 Dec 2026): clips from paid campaigns (Whop Content Rewards) on a separate channel.
+
+Flow per run (`python -m ops.run clips`, every 20 minutes, shares the production lock):
+  1. count views of posted clips (max every 6 h) and write lessons for the clip-scout
+  2. after the 14-day test: one evaluation for Jim, then pause until /clipsdoor
+  3. offer Jim at most CLIPS_PER_DAY clips per day: render the next chosen moment, send it with 🚀 / ❌ buttons
+  4. no chosen moments left: take the next source, download, transcribe (free) and let Claude choose moments
+Only Jim's 🚀 click (ops/bot.py) puts a clip online. Submitting the link on Whop stays manual (no API).
+"""
+import datetime as dt
+import json
+import re
+from pathlib import Path
+
+from ops.integrations import clipsource, telegram
+from ops.workflows import config, context, costs, db, llm
+
+FOLDER = "clips"
+STATE = "clip_state.json"
+AGENT = {"scout": "clip-scout", "subs": "clip-subtitler", "editor": "clip-editor", "counter": "clip-counter"}
+
+
+# ---------- small helpers ----------
+def _q(sql: str, args=()) -> list:
+    with db.connect() as con:
+        return con.execute(sql, args).fetchall()
+
+
+def _x(sql: str, args=()) -> int:
+    with db.connect() as con:
+        return con.execute(sql, args).lastrowid
+
+
+def _state() -> dict:
+    f = config.DATA / STATE
+    try:
+        return json.loads(f.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_state(**kw) -> None:
+    s = _state()
+    s.update(kw)
+    (config.DATA / STATE).write_text(json.dumps(s))
+
+
+def eur_from_views(views: int, cpm_usd: float) -> float:
+    """Expected payout in euro: views / 1000 x rate, minus the platform fee (Whop ~10%)."""
+    return views / 1000 * cpm_usd * (1 - config.CLIP_PLATFORM_FEE) * config.USD_TO_EUR
+
+
+def nl_int(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def nl_eur(x: float) -> str:
+    return f"€{x:.2f}".replace(".", ",")
+
+
+def _utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ---------- Jim's commands (called by the bot) ----------
+def add_campaign(text: str) -> str:
+    """'/campagne <whop-link> <source-link> [more source links] [$ per 1000] [name]'."""
+    urls = re.findall(r"https?://\S+", text)
+    rest = re.sub(r"https?://\S+", " ", text)
+    m = re.search(r"\$?\s*(\d+(?:[.,]\d+)?)\s*\$?", rest)
+    cpm = float(m.group(1).replace(",", ".")) if m else config.CLIP_DEFAULT_CPM_USD
+    if m:
+        rest = rest.replace(m.group(0), " ")
+    whop = next((u for u in urls if "whop.com" in u), "")
+    sources = [u for u in urls if u != whop]
+    if not sources:
+        return ("Stuur de campagne zo (alles in één bericht):\n/campagne <Whop-link> <link naar de video> <$ per 1000 views>\n"
+                "Voorbeeld: /campagne https://whop.com/... https://drive.google.com/... 1,25")
+    if not 0 < cpm <= 20:
+        return "Het bedrag per 1000 views lijkt niet te kloppen (verwacht iets tussen $0,10 en $20)."
+    name = " ".join(rest.split())[:60]
+    if not name:
+        slug = [p for p in whop.rstrip("/").split("/") if p and "whop.com" not in p and not p.startswith("http")]
+        name = slug[-1].replace("-", " ")[:60] if slug else f"Campagne {len(_q('SELECT id FROM clip_campaigns')) + 1}"
+    db.init()
+    cid = _x("INSERT INTO clip_campaigns(name, whop_url, cpm_usd) VALUES (?,?,?)", (name, whop, cpm))
+    for u in sources:
+        _x("INSERT INTO clip_sources(campaign_id, url) VALUES (?,?)", (cid, u))
+    db.event(AGENT["scout"], f"nieuwe campagne '{name}' (${cpm:.2f}/1000 views, {len(sources)} bron(nen))")
+    warn = "" if whop else "\n⚠️ Ik zag geen Whop-link; stuur die later met /campagnelink " + str(cid) + " <link>."
+    channel = "" if not config.mock("youtube_clips") or config.FORCE_MOCK else \
+        "\n⚠️ Het clipkanaal is nog niet gekoppeld; stuur /koppelclips. Clips maken kan al wel."
+    return (f"✂️ Campagne {cid} '{name}' staat erin (${cpm:.2f} per 1000 views, {len(sources)} video('s)). "
+            f"Het team kiest de beste momenten; je krijgt de eerste clips binnen ± 1 uur.{warn}{channel}")
+
+
+def add_source(text: str) -> str:
+    """'/bron <campaign-nr> <link>'."""
+    m = re.match(r"\s*(\d+)\s+(https?://\S+)", text)
+    if not m:
+        return "Gebruik: /bron <campagnenummer> <link naar de video>. Nummers zie je met /clips."
+    cid, url = int(m.group(1)), m.group(2)
+    if not _q("SELECT id FROM clip_campaigns WHERE id = ?", (cid,)):
+        return f"Campagne {cid} bestaat niet. Bekijk de nummers met /clips."
+    _x("INSERT INTO clip_sources(campaign_id, url) VALUES (?,?)", (cid, url))
+    return f"➕ Video toegevoegd aan campagne {cid}."
+
+
+def set_whop_link(text: str) -> str:
+    m = re.match(r"\s*(\d+)\s+(https?://\S+)", text)
+    if not m:
+        return "Gebruik: /campagnelink <campagnenummer> <Whop-link>"
+    _x("UPDATE clip_campaigns SET whop_url = ? WHERE id = ?", (m.group(2), int(m.group(1))))
+    return "🔗 Whop-link opgeslagen."
+
+
+def stop_campaign(text: str) -> str:
+    try:
+        cid = int(text.strip())
+    except ValueError:
+        return "Gebruik: /campagnestop <campagnenummer> (zie /clips)"
+    _x("UPDATE clip_campaigns SET active = 0 WHERE id = ?", (cid,))
+    _x("UPDATE clip_items SET status = 'skipped' WHERE campaign_id = ? AND status = 'planned'", (cid,))
+    return f"⏹️ Campagne {cid} gestopt; er worden geen nieuwe clips meer van gemaakt."
+
+
+def resume() -> str:
+    _save_state(paused=False, evaluated=True)
+    return "▶️ De clip-afdeling gaat door. Je krijgt weer clips ter beoordeling."
+
+
+def post(item_id: int) -> str:
+    """Jim tapped 🚀: upload publicly on the clip channel, then send the links for Whop."""
+    from ops.integrations import youtube
+    rows = _q("SELECT i.*, c.name AS campaign, c.whop_url, c.cpm_usd FROM clip_items i "
+              "JOIN clip_campaigns c ON c.id = i.campaign_id WHERE i.id = ?", (item_id,))
+    if not rows or rows[0]["status"] != "awaiting_jim":
+        return "Deze clip wacht niet (meer) op jou."
+    it = rows[0]
+    if config.mock("youtube_clips") and not config.FORCE_MOCK:
+        return "Het clipkanaal is nog niet gekoppeld. Stuur /koppelclips en druk daarna opnieuw op 🚀."
+    title = (it["title"] or it["hook"] or "Clip").strip()
+    tags = [t.lstrip("#") for t in re.findall(r"#\w+", title)] + ["shorts"]
+    desc = f"{title}\n\nClip from: {it['campaign']}\n#shorts"
+    try:
+        vid, public = youtube.upload_clip_public(Path(it["path"]), title if "#shorts" in title else f"{title} #shorts",
+                                                 desc, tags)
+    except youtube.UploadLimit:
+        return "YouTube laat vandaag geen uploads meer toe op het clipkanaal. Druk morgen opnieuw op 🚀."
+    _x("UPDATE clip_items SET status = 'posted', youtube_id = ?, posted_at = ? WHERE id = ?", (vid, _now(), item_id))
+    db.event(AGENT["counter"], f"clip geplaatst: {title[:60]}")
+    link = f"https://youtube.com/shorts/{vid}"
+    if not public:
+        return (f"⚠️ Geüpload, maar YouTube heeft de clip op privé gezet: {link}\nDat gebeurt bij Google-projecten die "
+                "YouTube nog niet heeft gecontroleerd. Zie docs/CLIPPING.md (stap 'YouTube-controle aanvragen').")
+    whop = it["whop_url"] or "(geen Whop-link opgeslagen)"
+    return (f"🚀 Staat online: {link}\n\n⏱️ Dien hem binnen 30 minuten in op Whop:\n{whop}\n\n"
+            "Druk daarna op ✅ Ingediend, dan houdt het dashboard het bij.")
+
+
+def skip(item_id: int) -> str:
+    _x("UPDATE clip_items SET status = 'skipped' WHERE id = ? AND status = 'awaiting_jim'", (item_id,))
+    return "❌ Overgeslagen. Het team kiest een volgende clip."
+
+
+def submitted(item_id: int) -> str:
+    _x("UPDATE clip_items SET status = 'submitted', submitted_at = ? WHERE id = ? AND status = 'posted'",
+       (_now(), item_id))
+    return "✅ Genoteerd als ingediend."
+
+
+# ---------- the run ----------
+def run() -> None:
+    db.init()
+    if config.STOP_FLAG.exists():
+        return
+    update_views()
+    if test_over_check():
+        return
+    if _state().get("paused"):
+        return
+    try:
+        offer_clips()
+    except costs.BudgetStop as e:
+        telegram.send(f"⛔ Clip-afdeling gepauzeerd om binnen budget te blijven: {e}")
+        db.event(AGENT["scout"], f"budgetstop: {e}")
+
+
+def offered_today() -> int:
+    return _q("SELECT COUNT(*) FROM clip_items WHERE date(rendered_at) = date('now')")[0][0]
+
+
+def awaiting() -> int:
+    return _q("SELECT COUNT(*) FROM clip_items WHERE status = 'awaiting_jim'")[0][0]
+
+
+def offer_clips() -> None:
+    while offered_today() < config.CLIPS_PER_DAY and awaiting() < config.CLIPS_PER_DAY:
+        item = next_planned()
+        if not item:
+            if not prepare_next_source():
+                return
+            continue
+        render_and_send(item)
+
+
+def next_planned():
+    rows = _q("SELECT i.* FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
+              "WHERE i.status = 'planned' AND c.active = 1 ORDER BY i.source_id, i.score DESC, i.id LIMIT 1")
+    return rows[0] if rows else None
+
+
+def prepare_next_source() -> bool:
+    """Download, transcribe and pick moments for the next queued source. False when there is nothing to do."""
+    rows = _q("SELECT s.*, c.name AS campaign FROM clip_sources s JOIN clip_campaigns c ON c.id = s.campaign_id "
+              "WHERE s.status = 'queued' AND c.active = 1 ORDER BY s.id LIMIT 1")
+    for done in _q("SELECT id FROM clip_sources WHERE status = 'picked'"):
+        if not _q("SELECT 1 FROM clip_items WHERE source_id = ? AND status = 'planned'", (done["id"],)):
+            _x("UPDATE clip_sources SET status = 'done', updated_at = datetime('now') WHERE id = ?", (done["id"],))
+    cleanup()
+    if not rows:
+        return False
+    src = rows[0]
+    folder = config.DATA / FOLDER / f"source_{src['id']}"
+    try:
+        db.event(AGENT["editor"], f"bronvideo ophalen ({src['campaign']})")
+        video = clipsource.download(src["url"], folder)
+        db.event(AGENT["subs"], "uitschrijven wat er gezegd wordt")
+        words = clipsource.transcribe(video, folder)
+        moments = pick(words, src["campaign"])
+    except costs.BudgetStop:
+        raise
+    except Exception as e:
+        reason = str(e) if isinstance(e, clipsource.SourceError) else f"{type(e).__name__}: {str(e)[:160]}"
+        _x("UPDATE clip_sources SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ?",
+           (reason[:300], src["id"]))
+        db.event(AGENT["editor"], f"bron mislukt: {reason[:120]}")
+        telegram.send(f"⚠️ Van de video voor '{src['campaign']}' kon ik geen clips maken: {reason}.")
+        return True  # try the next source
+    for m in moments:
+        _x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, why, score) VALUES (?,?,?,?,?,?,?,?)",
+           (src["id"], src["campaign_id"], m["start"], m["end"], m["hook"], m["title"], m.get("why", ""), m.get("score", 5)))
+    _x("UPDATE clip_sources SET status = 'picked', updated_at = datetime('now') WHERE id = ?", (src["id"],))
+    db.event(AGENT["scout"], f"{len(moments)} momenten gekozen uit '{src['campaign']}'")
+    if not moments:
+        telegram.send(f"⚠️ In de video voor '{src['campaign']}' vond het team geen goede clipmomenten.")
+    return True
+
+
+def cleanup() -> None:
+    """The server disk is small: source videos go once all their moments are used (or the source failed),
+    finished clip files 7 days after Jim decided on them."""
+    for s in _q("SELECT id FROM clip_sources WHERE status IN ('done', 'failed')"):
+        for f in (config.DATA / FOLDER / f"source_{s['id']}").glob("source.*"):
+            f.unlink(missing_ok=True)
+    for c in _q("SELECT id, path FROM clip_items WHERE path IS NOT NULL AND status IN ('posted', 'submitted', 'skipped') "
+                "AND rendered_at <= datetime('now', '-7 days')"):
+        Path(c["path"]).unlink(missing_ok=True)
+        Path(c["path"]).with_suffix(".ass").unlink(missing_ok=True)
+
+
+def pick(words: list[dict], campaign: str) -> list[dict]:
+    """Claude chooses moments; code checks them (length, overlap, inside the transcript) and snaps them to words."""
+    text = clipsource.transcript_text(words)[:120000]  # ~90 min of speech; keeps the request small
+    answer = llm.ask_json("clip-scout", "clipping", context.prompt(
+        "clip_pick", campaign=campaign, n=config.CLIP_MOMENTS_PER_SOURCE, min_s=int(config.CLIP_MIN_S),
+        max_s=int(config.CLIP_MAX_S), transcript=text), model=config.MODEL_WRITER, max_tokens=4000,
+        estimate_eur=0.25, service="clipping")
+    if isinstance(answer, dict):
+        answer = answer.get("clips") or answer.get("moments") or []
+    return clean_moments(answer, words)
+
+
+def clean_moments(raw: list, words: list[dict]) -> list[dict]:
+    out = []
+    last = words[-1]["end"] if words else 0
+    for m in raw if isinstance(raw, list) else []:
+        try:
+            s, e = float(m["start"]), float(m["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        s = max([w["start"] for w in words if w["start"] <= s + 0.3] or [s])  # start on a word
+        ends = [w["end"] for w in words if w["end"] >= e - 0.3]
+        e = min(ends) + 0.25 if ends else min(e, last)
+        e = min(e, s + config.CLIP_MAX_S, last + 0.25)
+        if e - s < config.CLIP_MIN_S - 2:
+            continue
+        if any(s < o["end"] and e > o["start"] for o in out):
+            continue  # overlaps an earlier (better) clip
+        hook = " ".join(str(m.get("hook", "")).split()[:8])
+        out.append({"start": round(s, 2), "end": round(e, 2), "hook": hook,
+                    "title": str(m.get("title") or hook)[:90], "why": str(m.get("why", ""))[:200],
+                    "score": float(m.get("score") or 5)})
+    return out[:config.CLIP_MOMENTS_PER_SOURCE]
+
+
+def render_and_send(item) -> None:
+    from ops.media_engine import clip as clipper
+    folder = config.DATA / FOLDER / f"source_{item['source_id']}"
+    src = [p for p in sorted(folder.glob("source.*")) if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
+    try:
+        words = json.loads((folder / "words.json").read_text())
+        out = clipper.render(src[0], item["start_s"], item["end_s"], words, item["hook"] or "",
+                             folder / f"clip_{item['id']}.mp4")
+    except Exception as e:
+        _x("UPDATE clip_items SET status = 'failed' WHERE id = ?", (item["id"],))
+        db.event(AGENT["editor"], f"knippen mislukt: {type(e).__name__}: {str(e)[:100]}")
+        return
+    _x("UPDATE clip_items SET status = 'awaiting_jim', path = ?, rendered_at = ? WHERE id = ?",
+       (str(out), _now(), item["id"]))
+    camp = _q("SELECT name, cpm_usd FROM clip_campaigns WHERE id = ?", (item["campaign_id"],))[0]
+    db.event(AGENT["editor"], f"clip klaar: {item['hook'] or item['title']}")
+    secs = round(item["end_s"] - item["start_s"])
+    telegram.send_video(out, f"✂️ {camp['name']} · {secs} s\nHook: {item['hook']}\nTitel: {item['title']}")
+    telegram.send(f"Clip {item['id']} plaatsen op het clipkanaal? (${camp['cpm_usd']:.2f} per 1000 views)",
+                  buttons=[[("🚀 Plaatsen", f"cl:ok:{item['id']}"), ("❌ Overslaan", f"cl:no:{item['id']}")]])
+
+
+# ---------- counting and learning ----------
+def update_views(force: bool = False) -> None:
+    from ops.integrations import youtube
+    last = _state().get("views_at", "")
+    if not force and last and dt.datetime.fromisoformat(last) > dt.datetime.now() - dt.timedelta(hours=6):
+        return
+    rows = _q("SELECT id, youtube_id FROM clip_items WHERE youtube_id IS NOT NULL")
+    if not rows:
+        return
+    try:
+        views = youtube.clip_views([r["youtube_id"] for r in rows])
+    except Exception as e:
+        db.event(AGENT["counter"], f"views ophalen mislukt: {str(e)[:100]}")
+        return
+    for r in rows:
+        if r["youtube_id"] in views:
+            _x("UPDATE clip_items SET views = ?, views_at = ? WHERE id = ?", (views[r["youtube_id"]], _now(), r["id"]))
+    _save_state(views_at=dt.datetime.now().isoformat(timespec="seconds"))
+    if views:
+        db.event(AGENT["counter"], f"views bijgewerkt: {nl_int(sum(views.values()))} in totaal")
+    write_lessons()
+
+
+def write_lessons() -> None:
+    """What the clip-scout learns from real numbers (read at the next pick, see context.system_for('clipping')).
+    Same shape as a lesson list per staff member, so it can join a shared lessons system later."""
+    rows = _q("SELECT hook, title, views, start_s, end_s FROM clip_items WHERE youtube_id IS NOT NULL "
+              "AND posted_at <= datetime('now', '-2 days') ORDER BY views DESC")
+    if len(rows) < 4:
+        return
+    fmt = lambda r: f"- \"{r['hook']}\" ({round(r['end_s'] - r['start_s'])} s): {r['views']} views"
+    n = min(3, len(rows) // 2)
+    text = (f"# Lessons for clip-scout (updated {dt.date.today().isoformat()}, {len(rows)} clips older than 2 days)\n"
+            "## Best hooks\n" + "\n".join(fmt(r) for r in rows[:n]) +
+            "\n## Weakest hooks\n" + "\n".join(fmt(r) for r in rows[-n:]) + "\n")
+    (config.DATA / "clip_lessons.md").write_text(text)
+
+
+def test_over_check() -> bool:
+    """After CLIP_TEST_DAYS from the first posted clip: one evaluation message, then pause until /clipsdoor."""
+    st = _state()
+    if st.get("evaluated"):
+        return False
+    first = _q("SELECT MIN(posted_at) FROM clip_items WHERE posted_at IS NOT NULL")[0][0]
+    if not first or dt.datetime.fromisoformat(first) > _utcnow() - dt.timedelta(days=config.CLIP_TEST_DAYS):
+        return False
+    s = summary()
+    telegram.send(f"📊 De clip-test van {config.CLIP_TEST_DAYS} dagen is klaar.\n"
+                  f"Clips geplaatst: {s['posted']} · views: {nl_int(s['views'])} · verwachte opbrengst: {nl_eur(s['expected_eur'])}\n"
+                  f"Kosten clip-afdeling deze maand: {nl_eur(s['cost_eur'])}\n\n"
+                  "De afdeling pauzeert nu. Typ /clipsdoor om door te gaan, of laat het zo.")
+    _save_state(evaluated=True, paused=True)
+    db.event(AGENT["counter"], "testperiode klaar; evaluatie naar Jim, afdeling gepauzeerd")
+    return True
+
+
+def summary() -> dict:
+    """For /clips and the dashboard."""
+    db.init()
+    items = [dict(r) for r in _q("SELECT i.*, c.cpm_usd, c.name AS campaign FROM clip_items i "
+                                 "JOIN clip_campaigns c ON c.id = i.campaign_id")]
+    camps = [dict(r) for r in _q("SELECT * FROM clip_campaigns ORDER BY id")]
+    online = [i for i in items if i["status"] in ("posted", "submitted")]
+    first = min((i["posted_at"] for i in online if i["posted_at"]), default=None)
+    day = (_utcnow() - dt.datetime.fromisoformat(first)).days + 1 if first else 0
+    return {
+        "campaigns": [{"id": c["id"], "name": c["name"], "cpm": c["cpm_usd"], "active": bool(c["active"]),
+                       "clips": sum(1 for i in online if i["campaign_id"] == c["id"]),
+                       "views": sum(i["views"] for i in online if i["campaign_id"] == c["id"])} for c in camps],
+        "planned": sum(1 for i in items if i["status"] == "planned"),
+        "waiting": sum(1 for i in items if i["status"] == "awaiting_jim"),
+        "posted": len(online), "submitted": sum(1 for i in online if i["status"] == "submitted"),
+        "skipped": sum(1 for i in items if i["status"] == "skipped"),
+        "views": sum(i["views"] for i in online),
+        "expected_eur": round(sum(eur_from_views(i["views"], i["cpm_usd"]) for i in online), 2),
+        "cost_eur": round(costs.month_service_eur("clipping"), 2), "cap_eur": config.CLIP_MONTHLY_CAP_EUR,
+        "test_day": min(day, config.CLIP_TEST_DAYS) if day else 0, "test_days": config.CLIP_TEST_DAYS,
+        "paused": bool(_state().get("paused")), "channel_linked": not config.mock("youtube_clips"),
+        "top": sorted([{"hook": i["hook"], "views": i["views"], "campaign": i["campaign"]} for i in online],
+                      key=lambda x: -x["views"])[:5],
+    }
+
+
+def status_text() -> str:
+    s = summary()
+    if not s["campaigns"]:
+        return ("Nog geen campagnes. Doe mee aan een campagne op Whop en stuur:\n"
+                "/campagne <Whop-link> <link naar de video> <$ per 1000 views>")
+    lines = [f"{'✅' if c['active'] else '⏹️'} {c['id']}. {c['name']}: {c['clips']} clips, {nl_int(c['views'])} views"
+             for c in s["campaigns"]]
+    extra = []
+    if s["paused"]:
+        extra.append("⏸️ Gepauzeerd na de test; /clipsdoor om door te gaan.")
+    if not s["channel_linked"]:
+        extra.append("⚠️ Clipkanaal nog niet gekoppeld: /koppelclips")
+    return ("✂️ Clip-afdeling\n" + "\n".join(lines) +
+            f"\n\nOnline: {s['posted']} (ingediend {s['submitted']}) · wacht op jou: {s['waiting']} · klaar om te knippen: {s['planned']}"
+            f"\nViews: {nl_int(s['views'])} · verwachte opbrengst: {nl_eur(s['expected_eur'])}" +
+            f"\nKosten deze maand: {nl_eur(s['cost_eur'])} van €{s['cap_eur']:.0f}" +
+            (f"\nTestdag {s['test_day']} van {s['test_days']}" if s["test_day"] else "") +
+            ("\n" + "\n".join(extra) if extra else ""))

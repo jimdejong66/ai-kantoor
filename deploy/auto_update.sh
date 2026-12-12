@@ -16,6 +16,7 @@ LOCAL=$($U git rev-parse HEAD)
 REMOTE=$($U git rev-parse origin/main)
 [ "$LOCAL" = "$REMOTE" ] && exit 0
 systemctl is-active --quiet ai-kantoor-tick.service && exit 0
+systemctl is-active --quiet ai-kantoor-clips.service && exit 0
 [ -f data/tick.lock ] && ! flock -n data/tick.lock true && exit 0   # a step started via /nu is running
 
 T=$(mktemp -d /tmp/aik-update.XXXX); chown aikantoor "$T"

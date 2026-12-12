@@ -88,7 +88,12 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .svc .bar{height:8px;background:#07100f;border-radius:4px;overflow:hidden}.svc .bar i{display:block;height:100%;background:var(--warm);border-radius:4px}
 .svc span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .note{color:var(--mute);font-size:12.5px;margin:8px 0 0}
+<<<<<<< HEAD
 .since{display:block;color:var(--mute);font-size:11.5px;margin-top:2px}
+=======
+.clipcard .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.clipcard .tile .n{font-size:22px}
+.camp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:5px 0;font-size:13.5px;border-bottom:1px solid #15272e}.camp:last-child{border:0}.camp small{display:block;color:var(--mute);font-size:12px}.camp>span:last-child{text-align:right;white-space:nowrap;color:var(--mute)}
+>>>>>>> origin/main
 .dec{font-size:13.5px;padding:6px 0;border-bottom:1px solid #15272e}.dec:last-child{border:0}.dec small{color:var(--mute)}
 footer{color:var(--mute);font-size:12.5px;margin-top:16px}
 @media(max-width:1200px){.r1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.r1>:first-child{grid-column:1/-1}.r2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
@@ -111,6 +116,7 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
     <div class="card"><h3>Actieve projecten</h3><div id="projects"></div></div>
   </div>
   <div class="row r2">
+    <div class="card clipcard"><h3>✂️ Clipping-tak</h3><div id="clipping"></div></div>
     <div class="card"><h3>Checklist</h3><div id="agenda"></div></div>
     <div class="card"><h3>Wacht op Jim</h3><div id="waiting"></div></div>
     <div class="card"><h3>Kosten deze maand</h3><div id="costs"></div></div>
@@ -159,7 +165,8 @@ const city = (x, y, w, h) => { let s = `<rect x="${x}" y="${y}" width="${w}" hei
   return s + `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#243540" stroke-width="6"/>`; };
 const lamp = (x, y, r = 120) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .55}" fill="url(#warm)"/>`;
 const ACC = {'fact-checker': 'glasses', analyst: 'glasses', researcher: 'glasses', 'voice-artist': 'phones', 'video-editor': 'phones',
-             'image-maker': 'cap', scriptwriter: 'pen', 'general-manager': 'tie', publisher: 'phones', 'telegram-bot': 'antenna'};
+             'image-maker': 'cap', scriptwriter: 'pen', 'general-manager': 'tie', publisher: 'phones', 'telegram-bot': 'antenna',
+             'clip-scout': 'glasses', 'clip-subtitler': 'phones', 'clip-editor': 'scissors', 'clip-counter': 'cap'};
 
 function bot(x, y, s, big) {           // x,y = midden bovenkant van het bureau
   const k = big ? 1.1 : .9, planned = s.state === 'gepland', busy = s.state === 'bezig', acc = ACC[s.id];
@@ -175,13 +182,18 @@ function bot(x, y, s, big) {           // x,y = midden bovenkant van het bureau
     ${acc === 'cap' ? '<path d="M-34 -100q0 -22 34 -22t34 22z" fill="#d94b45"/><path d="M8 -104h40q4 6 -4 8h-36z" fill="#b83d38"/>' : ''}
     ${acc === 'tie' ? '<path d="M0 -56l-6 6 6 26 6 -26z" fill="#d94b45"/>' : ''}
     ${acc === 'pen' ? '<rect x="30" y="-124" width="5" height="26" rx="2" transform="rotate(25 32 -110)" fill="#f2b66b"/>' : ''}
+    ${acc === 'scissors' ? '<g transform="translate(40 -122) rotate(20)" stroke="#f2b66b" stroke-width="3" fill="none"><circle cx="-5" cy="16" r="5"/><circle cx="7" cy="16" r="5"/><path d="M-2 12L8 -6M4 12L-6 -6"/></g>' : ''}
     ${acc === 'antenna' ? '<path d="M0 -112v-14" stroke="#c9d6d6" stroke-width="3"/><circle cx="0" cy="-129" r="5" fill="#3fd6bd"/>' : ''}`;
   const ghost = planned ? `<rect x="-34" y="-112" width="68" height="56" rx="24" fill="none" stroke="#5d7780" stroke-dasharray="5 5" stroke-width="2"/>
     <rect x="-26" y="-58" width="52" height="40" rx="10" fill="none" stroke="#5d7780" stroke-dasharray="5 5" stroke-width="2"/>` : '';
   const label = s.label;
-  const status = planned ? `Komt in stap ${s.step}` : busy ? 'Aan de beurt: ' + short(s.task, 22) : 'Standby';
+  const status = planned ? `Komt in stap ${s.step}` : busy ? 'Aan de beurt: ' + short(s.task, 13) : 'Standby';
   const lw = Math.max(tw(label, 7.6), tw(status, 6.2)) + 24, top = planned ? -160 : -168;
+<<<<<<< HEAD
   return `<g class="desk-g ${s.state}" data-id="${esc(s.id)}" role="button" aria-label="${esc(s.label)}: bekijk skills en lessen" transform="translate(${x} ${y}) scale(${k})" tabindex="0" data-tip="${esc(s.label)}|${esc(s.model ? 'model ' + s.model : '')}|${esc(s.desc)}|${esc(status)}">
+=======
+  return `<g class="desk-g ${s.state}" data-id="${esc(s.id)}" role="button" aria-label="${esc(s.label)}: bekijk skills" transform="translate(${x} ${y}) scale(${k})" tabindex="0" data-tip="${esc(s.label)}|${esc(s.model ? 'model ' + s.model : '')}|${esc(s.desc)}|${esc(busy ? 'Aan de beurt: ' + s.task : status)}">
+>>>>>>> origin/main
     ${lamp(0, 20, 95)}
     <rect x="-30" y="-70" width="60" height="70" rx="14" fill="#1d2a31"/>
     <g>${head}${ghost}</g>
@@ -281,6 +293,7 @@ $('office').innerHTML = `<defs>
   <linearGradient id="t0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16283a"/><stop offset=".45" stop-color="#1c3444"/></linearGradient>
   <linearGradient id="t1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1d3e"/><stop offset=".45" stop-color="#33244a"/></linearGradient>
   <linearGradient id="t2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#13302f"/><stop offset=".45" stop-color="#173a38"/></linearGradient>
+  <linearGradient id="t3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2416"/><stop offset=".45" stop-color="#46301c"/></linearGradient>
   <radialGradient id="warm"><stop offset="0" stop-color="#f2b66b" stop-opacity=".28"/><stop offset="1" stop-color="#f2b66b" stop-opacity="0"/></radialGradient>
 </defs>
 <rect width="1600" height="880" fill="url(#wall)"/>
@@ -290,7 +303,7 @@ ${lounge(20, 20)}
 ${gmOffice(560, 40, 480, 300, depts['Directie'] || {staff: []})}
 ${goals(1170, 40)}
 <rect x="0" y="338" width="1600" height="10" fill="#26363f"/>
-${lower.map((d, i) => room(20 + i * (roomW + 16), 352, roomW, 518, d, 't' + (i % 3))).join('')}
+${lower.map((d, i) => room(20 + i * (roomW + 16), 352, roomW, 518, d, 't' + (i % 4))).join('')}
 <rect x="0" y="866" width="1600" height="14" fill="#1b282f"/>`;
 
 const tip = $('tip');
@@ -381,9 +394,25 @@ $('agenda').innerHTML = (D.agenda && D.agenda.length ? D.agenda.slice(0, 10).map
   <span>${esc(a.what)}${agMeta(a) ? `<br><small>${esc(agMeta(a))}</small>` : ''}</span></div>`).join('')
   : '<p class="empty">Niets op je checklist.</p>') + '<p class="note">Via Telegram: /agenda &lt;punt&gt; toevoegen · /afgerond &lt;nr&gt; afvinken</p>';
 
-$('waiting').innerHTML = D.waiting.length ? D.waiting.map(v => `<div class="wait"><b>${esc(v.title)}</b><br>
+const K = D.clipping || {campaigns: []};
+const nlInt = n => Number(n || 0).toLocaleString('nl-NL');
+$('clipping').innerHTML = !K.campaigns.length
+  ? `<p class="empty">Nog geen campagne. Doe mee aan een campagne op Whop en stuur in Telegram:<br><b>/campagne</b> Whop-link video-link $-per-1000</p>
+     <p class="note">${K.channel_linked ? 'Clipkanaal gekoppeld.' : 'Clipkanaal nog niet gekoppeld: /koppelclips in Telegram.'} Max ${K.per_day ?? 3} clips per dag, test van ${K.test_days ?? 14} dagen.</p>`
+  : `<p class="note" style="margin:0 0 8px">${K.paused ? '⏸️ Gepauzeerd na de test · /clipsdoor' : K.test_day ? `Testdag ${K.test_day} van ${K.test_days}` : 'Test start bij de eerste geplaatste clip'}
+       · ${K.channel_linked ? 'clipkanaal gekoppeld' : '<span style="color:var(--warm)">clipkanaal nog niet gekoppeld</span>'}</p>
+     <div class="tiles">${[[K.posted, 'Clips online'], [nlInt(K.views), 'Views'], [eur(K.expected_eur), 'Verwachte opbrengst'], [K.waiting, 'Wacht op jou']]
+       .map(([n, l]) => `<div class="tile"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('')}</div>
+     <p class="note">Vandaag ${K.today} van ${K.per_day} clips · ${K.planned} momenten klaar om te knippen · ingediend op Whop: ${K.submitted}</p>
+     <h4 class="psub">Campagnes</h4>${K.campaigns.map(c => `<div class="camp"><span>${c.active ? '' : '⏹️ '}${esc(c.name)}<small>$${Number(c.cpm).toFixed(2)} per 1000 views${c.failed ? ` · ${c.failed} video mislukt` : ''}</small></span>
+       <span>${c.clips} clips · ${nlInt(c.views)}</span></div>`).join('')}
+     ${K.top && K.top.length ? `<h4 class="psub">Beste hooks</h4>${K.top.map(x => `<div class="camp"><span>${esc(x.hook)}</span><span>${nlInt(x.views)}</span></div>`).join('')}` : ''}
+     <h4 class="psub">Kosten clip-afdeling</h4><div class="meter ${K.cost_eur >= K.cap_eur ? 'stop' : K.cost_eur >= .8 * K.cap_eur ? 'warn' : ''}"><i style="width:${Math.min(100, K.cost_eur / K.cap_eur * 100)}%"></i></div>
+     <p class="note">${eur(K.cost_eur)} van ${eur(K.cap_eur)} deze maand (valt binnen de stop van ${eur(C.stop)})</p>`;
+
+$('waiting').innerHTML = (K.waiting ? `<div class="wait"><b>✂️ ${K.waiting} clip${K.waiting === 1 ? '' : 's'}</b><br><small>Druk in Telegram op 🚀 Plaatsen of ❌ Overslaan.</small></div>` : '') + (D.waiting.length ? D.waiting.map(v => `<div class="wait"><b>${esc(v.title)}</b><br>
   <small>${esc(v.status_nl)}. Je antwoordt via de Telegram-bot.</small></div>`).join('')
-  : `<p class="empty">Niets. Jij hoeft pas iets te doen bij de eindvideo (Gate 3), via Telegram.</p>`;
+  : K.waiting ? '' : `<p class="empty">Niets. Jij hoeft pas iets te doen bij de eindvideo (Gate 3), via Telegram.</p>`);
 
 const svc = Object.entries(C.by_service), max = Math.max(1, ...svc.map(([, v]) => v));
 const names = {claude_pro: 'Claude Pro', anthropic: 'Claude API', elevenlabs: 'ElevenLabs (extra)', elevenlabs_creator: 'ElevenLabs', fal: 'fal.ai beelden', hetzner: 'Server', hetzner_cpx12: 'Server (Hetzner)', youtube: 'YouTube'};

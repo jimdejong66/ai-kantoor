@@ -20,6 +20,9 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/inkomsten <bedrag> – YouTube-inkomsten van deze maand doorgeven\n"
         "/lessen – wat elke medewerker geleerd heeft (trainingsronde, elke week)\n"
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n"
+        "\nClip-afdeling (apart clipkanaal):\n/campagne <Whop-link> <video-link> <$ per 1000> – nieuwe campagne\n"
+        "/bron <nr> <link> – extra video voor een campagne\n/clips – stand van de clips\n"
+        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipsdoor – doorgaan na de test\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -147,6 +150,29 @@ def send_office() -> None:
     telegram.send_document(html, "Volledig dashboard: open dit bestand op je Mac (in Safari kun je eroverheen bewegen).")
 
 
+def link_clips_start() -> str:
+    """Link the separate clip channel from the phone (no Terminal)."""
+    from ops.integrations import youtube
+    try:
+        url = youtube.clips_auth_url()
+    except Exception as e:
+        return f"Koppelen kan nu niet starten: {str(e)[:200]}"
+    return ("🔗 Clipkanaal koppelen:\n1. Open deze link en log in met het Google-account van het clipkanaal.\n"
+            "2. Kies het CLIPKANAAL (niet Made or Broke) en geef toestemming.\n"
+            "3. Je komt op een pagina die niet laadt (localhost). Dat is goed: kopieer het hele adres uit de "
+            "adresbalk en plak het hier als bericht.\n\n" + url)
+
+
+def link_clips_finish(pasted: str) -> str:
+    from ops.integrations import youtube
+    try:
+        name = youtube.clips_auth_finish(pasted)
+    except Exception as e:
+        return f"Koppelen lukte niet: {str(e)[:200]}\nProbeer opnieuw met /koppelclips."
+    db.event("clip-counter", f"clipkanaal gekoppeld: {name}")
+    return f"✅ Clipkanaal '{name}' is gekoppeld. Clips die je met 🚀 goedkeurt komen daarop."
+
+
 def handle(update: dict) -> None:
     if not telegram.is_owner(update):
         return  # strangers get no answer at all
@@ -162,6 +188,19 @@ def handle(update: dict) -> None:
                    f"Thumbnail kon niet gezet worden: {err}\nTip: eigen thumbnails werken pas na telefoonverificatie: https://www.youtube.com/verify")
             telegram.answer_callback(q["id"], msg[:190])
             telegram.send(msg)
+            return
+        if kind == "cl":
+            from ops.workflows import clipping
+            item = int(video_id or 0)
+            if decision == "ok":
+                telegram.answer_callback(q["id"], "Bezig met plaatsen…")
+                msg = clipping.post(item)
+                buttons = [[("✅ Ingediend op Whop", f"cl:sub:{item}")]] if msg.startswith("🚀") else None
+                telegram.send(msg, buttons=buttons)
+            else:
+                msg = clipping.skip(item) if decision == "no" else clipping.submitted(item) if decision == "sub" else "?"
+                telegram.answer_callback(q["id"], msg[:190])
+                telegram.send(msg)
             return
         if kind == "g3":
             msg = (approve(video_id) if decision == "ok" else approve(video_id, today=True) if decision == "today"
@@ -200,6 +239,28 @@ def handle(update: dict) -> None:
             telegram.send("Er wacht geen video op jouw beoordeling.")
         for v in waiting:
             send_thumbnail_choice(v["id"])
+    elif text.startswith("/campagnelink"):
+        from ops.workflows import clipping
+        telegram.send(clipping.set_whop_link(text[len("/campagnelink"):]))
+    elif text.startswith("/campagnestop"):
+        from ops.workflows import clipping
+        telegram.send(clipping.stop_campaign(text[len("/campagnestop"):]))
+    elif text.startswith("/campagne"):
+        from ops.workflows import clipping
+        telegram.send(clipping.add_campaign(text[len("/campagne"):]))
+    elif text.startswith("/bron"):
+        from ops.workflows import clipping
+        telegram.send(clipping.add_source(text[len("/bron"):]))
+    elif text.startswith("/clipsdoor"):
+        from ops.workflows import clipping
+        telegram.send(clipping.resume())
+    elif text.startswith("/clips"):
+        from ops.workflows import clipping
+        telegram.send(clipping.status_text())
+    elif text.startswith("/koppelclips"):
+        telegram.send(link_clips_start())
+    elif text.startswith("http://localhost") and (config.DATA / "clips_oauth.json").exists():
+        telegram.send(link_clips_finish(text))
     elif text.startswith("/kantoor"):
         send_office()
     elif text.startswith("/status"):

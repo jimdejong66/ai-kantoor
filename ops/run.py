@@ -8,6 +8,7 @@
   python -m ops.run topup     # credit top-up reminder now (the server sends it on the 21st)
   python -m ops.run status    # print status of all videos
   python -m ops.run retry     # put the newest failed video back where it stopped
+  python -m ops.run clips     # clipping branch: next clips for Jim (the server runs this every 20 minutes)
   python -m ops.run demo      # free test run with fake AI/voice/images: makes a real mp4 in data/
 
 Order per video: topic_selected -> script_final -> assets_done -> rendered -> awaiting_gate3
@@ -71,14 +72,37 @@ def in_progress() -> list:
     return [v for s in STEPS for v in db.videos(s)]
 
 
-def tick() -> None:
+def take_lock():
+    """One heavy job at a time on the small server (tick, /nu and the clipping branch share this lock).
+    Returns the open lock file, or None when another job is running."""
     import fcntl
     config.DATA.mkdir(parents=True, exist_ok=True)
     lock = open(config.DATA / "tick.lock", "w")
-    try:  # one production step at a time (timer and /nu can both start one)
+    try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         print("Er loopt al een stap; niets gedaan.")
+        return None
+    return lock
+
+
+def clips() -> None:
+    from ops.workflows import clipping
+    lock = take_lock()
+    if not lock:
+        return
+    try:
+        clipping.run()
+    except Exception as e:
+        db.event("clip-editor", f"fout: {type(e).__name__}: {str(e)[:150]}")
+        traceback.print_exc()
+    finally:
+        refresh_dashboard()
+
+
+def tick() -> None:
+    lock = take_lock()  # noqa: F841 (held until the process ends)
+    if not lock:
         return
     db.init()
     if config.STOP_FLAG.exists():
@@ -238,6 +262,8 @@ def main() -> None:
         print(remake())
     elif cmd == "retry":
         print(retry())
+    elif cmd == "clips":
+        clips()
     elif cmd == "demo":
         demo()
     else:

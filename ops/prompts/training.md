@@ -6,7 +6,8 @@ Employees (id: Dutch name): {{agents}}
 What each one does: researcher finds topics and sources; critic scores topics and reviews scripts;
 general-manager weighs critic and fact-checker and decides; scriptwriter writes and revises scripts and
 short-form hooks; visual-director plans the image prompts, maps and charts inside the script; fact-checker
-checks claims against the sources; analyst writes the weekly report.
+checks claims against the sources; analyst writes the weekly report; clip-scout picks the strongest moments
+from campaign videos and writes a hook per clip.
 
 Current lesson books (JSON, per employee): {{current}}
 

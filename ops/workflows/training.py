@@ -28,6 +28,7 @@ AGENTS = {
     "visual-director": {"nl": "Beeldregisseur", "steps": ["script"]},
     "fact-checker": {"nl": "Fact-checker", "steps": ["factcheck"]},
     "analyst": {"nl": "Analist", "steps": ["analytics"]},
+    "clip-scout": {"nl": "Clip-scout", "steps": ["clipping"]},
 }
 
 

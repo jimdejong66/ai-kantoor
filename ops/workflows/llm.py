@@ -13,13 +13,14 @@ WEB_TOOLS = [
 
 
 def ask(role: str, step: str, user: str, *, model: str | None = None, video_id: str | None = None,
-        max_tokens: int = 4000, web: bool = False, estimate_eur: float = 0.10) -> str:
-    """Send one request. `role` names the agent for logging and mock answers."""
+        max_tokens: int = 4000, web: bool = False, estimate_eur: float = 0.10, service: str = "anthropic") -> str:
+    """Send one request. `role` names the agent for logging and mock answers.
+    `service` is the cost line; the clipping branch uses "clipping" so its own monthly cap applies."""
     model = model or config.MODEL_WRITER
-    costs.guard(estimate_eur, video_id)
+    costs.guard(estimate_eur, video_id, service)
     if config.mock("anthropic"):
         text = mocks.llm(role, user)
-        costs.record("anthropic", 0.0, f"mock {role}", video_id)
+        costs.record(service, 0.0, f"mock {role}", video_id)
         return text
 
     import anthropic
@@ -47,7 +48,7 @@ def ask(role: str, step: str, user: str, *, model: str | None = None, video_id: 
         kwargs["messages"] = kwargs["messages"] + [{"role": "assistant", "content": resp.content}]
     usd += searches * config.WEB_SEARCH_USD
     eur = costs.usd_to_eur_incl_vat(usd)
-    costs.record("anthropic", eur, f"{role} {model} out={resp.usage.output_tokens} searches={searches} "
+    costs.record(service, eur, f"{role} {model} out={resp.usage.output_tokens} searches={searches} "
                  f"stop={resp.stop_reason}", video_id)
     db.event(role, f"klaar ({model}, €{eur:.3f}, stop={resp.stop_reason})", video_id)
     if resp.stop_reason == "refusal":
@@ -84,7 +85,8 @@ def ask_json(role: str, step: str, user: str, **kw):
         db.event(role, f"JSON kapot ({first_error}); reparatieronde", kw.get("video_id"))
         fixed = ask(role + "-jsonfix", step, "The text below should be one valid JSON value but is broken. "
                     "Return the same content as valid JSON only, changing nothing else.\n\n" + text,
-                    model=config.MODEL_CHECKER, video_id=kw.get("video_id"), max_tokens=32000, estimate_eur=0.05)
+                    model=config.MODEL_CHECKER, video_id=kw.get("video_id"), max_tokens=32000, estimate_eur=0.05,
+                    service=kw.get("service", "anthropic"))
         try:
             return _parse_json(fixed)
         except Exception:

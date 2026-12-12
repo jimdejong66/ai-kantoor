@@ -11,5 +11,9 @@ Dingen die Jim wil uitzoeken of regelen; een datum is niet nodig. Het dashboard 
 | 2026-12-17 | KvK-naam aanpassen | Jim | |
 | 2026-12-17 | Btw regelen met de boekhouder | Jim | |
 | 2026-12-17 | Alle abonnementen op het kantoormailadres zetten | Jim | |
+|  | Clipkanaal op YouTube maken en koppelen met /koppelclips (stappen in docs/CLIPPING.md) | Jim | |
+|  | Whop-account maken en de eerste campagne sturen met /campagne | Jim | |
 |  | TikTok- en Instagram-accounts aanmaken ("Made or Broke") | Jim | |
 | zodra inkomsten ~€350/mnd | Shopify-winkel starten | Jim + team | |
+| zodra Made or Broke in het Partnerprogramma zit en het budget ruimte heeft | Clipping-campagnes testen op een apart account (niet op Made or Broke) | Jim + team | |
+| rond 1.000 abonnees met een paar populaire video's | Zelf een clipping-campagne opzetten: anderen betalen om clips van onze video's te maken | Jim + team | |

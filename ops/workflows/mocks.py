@@ -42,6 +42,9 @@ def llm(role: str, user: str) -> str:
     if role == "seo":
         return json.dumps({"titles": ["Mock Title"], "thumbnail_texts": ["ONE BOX"], "description": "Mock description.\n\nAffiliate links: ...",
                            "tags": ["business", "history"]})
+    if role == "clip-scout":
+        return json.dumps([{"start": 2.0 + i * 30, "end": 26.0 + i * 30, "hook": f"Mock hook {i + 1}",
+                            "title": f"Mock clip {i + 1}", "why": "test", "score": 8 - i} for i in range(3)])
     if role == "analyst":
         return json.dumps({"report_nl": "Testrapport: nog geen echte cijfers.", "learnings": []})
     if role == "general-manager-training":

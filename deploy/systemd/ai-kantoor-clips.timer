@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Kantoor - clip-afdeling elke 20 minuten
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

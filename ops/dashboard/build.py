@@ -55,7 +55,7 @@ STATUS_WORKER = {
 }
 
 SERVICE_NL = {"claude_pro": "Claude Pro", "anthropic": "Claude API", "elevenlabs": "ElevenLabs",
-              "fal": "fal.ai beelden", "hetzner": "Server", "youtube": "YouTube"}
+              "fal": "fal.ai beelden", "hetzner": "Server", "youtube": "YouTube", "clipping": "Claude API (clips)"}
 
 # Namen in de tabel events -> medewerker op het dashboard
 EVENT_AGENT = {"editor": "video-editor", "render-engine": "video-editor", "asset-producer": "visual-director"}
@@ -83,17 +83,29 @@ DEPARTMENTS = [
                 "when": "ops/integrations/elevenlabs.py", "desc": "Spreekt het script in via ElevenLabs."},
                {"agent": "video-editor", "label": "Video Editor", "step": 3,
                 "when": "ops/media_engine/render.py", "desc": "Monteert 16:9 en knipt 9:16 clips met FFmpeg."}]},
+    {"id": "clipping", "name": "Clipping", "sub": "Campagnes · Clips · Views",
+     "staff": [{"agent": "clip-scout", "label": "Clip-scout", "model": "claude-sonnet-5-5", "when": "ops/workflows/clipping.py",
+                "desc": "Kiest de sterkste momenten uit campagnevideo's en schrijft per clip een eigen hook."},
+               {"agent": "clip-subtitler", "label": "Ondertitelaar", "when": "ops/integrations/clipsource.py",
+                "desc": "Schrijft gratis op de server uit wat er gezegd wordt, woord voor woord."},
+               {"agent": "clip-editor", "label": "Knipper", "when": "ops/media_engine/clip.py",
+                "desc": "Knipt 9:16-clips met grote ondertitels en de hook bovenin."},
+               {"agent": "clip-counter", "label": "Clip-teller", "when": "ops/workflows/clipping.py",
+                "desc": "Plaatst clips na Jims 🚀, telt de views en rekent de verwachte opbrengst uit."}]},
 ]
+CLIP_AGENTS = ("clip-scout", "clip-subtitler", "clip-editor", "clip-counter")
 
 
 # Welke productiestap (ops/workflows/context.py) door welke medewerker wordt gedaan
 STEP_AGENT = {"research": ["researcher"], "deliberation": ["critic", "general-manager"],
-              "script": ["scriptwriter"], "factcheck": ["fact-checker"], "analytics": ["analyst"]}
+              "script": ["scriptwriter"], "factcheck": ["fact-checker"], "analytics": ["analyst"],
+              "clipping": ["clip-scout"]}
 SKILL_NL = {
     "retention-script": "Schrijft een Engels long-form script (±1.800–2.000 woorden) dat kijkers vasthoudt, met 3 hooks voor shorts en een beeldplan.",
     "youtube-seo": "Maakt titels, beschrijving met bronnen, hoofdstukken en tags voor YouTube.",
     "fact-check": "Controleert elke bewering in het script tegen de bronnen en de huisregels, zonder zelf te herschrijven.",
     "cost-report": "Maakt het kosten- en budgetrapport tegen de grens van €100 per maand.",
+    "clip-picker": "Kiest zelfstandige momenten van 20–59 s met een sterke eerste zin en schrijft per clip een eerlijke hook en titel. Leert van de views van eerdere clips.",
 }
 NOTE_NL = {
     "visual-director": "Geen eigen skill: het beeldplan komt mee uit de skill retention-script; daarna maakt code de beelden, kaarten en grafieken.",
@@ -106,6 +118,9 @@ PROGRAM_NL = {
     "telegram-bot": "Telegram-bot (ops/bot.py)", "publisher": "YouTube-koppeling (ops/integrations/youtube.py)",
     "image-maker": "fal.ai (ops/integrations/fal.py)", "voice-artist": "ElevenLabs (ops/integrations/elevenlabs.py)",
     "video-editor": "FFmpeg (ops/media_engine)",
+    "clip-subtitler": "faster-whisper, gratis spraak-naar-tekst (ops/integrations/clipsource.py)",
+    "clip-editor": "FFmpeg (ops/media_engine/clip.py)",
+    "clip-counter": "Telegram-knoppen + YouTube-koppeling van het clipkanaal (ops/workflows/clipping.py)",
 }
 
 
@@ -233,7 +248,8 @@ def db_rows(con: sqlite3.Connection, sql: str) -> list[dict]:
 
 def from_db(path: Path) -> dict:
     if not path.exists():
-        return {"videos": [], "costs": [], "decisions": [], "approvals": [], "clips": [], "events": [], "topics": []}
+        return {"videos": [], "costs": [], "decisions": [], "approvals": [], "clips": [], "events": [], "topics": [],
+                "clip_campaigns": [], "clip_items": [], "clip_sources": []}
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     data = {
         "videos": db_rows(con, "SELECT * FROM videos"),
@@ -243,6 +259,10 @@ def from_db(path: Path) -> dict:
         "clips": db_rows(con, "SELECT video_id FROM clips"),
         "events": db_rows(con, "SELECT at, agent, video_id, message FROM events ORDER BY at DESC, id DESC LIMIT 300"),
         "topics": db_rows(con, "SELECT title FROM topics WHERE used = 0"),
+        "clip_campaigns": db_rows(con, "SELECT * FROM clip_campaigns ORDER BY id"),
+        "clip_items": db_rows(con, "SELECT id, campaign_id, status, hook, title, views, posted_at, rendered_at "
+                                   "FROM clip_items"),
+        "clip_sources": db_rows(con, "SELECT id, campaign_id, status, error FROM clip_sources"),
     }
     con.close()
     return data
@@ -331,6 +351,10 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         if w and w not in busy:
             busy[w] = v["title"]
 
+    for e in db["events"]:  # clip-afdeling: wie de laatste 20 minuten iets deed
+        if e["agent"] in CLIP_AGENTS and e["agent"] not in busy and norm_time(e["at"]) >= (now - dt.timedelta(minutes=20)).isoformat():
+            busy[e["agent"]] = e["message"]
+
     depts = []
     skillmap = agent_skills()
     books = lesson_books(db_path.parent / "lessons")
@@ -345,7 +369,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
             state = "gepland" if planned else ("bezig" if s["agent"] in busy else "standby")
             staff.append({"id": s["agent"], "label": s["label"], "state": state,
                           "task": busy.get(s["agent"], ""), "step": s.get("step"),
-                          "desc": s.get("desc") or info.get("desc", ""), "model": info.get("model", ""),
+                          "desc": s.get("desc") or info.get("desc", ""), "model": info.get("model", "") or s.get("model", ""),
                           "skills": skillmap.get(s["agent"], {}).get("skills", []),
                           "knowledge": skillmap.get(s["agent"], {}).get("knowledge", []),
                           "program": PROGRAM_NL.get(s["agent"], ""), "note": NOTE_NL.get(s["agent"], ""),
@@ -427,6 +451,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                   "limit": MONTH_LIMIT, "stop": HARD_STOP, "measured": bool(db["costs"])},
         "goals": goals,
         "agenda": agenda_items(),
+        "clipping": clip_summary(db, now),
         "credits": credit_items(db["costs"], month_total, HARD_STOP),
         "topics": [t["title"] for t in db["topics"]][:5],
         "activity": act[:14],
@@ -437,6 +462,47 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                    "depts": len(depts), "videos": len(vlist),
                    "events_today": sum(1 for e in db["events"] if norm_time(e["at"]).startswith(today)),
                    "steps_done": sum(1 for r in rm if r["done"]), "steps": len(rm)},
+    }
+
+
+def clip_summary(db: dict, now: dt.datetime) -> dict:
+    """Clip-afdeling in één oogopslag (zelfde rekenregels als ops/workflows/clipping.summary)."""
+    try:
+        from ops.workflows.config import (CLIP_MONTHLY_CAP_EUR, CLIP_PLATFORM_FEE, CLIP_TEST_DAYS, CLIPS_PER_DAY, DATA,
+                                          USD_TO_EUR, YOUTUBE_CLIPS_TOKEN_FILE)
+    except Exception:
+        CLIP_MONTHLY_CAP_EUR, CLIP_PLATFORM_FEE, CLIP_TEST_DAYS, CLIPS_PER_DAY, USD_TO_EUR = 5.0, 0.10, 14, 3, 0.86
+        DATA, YOUTUBE_CLIPS_TOKEN_FILE = ROOT / "data", str(ROOT / "secrets" / "youtube_clips_token.json")
+    camps, items = db["clip_campaigns"], db["clip_items"]
+    cpm = {c["id"]: c["cpm_usd"] for c in camps}
+    online = [i for i in items if i["status"] in ("posted", "submitted")]
+    first = min((norm_time(i["posted_at"]) for i in online if i["posted_at"]), default="")
+    day = (now - dt.datetime.fromisoformat(first)).days + 1 if first else 0
+    month = now.strftime("%Y-%m")
+    cost = sum(c["cost_eur_incl_vat"] for c in db["costs"] if c["service"] == "clipping" and str(c["at"]).startswith(month))
+    try:
+        state = json.loads((Path(DATA) / "clip_state.json").read_text())
+    except (OSError, ValueError):
+        state = {}
+    token = Path(YOUTUBE_CLIPS_TOKEN_FILE)
+    return {
+        "campaigns": [{"id": c["id"], "name": c["name"], "cpm": c["cpm_usd"], "active": bool(c["active"]),
+                       "clips": sum(1 for i in online if i["campaign_id"] == c["id"]),
+                       "views": sum(i["views"] or 0 for i in online if i["campaign_id"] == c["id"]),
+                       "failed": sum(1 for s in db["clip_sources"] if s["campaign_id"] == c["id"] and s["status"] == "failed")}
+                      for c in camps],
+        "waiting": sum(1 for i in items if i["status"] == "awaiting_jim"),
+        "planned": sum(1 for i in items if i["status"] == "planned"),
+        "posted": len(online), "submitted": sum(1 for i in online if i["status"] == "submitted"),
+        "today": sum(1 for i in items if norm_time(i["rendered_at"]).startswith(now.strftime("%Y-%m-%d"))),
+        "per_day": CLIPS_PER_DAY,
+        "views": sum(i["views"] or 0 for i in online),
+        "expected_eur": round(sum((i["views"] or 0) / 1000 * cpm.get(i["campaign_id"], 1) * (1 - CLIP_PLATFORM_FEE)
+                                  * USD_TO_EUR for i in online), 2),
+        "cost_eur": round(cost, 2), "cap_eur": CLIP_MONTHLY_CAP_EUR,
+        "test_day": min(day, CLIP_TEST_DAYS), "test_days": CLIP_TEST_DAYS, "paused": bool(state.get("paused")),
+        "channel_linked": token.exists(),
+        "top": sorted([{"hook": i["hook"] or i["title"], "views": i["views"] or 0} for i in online], key=lambda x: -x["views"])[:3],
     }
 
 
@@ -514,6 +580,11 @@ def summary(data: dict) -> str:
              f"Kosten deze maand: €{data['costs']['month']:.2f} van €{data['costs']['stop']:.0f}".replace(".", ",", 1)]
     if data["waiting"]:
         lines.append("Wacht op jou: " + ", ".join(v["title"][:40] for v in data["waiting"]))
+    k = data.get("clipping") or {}
+    if k.get("campaigns"):
+        views, money = f"{k['views']:,}".replace(",", "."), f"{k['expected_eur']:.2f}".replace(".", ",")
+        lines.append(f"Clips: {k['posted']} online, {views} views, verwacht ± €{money}"
+                     + (f" · {k['waiting']} wachten op jou" if k["waiting"] else ""))
     if data["activity"]:
         a = data["activity"][0]
         lines.append(f"Laatst: {a['who']} – {a['text'][:80]}")
