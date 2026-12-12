@@ -14,8 +14,10 @@ STEP_FILES = {
     "script": ["NICHE.md", "POLICIES.md", "STYLEGUIDE.md", "sops/02-script.md"],
     "factcheck": ["POLICIES.md"],
     "analytics": ["GOALS.md", "sops/05-publish-analytics.md", "LEARNINGS.md"],
+    "clipping": ["POLICIES.md", "sops/06-clipping.md"],
 }
-STEP_SKILLS = {"script": ["retention-script", "youtube-seo"], "factcheck": ["fact-check"], "analytics": ["cost-report"]}
+STEP_SKILLS = {"script": ["retention-script", "youtube-seo"], "factcheck": ["fact-check"], "analytics": ["cost-report"],
+               "clipping": ["clip-picker"]}
 
 
 def _strip_frontmatter(text: str) -> str:
@@ -40,6 +42,10 @@ def system_for(step: str) -> str:
         recent = config.LIVE_LEARNINGS.read_text()[-6000:]  # newest feedback; bounded so prompts stay small
         parts.append("<file name=\"Jim's feedback and recent learnings (newest last; Jim's feedback outranks proposals)\">\n"
                      f"{recent}\n</file>")
+    if step == "clipping":
+        lessons = config.DATA / "clip_lessons.md"  # written by the clip counter from real view numbers
+        if lessons.exists():
+            parts.append(f"<file name=\"What worked on our clip channel so far (real views)\">\n{lessons.read_text()[-4000:]}\n</file>")
     return "\n\n".join(parts)
 
 

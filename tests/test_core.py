@@ -58,6 +58,53 @@ def test_only_jim_can_approve():
     assert db.video("t2")["status"] == "rejected"
 
 
+def test_clip_campaign_and_moments():
+    from ops.workflows import clipping
+    msg = clipping.add_campaign(" https://whop.com/acme/rewards/ https://drive.google.com/file/d/x 1,25")
+    assert msg.startswith("✂️")
+    camp = clipping._q("SELECT * FROM clip_campaigns ORDER BY id DESC LIMIT 1")[0]
+    assert camp["cpm_usd"] == 1.25 and "whop.com" in camp["whop_url"]
+    assert "Stuur de campagne" in clipping.add_campaign(" https://whop.com/only-whop/")
+    words = [{"w": "word", "start": i * 0.5, "end": i * 0.5 + 0.4} for i in range(400)]
+    raw = [{"start": 10, "end": 40, "hook": "one two three four five six seven eight nine", "title": "a", "score": 9},
+           {"start": 20, "end": 50, "hook": "overlaps", "title": "b"},          # overlaps the first: dropped
+           {"start": 100, "end": 105, "hook": "too short", "title": "c"},       # under 20 s: dropped
+           {"start": 120, "end": 300, "hook": "too long", "title": "d"}]        # cut to max length
+    out = clipping.clean_moments(raw, words)
+    assert [m["title"] for m in out] == ["a", "d"]
+    assert len(out[0]["hook"].split()) <= 8
+    assert all(m["end"] - m["start"] <= config.CLIP_MAX_S + 0.3 for m in out)
+    assert abs(clipping.eur_from_views(10000, 1.0) - 10 * 0.9 * config.USD_TO_EUR) < 1e-9
+
+
+def test_clip_cap_blocks_only_clipping():
+    costs.record("clipping", config.CLIP_MONTHLY_CAP_EUR, "x")
+    try:
+        costs.guard(0.05, service="clipping")
+        assert False, "clip cap should stop"
+    except costs.BudgetStop:
+        pass
+    costs.guard(0.05)  # the main pipeline is not blocked by the clip cap
+
+
+def test_only_jim_can_post_clip():
+    from ops.workflows import clipping
+    config.TELEGRAM_OWNER_CHAT_ID = "42"
+    clipping.add_campaign(" https://whop.com/b/ https://example.com/v.mp4 2")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    sid = clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    iid = clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, status, path) "
+                      "VALUES (?,?,0,25,'h','awaiting_jim','/tmp/none.mp4')", (sid, cid))
+    status = lambda: clipping._q("SELECT status FROM clip_items WHERE id = ?", (iid,))[0][0]
+    bot.handle({"update_id": 3, "callback_query": {"id": "x", "from": {"id": 7}, "data": f"cl:ok:{iid}"}})
+    assert status() == "awaiting_jim"
+    bot.handle({"update_id": 4, "callback_query": {"id": "x", "from": {"id": 42}, "data": f"cl:ok:{iid}"}})
+    assert status() == "posted"
+    bot.handle({"update_id": 5, "callback_query": {"id": "x", "from": {"id": 42}, "data": f"cl:sub:{iid}"}})
+    assert status() == "submitted"
+    assert "Clip-afdeling" in clipping.status_text()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -56,3 +56,34 @@ CREATE TABLE IF NOT EXISTS topics (            -- backlog of topics chosen at Ga
   brief TEXT NOT NULL,                          -- JSON: angle, why, affiliate, risk
   used INTEGER NOT NULL DEFAULT 0
 );
+
+-- Clipping branch (12 Dec 2026): campaigns Jim joined (Whop), source videos, and the clips made from them.
+CREATE TABLE IF NOT EXISTS clip_campaigns (
+  id INTEGER PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  name TEXT NOT NULL,
+  whop_url TEXT,                      -- where Jim submits the clip link
+  cpm_usd REAL NOT NULL DEFAULT 1.0,  -- payout per 1,000 approved views
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS clip_sources (
+  id INTEGER PRIMARY KEY,
+  campaign_id INTEGER NOT NULL REFERENCES clip_campaigns(id),
+  url TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',  -- queued, picked, done, failed
+  error TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS clip_items (
+  id INTEGER PRIMARY KEY,
+  source_id INTEGER NOT NULL REFERENCES clip_sources(id),
+  campaign_id INTEGER NOT NULL REFERENCES clip_campaigns(id),
+  start_s REAL NOT NULL, end_s REAL NOT NULL,
+  hook TEXT, title TEXT, why TEXT, score REAL,
+  status TEXT NOT NULL DEFAULT 'planned', -- planned, awaiting_jim, posted, submitted, skipped, failed
+  path TEXT, youtube_id TEXT,
+  views INTEGER NOT NULL DEFAULT 0, views_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  rendered_at TEXT, posted_at TEXT, submitted_at TEXT
+);
