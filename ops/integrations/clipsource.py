@@ -1,0 +1,104 @@
+"""Clipping branch: fetch a campaign's source video and turn its speech into words with timestamps.
+
+Both are free and run on the server: yt-dlp downloads (YouTube, Google Drive, Dropbox, direct mp4 links),
+faster-whisper transcribes locally (no API costs). Heavy libraries are imported only when needed, so the
+rest of the office keeps working when they are not installed yet."""
+import json
+import subprocess
+from pathlib import Path
+
+from ops.workflows import config
+
+MOCK_WORDS = ("Most people think the hard part is starting but the real secret is what you do after the first "
+              "failure because that is where everybody quits and that is exactly where the money is").split()
+
+
+class SourceError(Exception):
+    """The source could not be downloaded or read; Jim gets a plain-Dutch message."""
+
+
+def download(url: str, folder: Path) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    done = sorted(folder.glob("source.*"))
+    done = [p for p in done if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
+    if done:
+        return done[0]
+    if config.FORCE_MOCK:
+        out = folder / "source.mp4"
+        subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                        "testsrc2=size=1280x720:rate=30:duration=100", "-f", "lavfi", "-i", "sine=frequency=330:duration=100",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(out)], check=True)
+        return out
+    try:
+        import yt_dlp
+    except ImportError as e:
+        raise SourceError("de downloader (yt-dlp) is nog niet geïnstalleerd op de server") from e
+    opts = {
+        "outtmpl": str(folder / "source.%(ext)s"), "noplaylist": True, "quiet": True, "no_warnings": True,
+        "format": "bv*[height<=1080]+ba/b[height<=1080]/b", "merge_output_format": "mp4",
+        "match_filter": yt_dlp.utils.match_filter_func("!is_live & duration <? 14400"),
+        "js_runtimes": {"deno": {}, "node": {}},  # YouTube needs a JavaScript runtime since 2025
+        "retries": 3,
+    }
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([url])
+    except Exception as e:
+        msg = str(e)
+        if "Sign in to confirm" in msg or "bot" in msg.lower():
+            raise SourceError("YouTube blokkeert downloads vanaf de server. Stuur liever een Google Drive- of "
+                              "Dropbox-link van de campagne, of stuur het videobestand in Telegram") from e
+        raise SourceError(f"downloaden lukte niet ({msg[:160]})") from e
+    files = [p for p in sorted(folder.glob("source.*")) if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
+    if not files:
+        raise SourceError("er kwam geen videobestand binnen (is de link openbaar?)")
+    return files[0]
+
+
+def transcribe(video: Path, folder: Path) -> list[dict]:
+    """Words with start/end in seconds, cached in words.json. Only the first CLIP_MAX_SOURCE_MIN minutes."""
+    cache = folder / "words.json"
+    if cache.exists():
+        return json.loads(cache.read_text())
+    max_s = config.CLIP_MAX_SOURCE_MIN * 60
+    if config.FORCE_MOCK:
+        words, t = [], 0.5
+        while t < 95:
+            for w in MOCK_WORDS:
+                words.append({"w": w, "start": round(t, 2), "end": round(t + 0.35, 2)})
+                t += 0.4
+            words[-1]["w"] += "."
+            t += 0.6
+        cache.write_text(json.dumps(words))
+        return words
+    audio = folder / "audio.wav"
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video), "-t", str(max_s),
+                    "-vn", "-ac", "1", "-ar", "16000", str(audio)], check=True)
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as e:
+        raise SourceError("de ondertitelaar (faster-whisper) is nog niet geïnstalleerd op de server") from e
+    model = WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8")
+    segments, _ = model.transcribe(str(audio), word_timestamps=True, vad_filter=True)
+    words = [{"w": w.word.strip(), "start": round(w.start, 2), "end": round(w.end, 2)}
+             for seg in segments for w in (seg.words or []) if w.word.strip()]
+    audio.unlink(missing_ok=True)
+    if len(words) < 30:
+        raise SourceError("er wordt (bijna) niet gesproken in deze video; daar kan ik geen clips met ondertitels van maken")
+    cache.write_text(json.dumps(words))
+    return words
+
+
+def transcript_text(words: list[dict], every_s: float = 8.0) -> str:
+    """Compact transcript for Claude: one line per ~8 s with the start time, e.g. '[124.5] and then he said ...'."""
+    lines, cur, t0 = [], [], None
+    for w in words:
+        if t0 is None:
+            t0 = w["start"]
+        cur.append(w["w"])
+        if w["end"] - t0 >= every_s and w["w"][-1:] in ".?!," or w["end"] - t0 >= every_s * 2:
+            lines.append(f"[{t0:.1f}] " + " ".join(cur))
+            cur, t0 = [], None
+    if cur:
+        lines.append(f"[{t0:.1f}] " + " ".join(cur))
+    return "\n".join(lines)

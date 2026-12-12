@@ -12,13 +12,15 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googlea
           "https://www.googleapis.com/auth/yt-analytics.readonly"]
 
 
-def _creds():
+def _creds(token_file: str | None = None):
+    """Made or Broke by default; the clipping channel passes config.YOUTUBE_CLIPS_TOKEN_FILE."""
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import Request
-    creds = Credentials.from_authorized_user_file(config.YOUTUBE_TOKEN_FILE, SCOPES)
+    token_file = token_file or config.YOUTUBE_TOKEN_FILE
+    creds = Credentials.from_authorized_user_file(token_file, SCOPES)
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
-        Path(config.YOUTUBE_TOKEN_FILE).write_text(creds.to_json())
+        Path(token_file).write_text(creds.to_json())
     return creds
 
 
@@ -168,6 +170,94 @@ def video_stats(ids: list[str], days: int = 28) -> dict:
                               endDate=end.isoformat(), metrics="views,averageViewDuration,averageViewPercentage",
                               dimensions="video", filters="video==" + ",".join(ids[:200])).execute()
     return {r[0]: {"views": r[1], "avg_view_s": r[2], "avg_view_pct": r[3]} for r in res.get("rows") or []}
+
+
+# ---------- Clipping channel (separate channel, never Made or Broke) ----------
+CLIPS_AUTH = "clips_oauth.json"
+REDIRECT = "http://localhost:8080/"
+
+
+def clips_auth_url() -> str:
+    """Step 1 of linking the clip channel from Jim's phone, without Terminal: a Google sign-in link.
+    After choosing the clip channel Google sends the browser to localhost (a page that does not load);
+    Jim copies that address and pastes it in Telegram, then clips_auth_finish() stores the token."""
+    import json
+    from google_auth_oauthlib.flow import Flow
+    flow = Flow.from_client_secrets_file(config.YOUTUBE_CLIENT_SECRET_FILE, SCOPES, redirect_uri=REDIRECT)
+    url, state = flow.authorization_url(access_type="offline", prompt="consent select_account")
+    (config.DATA / CLIPS_AUTH).write_text(json.dumps({"state": state, "verifier": flow.code_verifier}))
+    return url
+
+
+def clips_auth_finish(pasted: str) -> str:
+    """Returns the linked channel's name. Refuses Made or Broke's own channel."""
+    import json
+    import os
+    from google_auth_oauthlib.flow import Flow
+    from googleapiclient.discovery import build
+    saved = json.loads((config.DATA / CLIPS_AUTH).read_text())
+    flow = Flow.from_client_secrets_file(config.YOUTUBE_CLIENT_SECRET_FILE, SCOPES, redirect_uri=REDIRECT,
+                                         state=saved["state"], code_verifier=saved.get("verifier"))
+    os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"  # the localhost address is http; the code itself goes over https
+    flow.fetch_token(authorization_response=pasted.strip())
+    creds = flow.credentials
+    me = build("youtube", "v3", credentials=creds).channels().list(part="snippet", mine=True).execute()
+    items = me.get("items") or []
+    if not items:
+        raise ValueError("dit Google-account heeft nog geen YouTube-kanaal")
+    cid, name = items[0]["id"], items[0]["snippet"]["title"]
+    if not config.mock("youtube"):
+        main = build("youtube", "v3", credentials=_creds()).channels().list(part="id", mine=True).execute()
+        if cid in [i["id"] for i in main.get("items", [])]:
+            raise ValueError(f"'{name}' is het kanaal van Made or Broke. Kies bij het inloggen het clipkanaal")
+    Path(config.YOUTUBE_CLIPS_TOKEN_FILE).parent.mkdir(parents=True, exist_ok=True)
+    Path(config.YOUTUBE_CLIPS_TOKEN_FILE).write_text(creds.to_json())
+    (config.DATA / CLIPS_AUTH).unlink(missing_ok=True)
+    return name
+
+
+def upload_clip_public(path: Path, title: str, description: str, tags: list[str]) -> tuple[str, bool]:
+    """Only called by the Telegram bot right after Jim tapped 🚀 Plaatsen. Public at once, because campaign
+    links must be submitted within 30 minutes of posting. Returns (video id, really public?): YouTube keeps
+    uploads from API projects that did not pass its audit private, whatever we ask."""
+    if config.mock("youtube_clips"):
+        print(f"[youtube-clips mock] upload public: {title}")
+        return "MOCKCLIP_" + path.stem, True
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+    yt = build("youtube", "v3", credentials=_creds(config.YOUTUBE_CLIPS_TOKEN_FILE))
+    body = {"snippet": {"title": title[:100], "description": description[:5000], "tags": tags[:30], "categoryId": "24"},
+            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False}}
+    req = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(path), resumable=True))
+    resp = None
+    try:
+        while resp is None:
+            _, resp = req.next_chunk()
+    except Exception as e:
+        if "exceeded the number of videos" in str(e) or "uploadLimitExceeded" in str(e):
+            raise UploadLimit(str(e)[:200]) from e
+        raise
+    vid = resp["id"]
+    try:
+        items = yt.videos().list(part="status", id=vid).execute().get("items", [])
+        public = bool(items) and items[0]["status"].get("privacyStatus") == "public"
+    except Exception:
+        public = True
+    return vid, public
+
+
+def clip_views(ids: list[str]) -> dict[str, int]:
+    """Public view counts (Data API statistics, 1 quota unit per 50 videos)."""
+    ids = [i for i in ids if i and not i.startswith("MOCK")]
+    if not ids or config.mock("youtube_clips"):
+        return {}
+    from googleapiclient.discovery import build
+    yt = build("youtube", "v3", credentials=_creds(config.YOUTUBE_CLIPS_TOKEN_FILE))
+    out = {}
+    for i in range(0, len(ids), 50):
+        res = yt.videos().list(part="statistics", id=",".join(ids[i:i + 50])).execute()
+        out.update({r["id"]: int(r["statistics"].get("viewCount", 0)) for r in res.get("items", [])})
+    return out
 
 
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "auth":

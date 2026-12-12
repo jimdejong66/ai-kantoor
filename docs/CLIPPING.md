@@ -1,0 +1,56 @@
+# Clip-afdeling (test vanaf 12 december 2026)
+
+De clip-afdeling maakt korte clips (9:16) uit video's van betaalde campagnes, zoals Whop Content Rewards.
+Je wordt betaald per 1000 goedgekeurde views. De clips komen op een **apart YouTube-kanaal**, nooit op Made or Broke.
+
+## Wat jij één keer regelt
+Alleen jij maakt accounts aan. Het kost niets.
+
+1. **Clipkanaal maken**: open YouTube met het kantooradres → klik op je profielfoto → *Instellingen* →
+   *Een nieuw kanaal maken* (of *Kanaal toevoegen of beheren*). Kies een eigen naam, zonder "Made or Broke" erin.
+2. **Clipkanaal koppelen**: stuur `/koppelclips` naar de bot. Open de link, log in en kies het **clipkanaal**.
+   Je komt daarna op een pagina die niet laadt (*localhost*). Dat hoort zo. Kopieer het hele adres uit de adresbalk
+   en plak het als bericht in de bot. De bot meldt "Clipkanaal ... is gekoppeld".
+   - Krijg je "Toegang geblokkeerd"? Voeg het Google-account toe als testgebruiker in Google Cloud
+     (*APIs en services → OAuth-toestemmingsscherm → Testgebruikers*), of zet de app op *In productie*.
+3. **Whop-account**: maak een account op whop.com met het kantooradres en koppel je uitbetaalmethode.
+   Zoek bij *Content Rewards* een campagne die YouTube Shorts toestaat en klik op *Join*.
+
+## Een campagne starten
+Stuur in de bot één bericht:
+
+`/campagne <Whop-link> <link naar de video> <$ per 1000 views>`
+
+Voorbeeld: `/campagne https://whop.com/... https://drive.google.com/... 1,25`
+
+- Het bedrag staat op de campagnepagina (bijv. "$1.25 / 1K views").
+- Meer video's voor dezelfde campagne: `/bron <nr> <link>`. Het nummer zie je met `/clips`.
+- Een Google Drive- of Dropbox-link werkt het best. YouTube blokkeert soms downloads vanaf servers.
+- Campagne stoppen: `/campagnestop <nr>`.
+
+## Wat er daarna vanzelf gebeurt
+1. De server haalt de video op en schrijft gratis uit wat er gezegd wordt.
+2. De Clip-scout (Claude) kiest de beste momenten van 20–59 seconden, elk met een eigen hook en titel.
+3. De Knipper maakt er 9:16-clips van, met grote ondertitels en de hook bovenin.
+4. Je krijgt maximaal **3 clips per dag** in Telegram, met de knoppen **🚀 Plaatsen** en **❌ Overslaan**.
+5. Na 🚀 staat de clip direct online en krijg je de YouTube-link plus de Whop-link.
+   **Dien hem binnen 30 minuten in op Whop**. Dat moet met de hand, want Whop heeft geen koppeling om dat automatisch te doen.
+   Druk daarna op **✅ Ingediend**.
+6. De Clip-teller haalt elke 6 uur de views op en rekent de verwachte opbrengst uit
+   (views ÷ 1000 × bedrag, min ±10% Whop-kosten). De best en slechtst lopende hooks gaan mee naar de volgende keuze.
+7. Na **14 dagen** krijg je een evaluatie en pauzeert de afdeling. Met `/clipsdoor` gaat hij verder.
+
+`/clips` toont de stand. Op het dashboard staat de afdeling "Clipping" met een eigen blok.
+
+## Kosten
+- Knippen, ondertitelen, uploaden en views tellen: gratis (op je eigen server en via de gratis YouTube-koppeling).
+- Momenten kiezen door Claude: ongeveer €0,05–0,25 per bronvideo. De afdeling heeft een eigen limiet van
+  **€5 per maand**, en de stop bij €90 voor het hele kantoor blijft gelden.
+
+## Als het niet lukt
+| Melding | Wat te doen |
+| --- | --- |
+| "YouTube blokkeert downloads vanaf de server" | Stuur een Google Drive- of Dropbox-link van de campagne met `/bron` |
+| "Geüpload, maar YouTube heeft de clip op privé gezet" | Google-projecten die YouTube nog niet heeft gecontroleerd mogen alleen privé uploaden. Vraag gratis een controle aan via het formulier [YouTube API Services audit](https://support.google.com/youtube/contact/yt_api_form). Claude helpt met het invullen |
+| "Het clipkanaal is nog niet gekoppeld" | `/koppelclips` |
+| ⛔ Clip-afdeling gepauzeerd (budget) | Normaal. Volgende maand gaat hij vanzelf verder |

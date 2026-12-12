@@ -42,7 +42,8 @@ FORCE_MOCK = os.environ.get("MOCK_MODE", "0") == "1"
 def mock(service: str) -> bool:
     keys = {"anthropic": ANTHROPIC_API_KEY, "elevenlabs": ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID,
             "fal": FAL_KEY, "telegram": TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID,
-            "youtube": Path(YOUTUBE_TOKEN_FILE).exists()}
+            "youtube": Path(YOUTUBE_TOKEN_FILE).exists(),
+            "youtube_clips": Path(YOUTUBE_CLIPS_TOKEN_FILE).exists()}  # defined below
     return FORCE_MOCK or not keys.get(service)
 
 
@@ -102,3 +103,18 @@ FONT = os.environ.get("FONT_PATH", "")
 # Release schedule after Jim's Gate 3 click (hypothesis: US afternoon audience; analyst may propose changes)
 PUBLISH_DAYS = [int(d) for d in os.environ.get("PUBLISH_DAYS", "0,2,4").split(",")]  # Mon, Wed, Fri
 PUBLISH_HOUR_UTC = int(os.environ.get("PUBLISH_HOUR_UTC", "15"))
+
+# Clipping branch (Jim, 12 Dec 2026): short clips from brand/streamer campaigns (Whop Content Rewards) on a
+# SEPARATE YouTube channel, never on Made or Broke. Cutting, captions and uploads are free on the server; only
+# Claude choosing the moments costs money, with its own small monthly cap inside the €90 stop.
+YOUTUBE_CLIPS_TOKEN_FILE = os.environ.get("YOUTUBE_CLIPS_TOKEN_FILE", str(ROOT / "secrets" / "youtube_clips_token.json"))
+CLIP_MONTHLY_CAP_EUR = float(os.environ.get("CLIP_MONTHLY_CAP_EUR", "5"))
+CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "3"))  # clips offered to Jim per day (test: 2-3 per day)
+CLIP_MOMENTS_PER_SOURCE = int(os.environ.get("CLIP_MOMENTS_PER_SOURCE", "6"))  # chosen once, rendered over the days
+CLIP_MIN_S = float(os.environ.get("CLIP_MIN_S", "20"))
+CLIP_MAX_S = float(os.environ.get("CLIP_MAX_S", "59"))
+CLIP_MAX_SOURCE_MIN = int(os.environ.get("CLIP_MAX_SOURCE_MIN", "90"))  # only the first 90 min are transcribed
+CLIP_TEST_DAYS = int(os.environ.get("CLIP_TEST_DAYS", "14"))  # after the test the branch pauses until /clipsdoor
+CLIP_DEFAULT_CPM_USD = float(os.environ.get("CLIP_DEFAULT_CPM_USD", "1.0"))
+CLIP_PLATFORM_FEE = float(os.environ.get("CLIP_PLATFORM_FEE", "0.10"))  # Whop keeps ~10% of payouts
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")  # local speech-to-text (free); "small" = better but slower

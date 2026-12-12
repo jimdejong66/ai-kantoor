@@ -35,7 +35,14 @@ def package_eur(video_id: str) -> float:
     return float(row[0])
 
 
-def guard(estimate_eur: float, video_id: str | None = None) -> None:
+def month_service_eur(service: str) -> float:
+    with db.connect() as con:
+        row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE service = ? "
+                          "AND strftime('%Y-%m', at) = strftime('%Y-%m', 'now')", (service,)).fetchone()
+    return float(row[0])
+
+
+def guard(estimate_eur: float, video_id: str | None = None, service: str = "") -> None:
     """Call before every paid request with a conservative estimate."""
     if config.STOP_FLAG.exists():
         raise BudgetStop("Noodstop staat aan (/stop in Telegram).")
@@ -43,6 +50,9 @@ def guard(estimate_eur: float, video_id: str | None = None) -> None:
         raise BudgetStop(f"Maandstop: €{month_total_eur():.2f} + €{estimate_eur:.2f} > €{config.MONTHLY_HARD_STOP_EUR:.0f}.")
     if video_id and package_eur(video_id) + estimate_eur > config.PACKAGE_CAP_EUR:
         raise BudgetStop(f"Pakketgrens video {video_id}: €{package_eur(video_id):.2f} + €{estimate_eur:.2f} > €{config.PACKAGE_CAP_EUR:.2f}.")
+    if service == "clipping" and month_service_eur("clipping") + estimate_eur > config.CLIP_MONTHLY_CAP_EUR:
+        raise BudgetStop(f"Clip-limiet: €{month_service_eur('clipping'):.2f} + €{estimate_eur:.2f} > "
+                         f"€{config.CLIP_MONTHLY_CAP_EUR:.2f} per maand.")
 
 
 def llm_cost_usd(model: str, usage) -> float:

@@ -4,3 +4,4 @@ fonts-dejavu
 fonts-inter
 fonts-liberation
 sqlite3
+nodejs

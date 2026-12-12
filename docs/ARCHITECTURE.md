@@ -47,6 +47,7 @@ Afwijkingen: `escalated` (overleg kwam er niet uit), `rejected` (Jim keurde af),
 | 3 | `ops/workflows/wf3_assets.py` | ElevenLabs-stem met woordtijden, fal.ai-beelden, kaarten/grafieken (`ops/media_engine/visuals.py`) |
 | 4 | `ops/workflows/wf4_render.py` | FFmpeg-montage (`ops/media_engine/render.py`): 16:9, 3 shorts 9:16, thumbnails, ondertitels |
 | 5 | `ops/workflows/wf5_gate3.py` | privé upload + Gate 3-bericht; `ops/bot.py` verwerkt Jims klik |
+| 6 | `ops/workflows/clipping.py` | clip-afdeling: bron ophalen + uitschrijven (`ops/integrations/clipsource.py`), Claude kiest momenten, 9:16 knippen (`ops/media_engine/clip.py`), Jim keurt met 🚀, views tellen; eigen timer elke 20 min, zelfde slot als `tick`. Zie `docs/CLIPPING.md` |
 | — | `ops/workflows/report.py` | weekrapport (Haiku) naar Telegram, leerpunten naar LEARNINGS.md |
 | — | `ops/run.py` | één commando: `init`, `tick`, `bot`, `report`, `status`, `demo` |
 Een systemd-timer draait elke 30 minuten `tick` (één stap, één video tegelijk); zie `deploy/`.
