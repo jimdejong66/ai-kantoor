@@ -21,6 +21,16 @@ AGENT = {"scout": "clip-scout", "subs": "clip-subtitler", "editor": "clip-editor
 
 
 # ---------- small helpers ----------
+def ensure_schema() -> None:
+    """Columns added after the first release (CREATE TABLE IF NOT EXISTS does not add them to an existing table)."""
+    db.init()
+    with db.connect() as con:
+        cols = [r[1] for r in con.execute("PRAGMA table_info(clip_campaigns)")]
+        if "rules" not in cols:
+            con.execute("ALTER TABLE clip_campaigns ADD COLUMN rules TEXT")
+
+
+
 def _q(sql: str, args=()) -> list:
     with db.connect() as con:
         return con.execute(sql, args).fetchall()
@@ -87,7 +97,7 @@ def add_campaign(text: str) -> str:
     if not name:
         slug = [p for p in whop.rstrip("/").split("/") if p and "whop.com" not in p and not p.startswith("http")]
         name = slug[-1].replace("-", " ")[:60] if slug else f"Campagne {len(_q('SELECT id FROM clip_campaigns')) + 1}"
-    db.init()
+    ensure_schema()
     cid = _x("INSERT INTO clip_campaigns(name, whop_url, cpm_usd) VALUES (?,?,?)", (name, whop, cpm))
     for u in sources:
         _x("INSERT INTO clip_sources(campaign_id, url) VALUES (?,?)", (cid, u))
@@ -129,6 +139,18 @@ def stop_campaign(text: str) -> str:
     return f"⏹️ Campagne {cid} gestopt; er worden geen nieuwe clips meer van gemaakt."
 
 
+def set_rules(text: str) -> str:
+    """'/regels <nr> <text>': the campaign's own rules (hashtags, mentions, length). Used when choosing and posting."""
+    m = re.match(r"\s*(\d+)\s+(.+)", text, re.S)
+    if not m:
+        return "Gebruik: /regels <campagnenummer> <de regels van de campagne, bijv. 'Gebruik #tjr en noem @TJRTrades'>"
+    ensure_schema()
+    if not _q("SELECT id FROM clip_campaigns WHERE id = ?", (int(m.group(1)),)):
+        return f"Campagne {m.group(1)} bestaat niet. Bekijk de nummers met /clips."
+    _x("UPDATE clip_campaigns SET rules = ? WHERE id = ?", (m.group(2).strip()[:1500], int(m.group(1))))
+    return "📋 Regels opgeslagen. Het team houdt er rekening mee bij het kiezen, de titels en de beschrijving."
+
+
 def resume() -> str:
     _save_state(paused=False, evaluated=True)
     return "▶️ De clip-afdeling gaat door. Je krijgt weer clips ter beoordeling."
@@ -137,7 +159,8 @@ def resume() -> str:
 def post(item_id: int) -> str:
     """Jim tapped 🚀: upload publicly on the clip channel, then send the links for Whop."""
     from ops.integrations import youtube
-    rows = _q("SELECT i.*, c.name AS campaign, c.whop_url, c.cpm_usd FROM clip_items i "
+    ensure_schema()
+    rows = _q("SELECT i.*, c.name AS campaign, c.whop_url, c.cpm_usd, c.rules FROM clip_items i "
               "JOIN clip_campaigns c ON c.id = i.campaign_id WHERE i.id = ?", (item_id,))
     if not rows or rows[0]["status"] != "awaiting_jim":
         return "Deze clip wacht niet (meer) op jou."
@@ -145,8 +168,11 @@ def post(item_id: int) -> str:
     if config.mock("youtube_clips") and not config.FORCE_MOCK:
         return "Het clipkanaal is nog niet gekoppeld. Stuur /koppelclips en druk daarna opnieuw op 🚀."
     title = (it["title"] or it["hook"] or "Clip").strip()
-    tags = [t.lstrip("#") for t in re.findall(r"#\w+", title)] + ["shorts"]
-    desc = f"{title}\n\nClip from: {it['campaign']}\n#shorts"
+    rule_tags = re.findall(r"#\w+", it["rules"] or "")
+    mentions = re.findall(r"(?<!\w)@[\w.]+", it["rules"] or "")
+    tags = [t.lstrip("#") for t in re.findall(r"#\w+", title) + rule_tags] + ["shorts"]
+    desc = (f"{title}\n\nClip from: {it['campaign']}" + (f" {' '.join(mentions)}" if mentions else "")
+            + f"\n{' '.join(dict.fromkeys(rule_tags + ['#shorts']))}")
     try:
         vid, public = youtube.upload_clip_public(Path(it["path"]), title if "#shorts" in title else f"{title} #shorts",
                                                  desc, tags)
@@ -176,7 +202,7 @@ def submitted(item_id: int) -> str:
 
 # ---------- the run ----------
 def run() -> None:
-    db.init()
+    ensure_schema()
     if config.STOP_FLAG.exists():
         return
     update_views()
@@ -217,7 +243,7 @@ def next_planned():
 
 def prepare_next_source() -> bool:
     """Download, transcribe and pick moments for the next queued source. False when there is nothing to do."""
-    rows = _q("SELECT s.*, c.name AS campaign FROM clip_sources s JOIN clip_campaigns c ON c.id = s.campaign_id "
+    rows = _q("SELECT s.*, c.name AS campaign, c.rules FROM clip_sources s JOIN clip_campaigns c ON c.id = s.campaign_id "
               "WHERE s.status = 'queued' AND c.active = 1 ORDER BY s.id LIMIT 1")
     for done in _q("SELECT id FROM clip_sources WHERE status = 'picked'"):
         if not _q("SELECT 1 FROM clip_items WHERE source_id = ? AND status = 'planned'", (done["id"],)):
@@ -232,7 +258,7 @@ def prepare_next_source() -> bool:
         video = clipsource.download(src["url"], folder)
         db.event(AGENT["subs"], "uitschrijven wat er gezegd wordt")
         words = clipsource.transcribe(video, folder)
-        moments = pick(words, src["campaign"])
+        moments = pick(words, src["campaign"], src["rules"] or "")
     except costs.BudgetStop:
         raise
     except Exception as e:
@@ -264,11 +290,11 @@ def cleanup() -> None:
         Path(c["path"]).with_suffix(".ass").unlink(missing_ok=True)
 
 
-def pick(words: list[dict], campaign: str) -> list[dict]:
+def pick(words: list[dict], campaign: str, rules: str = "") -> list[dict]:
     """Claude chooses moments; code checks them (length, overlap, inside the transcript) and snaps them to words."""
     text = clipsource.transcript_text(words)[:120000]  # ~90 min of speech; keeps the request small
     answer = llm.ask_json("clip-scout", "clipping", context.prompt(
-        "clip_pick", campaign=campaign, n=config.CLIP_MOMENTS_PER_SOURCE, min_s=int(config.CLIP_MIN_S),
+        "clip_pick", campaign=campaign + (f"\nCampaign rules (follow them): {rules}" if rules else ""), n=config.CLIP_MOMENTS_PER_SOURCE, min_s=int(config.CLIP_MIN_S),
         max_s=int(config.CLIP_MAX_S), transcript=text), model=config.MODEL_WRITER, max_tokens=4000,
         estimate_eur=0.25, service="clipping")
     if isinstance(answer, dict):
@@ -379,7 +405,7 @@ def test_over_check() -> bool:
 
 def summary() -> dict:
     """For /clips and the dashboard."""
-    db.init()
+    ensure_schema()
     items = [dict(r) for r in _q("SELECT i.*, c.cpm_usd, c.name AS campaign FROM clip_items i "
                                  "JOIN clip_campaigns c ON c.id = i.campaign_id")]
     camps = [dict(r) for r in _q("SELECT * FROM clip_campaigns ORDER BY id")]

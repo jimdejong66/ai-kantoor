@@ -26,6 +26,8 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 - Het bedrag staat op de campagnepagina (bijv. "$1.25 / 1K views").
 - Meer video's voor dezelfde campagne: `/bron <nr> <link>`. Het nummer zie je met `/clips`.
 - Een Google Drive- of Dropbox-link werkt het best. YouTube blokkeert soms downloads vanaf servers.
+- Regels van de campagne (verplichte hashtags, naam noemen): `/regels <nr> <tekst>`. Hashtags en @-namen komen dan
+  vanzelf in de beschrijving, en de Clip-scout houdt er rekening mee.
 - Campagne stoppen: `/campagnestop <nr>`.
 
 ## Wat er daarna vanzelf gebeurt
