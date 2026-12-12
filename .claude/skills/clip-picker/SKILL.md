@@ -14,6 +14,9 @@ Choose moments that work for a viewer who has never seen the source:
 - **Variety:** different topics per clip; never two clips from the same minute.
 - **Hook:** max 7 words, written for the screen, curiosity without lying. It must be true to what is said.
   No clickbait that the clip does not pay off, no claims about real people that the footage does not support.
+- **Money, health, legal:** never pick a moment that is a buy/sell call, a promise of returns or other personal
+  financial, medical or legal advice. Lessons, stories, mindset and opinions are fine.
+- **Campaign rules:** when the campaign gives rules (hashtags, names to mention, topics to avoid), follow them.
 - **Title:** max 70 characters, plain English, may end with one or two relevant hashtags (#shorts is added by code).
 - **Score:** 1–10 for how likely a stranger watches to the end.
 - Use the lessons from earlier clips (real view numbers) when they are given: repeat what worked, avoid what did not.

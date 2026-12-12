@@ -105,6 +105,7 @@ def test_only_jim_can_post_clip():
     bot.handle({"update_id": 5, "callback_query": {"id": "x", "from": {"id": 42}, "data": f"cl:sub:{iid}"}})
     assert status() == "submitted"
     assert "Clip-afdeling" in clipping.status_text()
+    assert clipping.set_rules(f"{cid} Use #tjr and tag @TJRTrades").startswith("📋")
 
 
 if __name__ == "__main__":
