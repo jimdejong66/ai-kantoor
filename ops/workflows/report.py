@@ -38,6 +38,11 @@ def run() -> str:
     milestones.check()  # sends the Shopify nudge itself, once
     for summary in research_for_report():
         telegram.send(summary)
+    try:  # weekly training round: every employee updates its lesson book from this week's work
+        from . import training
+        training.run(data)
+    except Exception as e:  # a failed training round must never block the report
+        db.event("general-manager", f"trainingsronde mislukt: {e}")
     db.event("analyst", "weekrapport verstuurd")
     return report
 

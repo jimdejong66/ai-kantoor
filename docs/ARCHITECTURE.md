@@ -49,6 +49,7 @@ Afwijkingen: `escalated` (overleg kwam er niet uit), `rejected` (Jim keurde af),
 | 5 | `ops/workflows/wf5_gate3.py` | privé upload + Gate 3-bericht; `ops/bot.py` verwerkt Jims klik |
 | 6 | `ops/workflows/clipping.py` | clip-afdeling: bron ophalen + uitschrijven (`ops/integrations/clipsource.py`), Claude kiest momenten, 9:16 knippen (`ops/media_engine/clip.py`), Jim keurt met 🚀, views tellen; eigen timer elke 20 min, zelfde slot als `tick`. Zie `docs/CLIPPING.md` |
 | — | `ops/workflows/report.py` | weekrapport (Haiku) naar Telegram, leerpunten naar LEARNINGS.md |
+| — | `ops/workflows/training.py` | wekelijkse trainingsronde (Haiku, direct na het weekrapport): elke AI-medewerker krijgt een lessenboekje (max 10 lessen, `data/lessons/`) uit Jims feedback, afkeuringen, fact-check/criticus-bevindingen en kijkcijfers; het boekje gaat mee in zijn eigen prompt. Zichtbaar op het dashboard en via /lessen. |
 | — | `ops/run.py` | één commando: `init`, `tick`, `bot`, `report`, `status`, `demo` |
 Een systemd-timer draait elke 30 minuten `tick` (één stap, één video tegelijk); zie `deploy/`.
 Bij twijfel gaat een video naar `escalated` en krijgt Jim een bericht. Alleen de Telegram-bot zet `video_approved`, na Jims klik.

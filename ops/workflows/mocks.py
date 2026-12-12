@@ -47,4 +47,8 @@ def llm(role: str, user: str) -> str:
                             "title": f"Mock clip {i + 1}", "why": "test", "score": 8 - i} for i in range(3)])
     if role == "analyst":
         return json.dumps({"report_nl": "Testrapport: nog geen echte cijfers.", "learnings": []})
+    if role == "general-manager-training":
+        return json.dumps({"agents": {"scriptwriter": [{"text": "Open with one surprising number in the first 10 seconds.",
+                                                        "nl": "Begin met een verrassend getal.", "source": "mock"}]},
+                           "summary_nl": "Scriptschrijver: begin met een verrassend getal."})
     return "{}"
