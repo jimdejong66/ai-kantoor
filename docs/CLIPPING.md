@@ -13,15 +13,15 @@ Alleen jij maakt accounts aan. Het kost niets.
    en plak het als bericht in de bot. De bot meldt "Clipkanaal ... is gekoppeld".
    - Krijg je "Toegang geblokkeerd"? Voeg het Google-account toe als testgebruiker in Google Cloud
      (*APIs en services → OAuth-toestemmingsscherm → Testgebruikers*), of zet de app op *In productie*.
-3. **Whop-account**: maak een account op whop.com met het kantooradres en koppel je uitbetaalmethode.
-   Zoek bij *Content Rewards* een campagne die YouTube Shorts toestaat en klik op *Join*.
+3. **Content Rewards**: sinds 8 oktober 2026 draait Content Rewards op een eigen site:
+   **contentrewards.com/discover** (inloggen met je Whop-account). Zoek een campagne die YouTube Shorts toestaat en doe mee.
 
 ## Een campagne starten
 Stuur in de bot één bericht:
 
-`/campagne <Whop-link> <link naar de video> <$ per 1000 views>`
+`/campagne <campagnelink> <link naar de video> <$ per 1000 views>`
 
-Voorbeeld: `/campagne https://whop.com/... https://drive.google.com/... 1,25`
+Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/... 1,25`
 
 - Het bedrag staat op de campagnepagina (bijv. "$1.25 / 1K views").
 - Meer video's voor dezelfde campagne: `/bron <nr> <link>`. Het nummer zie je met `/clips`.
@@ -34,7 +34,7 @@ Voorbeeld: `/campagne https://whop.com/... https://drive.google.com/... 1,25`
 3. De Knipper maakt er 9:16-clips van, met grote ondertitels en de hook bovenin.
 4. Je krijgt maximaal **3 clips per dag** in Telegram, met de knoppen **🚀 Plaatsen** en **❌ Overslaan**.
 5. Na 🚀 staat de clip direct online en krijg je de YouTube-link plus de Whop-link.
-   **Dien hem binnen 30 minuten in op Whop**. Dat moet met de hand, want Whop heeft geen koppeling om dat automatisch te doen.
+   **Dien hem binnen 30 minuten in bij de campagne**. Dat moet met de hand, want er is geen koppeling om dat automatisch te doen.
    Druk daarna op **✅ Ingediend**.
 6. De Clip-teller haalt elke 6 uur de views op en rekent de verwachte opbrengst uit
    (views ÷ 1000 × bedrag, min ±10% Whop-kosten). De best en slechtst lopende hooks gaan mee naar de volgende keuze.
