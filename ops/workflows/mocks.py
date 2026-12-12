@@ -44,4 +44,8 @@ def llm(role: str, user: str) -> str:
                            "tags": ["business", "history"]})
     if role == "analyst":
         return json.dumps({"report_nl": "Testrapport: nog geen echte cijfers.", "learnings": []})
+    if role == "general-manager-training":
+        return json.dumps({"agents": {"scriptwriter": [{"text": "Open with one surprising number in the first 10 seconds.",
+                                                        "nl": "Begin met een verrassend getal.", "source": "mock"}]},
+                           "summary_nl": "Scriptschrijver: begin met een verrassend getal."})
     return "{}"

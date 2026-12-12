@@ -132,6 +132,20 @@ def agent_skills() -> dict[str, dict]:
     return out
 
 
+def lesson_books(folder: Path) -> dict[str, dict]:
+    """Lessenboekjes uit de wekelijkse trainingsronde (data/lessons/<medewerker>.json)."""
+    out = {}
+    for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            b = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out[f.stem] = {"trained": b.get("trained"),
+                       "lessons": [{"nl": l.get("nl") or l.get("text", ""), "since": l.get("since", "")}
+                                   for l in b.get("lessons", [])]}
+    return out
+
+
 def read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
@@ -319,6 +333,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
 
     depts = []
     skillmap = agent_skills()
+    books = lesson_books(db_path.parent / "lessons")
     for d in DEPARTMENTS:
         staff = []
         for s in d["staff"]:
@@ -333,7 +348,9 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                           "desc": s.get("desc") or info.get("desc", ""), "model": info.get("model", ""),
                           "skills": skillmap.get(s["agent"], {}).get("skills", []),
                           "knowledge": skillmap.get(s["agent"], {}).get("knowledge", []),
-                          "program": PROGRAM_NL.get(s["agent"], ""), "note": NOTE_NL.get(s["agent"], "")})
+                          "program": PROGRAM_NL.get(s["agent"], ""), "note": NOTE_NL.get(s["agent"], ""),
+                          "lessons": books.get(s["agent"], {}).get("lessons", []),
+                          "trained": books.get(s["agent"], {}).get("trained")})
         depts.append({"name": d["name"], "sub": d["sub"], "staff": staff})
 
     # Kosten

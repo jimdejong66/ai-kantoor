@@ -70,3 +70,16 @@ def test_research_note_sent_once():
     first = report.research_for_report()
     assert first and all(len(s) < 4000 for s in first)
     assert report.research_for_report() == []
+
+
+def test_training_round_gives_each_employee_its_own_lessons():
+    from ops.dashboard import build
+    from ops.workflows import context, training
+    assert "Nog geen lessen" in training.lessons_text()
+    assert training.run() == "Scriptschrijver: begin met een verrassend getal."
+    assert "surprising number" in context.system_for("script")
+    assert "surprising number" not in context.system_for("factcheck")
+    assert "verrassend getal" in training.lessons_text()
+    books = build.lesson_books(training.LESSONS_DIR)
+    assert books["scriptwriter"]["lessons"][0]["nl"] == "Begin met een verrassend getal."
+    assert training.run() == ""  # nothing new the second time: no Telegram message
