@@ -19,7 +19,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
         "/inkomsten <bedrag> – YouTube-inkomsten van deze maand doorgeven\n"
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n"
-        "\nClip-afdeling (apart clipkanaal):\n/campagne <Whop-link> <video-link> <$ per 1000> – nieuwe campagne\n"
+        "\nClip-afdeling (apart clipkanaal):\n/campagne <campagnelink> <video-link> <$ per 1000> – nieuwe campagne\n"
         "/bron <nr> <link> – extra video voor een campagne\n/clips – stand van de clips\n"
         "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipsdoor – doorgaan na de test\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
@@ -194,7 +194,7 @@ def handle(update: dict) -> None:
             if decision == "ok":
                 telegram.answer_callback(q["id"], "Bezig met plaatsen…")
                 msg = clipping.post(item)
-                buttons = [[("✅ Ingediend op Whop", f"cl:sub:{item}")]] if msg.startswith("🚀") else None
+                buttons = [[("✅ Ingediend", f"cl:sub:{item}")]] if msg.startswith("🚀") else None
                 telegram.send(msg, buttons=buttons)
             else:
                 msg = clipping.skip(item) if decision == "no" else clipping.submitted(item) if decision == "sub" else "?"

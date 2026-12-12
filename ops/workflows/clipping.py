@@ -75,11 +75,12 @@ def add_campaign(text: str) -> str:
     cpm = float(m.group(1).replace(",", ".")) if m else config.CLIP_DEFAULT_CPM_USD
     if m:
         rest = rest.replace(m.group(0), " ")
-    whop = next((u for u in urls if "whop.com" in u), "")
+    # Since 8 Oct 2026 Content Rewards runs on its own site (contentrewards.com); older campaigns live on whop.com.
+    whop = next((u for u in urls if "contentrewards.com" in u or "whop.com" in u), "")
     sources = [u for u in urls if u != whop]
     if not sources:
-        return ("Stuur de campagne zo (alles in één bericht):\n/campagne <Whop-link> <link naar de video> <$ per 1000 views>\n"
-                "Voorbeeld: /campagne https://whop.com/... https://drive.google.com/... 1,25")
+        return ("Stuur de campagne zo (alles in één bericht):\n/campagne <campagnelink> <link naar de video> <$ per 1000 views>\n"
+                "Voorbeeld: /campagne https://contentrewards.com/... https://drive.google.com/... 1,25")
     if not 0 < cpm <= 20:
         return "Het bedrag per 1000 views lijkt niet te kloppen (verwacht iets tussen $0,10 en $20)."
     name = " ".join(rest.split())[:60]
@@ -91,7 +92,7 @@ def add_campaign(text: str) -> str:
     for u in sources:
         _x("INSERT INTO clip_sources(campaign_id, url) VALUES (?,?)", (cid, u))
     db.event(AGENT["scout"], f"nieuwe campagne '{name}' (${cpm:.2f}/1000 views, {len(sources)} bron(nen))")
-    warn = "" if whop else "\n⚠️ Ik zag geen Whop-link; stuur die later met /campagnelink " + str(cid) + " <link>."
+    warn = "" if whop else "\n⚠️ Ik zag geen campagnelink (contentrewards.com of whop.com); stuur die later met /campagnelink " + str(cid) + " <link>."
     channel = "" if not config.mock("youtube_clips") or config.FORCE_MOCK else \
         "\n⚠️ Het clipkanaal is nog niet gekoppeld; stuur /koppelclips. Clips maken kan al wel."
     return (f"✂️ Campagne {cid} '{name}' staat erin (${cpm:.2f} per 1000 views, {len(sources)} video('s)). "
@@ -157,8 +158,8 @@ def post(item_id: int) -> str:
     if not public:
         return (f"⚠️ Geüpload, maar YouTube heeft de clip op privé gezet: {link}\nDat gebeurt bij Google-projecten die "
                 "YouTube nog niet heeft gecontroleerd. Zie docs/CLIPPING.md (stap 'YouTube-controle aanvragen').")
-    whop = it["whop_url"] or "(geen Whop-link opgeslagen)"
-    return (f"🚀 Staat online: {link}\n\n⏱️ Dien hem binnen 30 minuten in op Whop:\n{whop}\n\n"
+    whop = it["whop_url"] or "(geen campagnelink opgeslagen)"
+    return (f"🚀 Staat online: {link}\n\n⏱️ Dien hem binnen 30 minuten in bij de campagne:\n{whop}\n\n"
             "Druk daarna op ✅ Ingediend, dan houdt het dashboard het bij.")
 
 

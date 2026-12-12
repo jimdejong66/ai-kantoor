@@ -65,6 +65,8 @@ def test_clip_campaign_and_moments():
     camp = clipping._q("SELECT * FROM clip_campaigns ORDER BY id DESC LIMIT 1")[0]
     assert camp["cpm_usd"] == 1.25 and "whop.com" in camp["whop_url"]
     assert "Stuur de campagne" in clipping.add_campaign(" https://whop.com/only-whop/")
+    clipping.add_campaign(" https://drive.google.com/x https://contentrewards.com/c/abc 0,8")
+    assert "contentrewards.com" in clipping._q("SELECT whop_url FROM clip_campaigns ORDER BY id DESC LIMIT 1")[0][0]
     words = [{"w": "word", "start": i * 0.5, "end": i * 0.5 + 0.4} for i in range(400)]
     raw = [{"start": 10, "end": 40, "hook": "one two three four five six seven eight nine", "title": "a", "score": 9},
            {"start": 20, "end": 50, "hook": "overlaps", "title": "b"},          # overlaps the first: dropped
