@@ -357,7 +357,8 @@ def prepare_next_source() -> bool:
         db.event(AGENT["editor"], f"bronvideo ophalen ({src['campaign']})")
         video = clipsource.download(src["url"], folder)
         db.event(AGENT["subs"], "uitschrijven wat er gezegd wordt")
-        words = clipsource.transcribe(video, folder)
+        words = clipsource.transcribe(video, folder, progress=lambda done, total: db.event(
+            AGENT["subs"], f"uitschrijven: {done} van {total} min klaar"))
         db.event(AGENT["subs"], f"ondertitels klaar ({len(words)} woorden); momenten kiezen")
         moments = pick(words, src["campaign"], src["rules"] or "")
     except costs.BudgetStop:
