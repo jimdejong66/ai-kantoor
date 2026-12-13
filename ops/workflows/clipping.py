@@ -8,6 +8,7 @@ Flow per run (`python -m ops.run clips`, every 20 minutes, shares the production
 Only Jim's 🚀 click (ops/bot.py) puts a clip online. Submitting the link on Whop stays manual (no API).
 """
 import datetime as dt
+from zoneinfo import ZoneInfo
 import json
 import re
 from pathlib import Path
@@ -354,6 +355,7 @@ def prepare_next_source() -> bool:
         video = clipsource.download(src["url"], folder)
         db.event(AGENT["subs"], "uitschrijven wat er gezegd wordt")
         words = clipsource.transcribe(video, folder)
+        db.event(AGENT["subs"], f"ondertitels klaar ({len(words)} woorden); momenten kiezen")
         moments = pick(words, src["campaign"], src["rules"] or "")
     except costs.BudgetStop:
         raise
@@ -534,6 +536,32 @@ def summary() -> dict:
     }
 
 
+SOURCE_LABEL = {"queued": "⏳ in de rij / bezig", "picked": "✂️ momenten gekozen", "done": "✅ klaar",
+                "failed": "❌ mislukt"}
+
+
+def source_lines() -> list[str]:
+    """Where each source video stands, plus the clip team's last step (so Jim can see why no clips arrive)."""
+    out = []
+    for r in _q("SELECT s.id, s.status, s.error, s.updated_at, c.name FROM clip_sources s "
+                "JOIN clip_campaigns c ON c.id = s.campaign_id WHERE c.active = 1 ORDER BY s.id DESC LIMIT 4"):
+        line = f"🎬 Bron {r['id']} ({r['name']}): {SOURCE_LABEL.get(r['status'], r['status'])}"
+        if r["status"] == "failed" and r["error"]:
+            line += f" – {r['error'][:140]}"
+        out.append(line)
+    agents = tuple(AGENT.values())
+    last = _q(f"SELECT at, message FROM events WHERE agent IN ({','.join('?' * len(agents))}) "
+              "ORDER BY id DESC LIMIT 1", agents)
+    if last:
+        tries = _q("SELECT COUNT(*) FROM events WHERE message LIKE 'bronvideo ophalen%' AND at >= datetime('now', '-1 day')")[0][0]
+        when = dt.datetime.fromisoformat(last[0]["at"]).replace(tzinfo=dt.timezone.utc).astimezone(
+            ZoneInfo("Europe/Amsterdam")).strftime("%H:%M")
+        out.append(f"🕒 Laatste stap ({when}): {last[0]['message'][:120]}")
+        if tries > 2:
+            out.append(f"⚠️ De bron is vandaag al {tries} keer opnieuw gestart; mogelijk loopt hij steeds vast.")
+    return out
+
+
 def status_text() -> str:
     s = summary()
     if not s["campaigns"]:
@@ -541,7 +569,7 @@ def status_text() -> str:
                 "/campagne <Whop-link> <link naar de video> <$ per 1000 views>")
     lines = [f"{'✅' if c['active'] else '⏹️'} {c['id']}. {c['name']}: {c['clips']} clips, {nl_int(c['views'])} views"
              for c in s["campaigns"]]
-    extra = []
+    extra = source_lines()
     if s["paused"]:
         extra.append("⏸️ Gepauzeerd na de test; /clipsdoor om door te gaan.")
     if not s["channel_linked"]:

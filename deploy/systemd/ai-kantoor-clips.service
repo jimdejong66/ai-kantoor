@@ -7,4 +7,4 @@ User=aikantoor
 WorkingDirectory=/home/aikantoor/ai-kantoor
 ExecStart=/home/aikantoor/ai-kantoor/.venv/bin/python -m ops.run clips
 Nice=15
-TimeoutStartSec=2h
+TimeoutStartSec=5h
