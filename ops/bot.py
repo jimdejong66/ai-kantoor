@@ -22,7 +22,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n"
         "\nClip-afdeling (apart clipkanaal):\n/campagne <campagnelink> <video-link> <$ per 1000> – nieuwe campagne\n"
         "/bron <nr> <link> – extra video voor een campagne\n/regels <nr> <tekst> – regels van de campagne (hashtags e.d.)\n/cta <nr> <tekst> – oproep in beeld aan het eind van elke clip (meerdere: zet | ertussen)\n/clips – stand van de clips\n"
-        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/koppelinsta <token> – Instagram-clipaccount koppelen\n/tiktokapp <key> <secret> en /koppeltiktok – TikTok koppelen\n/clipsdoor – doorgaan na de test\n\n"
+        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/koppelinsta <token> – Instagram-clipaccount koppelen\n/tiktokapp <key> <secret> en /koppeltiktok – TikTok koppelen\n/clipsdoor – doorgaan na de test\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard (alleen-lezen sleutel)\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -317,6 +317,9 @@ def handle(update: dict) -> None:
     elif text.startswith("/clips"):
         from ops.workflows import clipping
         telegram.send(clipping.status_text())
+    elif text.startswith("/falsaldo"):
+        from ops.dashboard import credits
+        telegram.send(credits.set_billing_key(text[len("/falsaldo"):]))
     elif text.startswith("/koppelinsta"):
         telegram.send(link_instagram(text[len("/koppelinsta"):]))
     elif text.startswith("/tiktokapp"):
