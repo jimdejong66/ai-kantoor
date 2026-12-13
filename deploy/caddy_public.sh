@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Opens one folder of the dashboard web page WITHOUT password: https://<server>/pub/
 # Needed because Instagram fetches clip videos from a public address, and TikTok sends the sign-in back to it.
+# Without this, Instagram gets HTTP 401 and refuses the clip.
 # Files there have random names and are deleted right after Instagram has them. Run by auto_update.sh (root)
 # when this file changes; safe to run again (does nothing when already done).
 set -euo pipefail
