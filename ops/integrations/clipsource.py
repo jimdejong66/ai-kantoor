@@ -77,15 +77,19 @@ def transcribe(video: Path, folder: Path) -> list[dict]:
             t += 0.6
         cache.write_text(json.dumps(words))
         return words
-    audio = folder / "audio.wav"
+    # Raw 16 kHz mono samples decoded by ffmpeg and handed to Whisper as an array: faster-whisper's own decoder
+    # (PyAV) breaks on newer PyAV versions ("open() got an unexpected keyword argument 'metadata_errors'").
+    audio = folder / "audio.pcm"
     subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video), "-t", str(max_s),
-                    "-vn", "-ac", "1", "-ar", "16000", str(audio)], check=True)
+                    "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", str(audio)], check=True)
     try:
         from faster_whisper import WhisperModel
     except ImportError as e:
         raise SourceError("de ondertitelaar (faster-whisper) is nog niet geïnstalleerd op de server") from e
     model = WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(str(audio), word_timestamps=True, vad_filter=True)
+    import numpy as np
+    samples = np.fromfile(audio, dtype=np.int16).astype(np.float32) / 32768.0
+    segments, _ = model.transcribe(samples, word_timestamps=True, vad_filter=True)
     words = [{"w": w.word.strip(), "start": round(w.start, 2), "end": round(w.end, 2)}
              for seg in segments for w in (seg.words or []) if w.word.strip()]
     audio.unlink(missing_ok=True)
