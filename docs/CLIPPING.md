@@ -60,3 +60,9 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 | "Geüpload, maar YouTube heeft de clip op privé gezet" | Google-projecten die YouTube nog niet heeft gecontroleerd mogen alleen privé uploaden. Vraag gratis een controle aan via het formulier [YouTube API Services audit](https://support.google.com/youtube/contact/yt_api_form). Claude helpt met het invullen |
 | "Het clipkanaal is nog niet gekoppeld" | `/koppelclips` |
 | ⛔ Clip-afdeling gepauzeerd (budget) | Normaal. Volgende maand gaat hij vanzelf verder |
+
+## Huisstijl clipkanaal
+- Stuur `/clipstijl` in de bot: banner, beschrijving en trefwoorden komen op Clip Drop Daily, en de bot stuurt het logo.
+- De profielfoto kan YouTube niet via de koppeling zetten: YouTube Studio → Aanpassen → Branding → Foto → het logo uit Telegram.
+- Bestanden en het maakscript staan in `assets/brand_clips/`. Bij een nieuwe campagne de zin "Now dropping" in `description.txt` aanpassen.
+

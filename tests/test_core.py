@@ -114,6 +114,9 @@ def test_only_jim_can_post_clip():
     moments = clipping.clean_moments([{"start": 0, "end": 25, "hook": "h", "mentions": ["vegas_ky"]}],
                                      [{"w": "x", "start": 0, "end": 0.4}, {"w": "y", "start": 24, "end": 25}])
     assert moments[0]["mentions"] == ["@vegas_ky"]
+    from ops.integrations import youtube_branding
+    assert (youtube_branding.BRAND_CLIPS / "banner.png").exists() and "@streamhousela" in \
+        (youtube_branding.BRAND_CLIPS / "description.txt").read_text()
     from ops.media_engine import clip as clipper
     import pathlib
     ass = clipper.captions([{"w": "hi", "start": 0.5, "end": 0.9}], "hook", 0, 25, pathlib.Path(config.DATA) / "t.ass",
