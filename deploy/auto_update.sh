@@ -44,7 +44,7 @@ if echo "$CHANGED" | grep -q '^deploy/systemd/'; then
   systemctl daemon-reload
   for t in deploy/systemd/*.timer; do systemctl enable --now "$(basename "$t")" >/dev/null 2>&1; done
 fi
-if echo "$CHANGED" | grep -q '^deploy/caddy_public.sh'; then
+if echo "$CHANGED" | grep -qE '^(deploy/caddy_public.sh|assets/brand_clips/(terms|privacy).html)'; then
   bash deploy/caddy_public.sh || notify "⚠️ De openbare map voor Instagram (/pub/) kon niet worden ingesteld."
 fi
 rm -f data/update_failed
