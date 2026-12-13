@@ -23,6 +23,7 @@ def run() -> str:
             "elevenlabs_credits_used": costs.elevenlabs_credits_this_month(),
             "elevenlabs_credits_limit": config.ELEVENLABS_MONTHLY_CREDITS}
     data["style_comparison"] = style_comparison()
+    data["per_video"] = per_video()
     out = llm.ask_json("analyst", "analytics", prompt("report", data=json.dumps(data, ensure_ascii=False)),
                        model=config.MODEL_CHECKER, max_tokens=2000, estimate_eur=0.02)
     report = out.get("report_nl", "")
@@ -45,6 +46,37 @@ def run() -> str:
         db.event("general-manager", f"trainingsronde mislukt: {e}")
     db.event("analyst", "weekrapport verstuurd")
     return report
+
+
+def per_video(limit: int = 12) -> list[dict]:
+    """Per published long video: title, views, % watched, viewers left after 30 s, thumbnail CTR.
+    This is what the team learns from (which titles get clicked, which openings keep viewers)."""
+    import datetime as dt
+    vids = [v for v in db.videos("published") if v["youtube_id"]][-limit:]
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    vids = [v for v in vids if (v["publish_at"] or "") <= now]
+    if not vids:
+        return []
+    try:
+        stats = youtube.video_stats([v["youtube_id"] for v in vids], days=90)
+    except Exception as e:
+        return [{"error": str(e)[:200]}]
+    out = []
+    for v in vids:
+        st = stats.get(v["youtube_id"], {})
+        row = {"title": v["title"], "published": (v["publish_at"] or "")[:10], "views": st.get("views", 0),
+               "avg_view_pct": st.get("avg_view_pct"), "avg_view_s": st.get("avg_view_s")}
+        pct, secs = st.get("avg_view_pct") or 0, st.get("avg_view_s") or 0
+        if pct and secs:
+            row["still_watching_after_30s_pct"] = youtube.retention_at(v["youtube_id"], 30, secs / (pct / 100), days=90)
+        ctr = youtube.thumbnail_ctr(v["youtube_id"], row["published"] or dt.date.today().isoformat())
+        if ctr:
+            row["thumbnail_impressions"], row["thumbnail_ctr_pct"] = ctr["impressions"], ctr["ctr"]
+        test = config.DATA / v["id"] / "final" / "thumb_test.json"
+        if test.exists():
+            row["thumbnail_test"] = json.loads(test.read_text()).get("results", {})
+        out.append(row)
+    return out
 
 
 def style_comparison() -> dict:

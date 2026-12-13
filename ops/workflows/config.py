@@ -119,6 +119,8 @@ CLIP_MAX_SOURCE_GB = int(os.environ.get("CLIP_MAX_SOURCE_GB", "8"))  # bigger so
 CLIP_MAX_SOURCE_MIN = int(os.environ.get("CLIP_MAX_SOURCE_MIN", "90"))  # only the first 90 min are transcribed
 CLIP_TEST_DAYS = int(os.environ.get("CLIP_TEST_DAYS", "14"))  # after the test the branch pauses until /clipsdoor
 CLIP_DEFAULT_CPM_USD = float(os.environ.get("CLIP_DEFAULT_CPM_USD", "1.0"))
+# Jim's growth plan (13 Dec 2026): prefer campaigns paying at least $1 per 1000 views; better-paying campaigns go first.
+CLIP_GOOD_CPM_USD = float(os.environ.get("CLIP_GOOD_CPM_USD", "1.0"))
 CLIP_PLATFORM_FEE = float(os.environ.get("CLIP_PLATFORM_FEE", "0.10"))  # Whop keeps ~10% of payouts
 # Clip channel on Instagram and TikTok (Jim, 13 Dec 2026). Instagram: Reel + story published by the API (own
 # account with a role on our Meta app, no long review). TikTok: unaudited apps may only post privately, so clips go

@@ -306,7 +306,7 @@ def _captions_at(d, words, t, y):
 
 
 def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None = None, total: float | None = None,
-           hook: str = ""):
+           hook: str = "", outro: str = ""):
     """scenes: [{start, end, layout: split|office|full|closeup, kind, ...}]; words: [{w, start, end, key?, pose?}]."""
     total = total or max(words[-1]["end"], scenes[-1]["end"]) + 0.6
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
@@ -353,6 +353,8 @@ def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None 
             frame = frame.crop(((W - cw) // 2, (H - ch) // 2, (W + cw) // 2, (H + ch) // 2)).resize((W, H))
         if hook and t < 2.4:
             _hook(ImageDraw.Draw(frame), hook)
+        elif outro and t > total - OUTRO_S:
+            _hook(ImageDraw.Draw(frame), outro)  # points viewers to the full video (counts as watch hours)
         try:
             proc.stdin.write(frame.tobytes())
         except BrokenPipeError:  # ffmpeg stops at the end of the audio (-shortest)
@@ -364,6 +366,10 @@ def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None 
     if proc.wait() != 0:
         raise RuntimeError(f"ffmpeg failed for {out}")
     return out
+
+
+OUTRO_S = 2.5  # last seconds of a short: banner that points to the full video
+DEFAULT_OUTRO = "FULL STORY ON THE CHANNEL"
 
 
 def _hook(d, text):
@@ -457,7 +463,7 @@ def plan(words: list[dict], stills: list[Path], kinds: list[str], shot_s: float 
 
 
 def make(words: list[dict], stills: list[Path], kinds: list[str], audio: Path, out: Path, hook: str = "",
-         verdict: str = "") -> Path:
+         verdict: str = "", outro: str = "") -> Path:
     """words: [{w, start, end}] relative to the clip start. Adds keywords, gestures and a final MADE/BROKE stamp."""
     ws, prev, pose = [], "", 0
     for w in words:
@@ -469,4 +475,4 @@ def make(words: list[dict], stills: list[Path], kinds: list[str], audio: Path, o
     if verdict in ("MADE", "BROKE") and scenes:
         last = scenes[-1]
         scenes[-1] = dict(start=last["start"], end=last["end"], layout="split", kind="stamp", word=verdict)
-    return render(scenes, ws, out, audio=audio, hook=hook)
+    return render(scenes, ws, out, audio=audio, hook=hook, outro=outro)

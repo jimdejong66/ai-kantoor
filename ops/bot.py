@@ -232,6 +232,9 @@ def handle(update: dict) -> None:
             v = db.video(video_id)
             path = config.DATA / video_id / "final" / f"thumb_{decision}.jpg"
             err = youtube.set_thumbnail(v["youtube_id"], path) if v and v["youtube_id"] and path.exists() else "video niet gevonden"
+            if not err:
+                from ops.workflows import thumb_test
+                thumb_test.record_jim_choice(video_id, int(decision))
             msg = (f"🖼️ Thumbnail {decision} staat nu op de video." if not err else
                    f"Thumbnail kon niet gezet worden: {err}\nTip: eigen thumbnails werken pas na telefoonverificatie: https://www.youtube.com/verify")
             telegram.answer_callback(q["id"], msg[:190])

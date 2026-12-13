@@ -18,6 +18,9 @@ Rules:
   e.g. "Put one surprising number in the first 10 seconds of the cold open."
 - Only add a lesson that the evidence supports (Jim's feedback, a Gate 3 rejection, a repeated fact-check or
   critic finding, YouTube numbers). Name the source briefly. No vague lessons ("be engaging").
+- per_video numbers are real YouTube results: thumbnail_ctr_pct (clicks) teaches the researcher and critic which
+  titles and thumbnail ideas work; still_watching_after_30s_pct and avg_view_pct teach the scriptwriter which
+  openings keep viewers; thumbnail_test shows which thumbnail text won. Compare best and weakest videos.
 - Jim's feedback outranks everything. If Jim says a lesson is wrong or unwanted, remove it.
 - Never add a lesson that conflicts with POLICIES or the anti-slop rules.
 - Merge duplicates, rewrite a lesson when new evidence sharpens it, drop the weakest when a book is full.

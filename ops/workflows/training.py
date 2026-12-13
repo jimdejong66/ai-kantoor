@@ -87,7 +87,7 @@ def evidence(report_data: dict | None = None) -> dict:
     feedback = config.LIVE_LEARNINGS.read_text(encoding="utf-8")[-5000:] if config.LIVE_LEARNINGS.exists() else ""
     data = {"jim_feedback_and_learnings_newest_last": feedback, "scripts_this_week": _deliberations()}
     if report_data:
-        for k in ("youtube", "rejections", "style_comparison", "videos_last_7_days"):
+        for k in ("youtube", "rejections", "style_comparison", "per_video", "videos_last_7_days"):
             if k in report_data:
                 data[k] = report_data[k]
     text = json.dumps(data, ensure_ascii=False, default=str)

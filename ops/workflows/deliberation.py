@@ -1,17 +1,20 @@
 """The General Manager's rules from brain/sops/00-ai-overleg.md, applied in code."""
 RUBRIC = ["curiosity", "evergreen", "visual_fit", "affiliate", "risk", "originality"]
 PASS_SCORE = 20
+PACKAGING_MIN = 3  # title + thumbnail must be clickable (Jim's growth plan, 13 Dec 2026)
 
 
 def rank_topics(scores: list[dict]) -> list[dict]:
-    """Return passing topics, best first. A topic passes at >= 20/30 with no 0 on any criterion."""
+    """Return passing topics, best first. A topic passes at >= 20/30 with no 0 on any criterion and a packaging
+    score (best title + thumbnail idea) of at least 3/5. Ties are broken by packaging."""
     passing = []
     for s in scores:
         values = [int(s.get(k, 0)) for k in RUBRIC]
         s["total"] = sum(values)
-        if s["total"] >= PASS_SCORE and min(values) > 0:
+        packaging = int(s.get("packaging", PACKAGING_MIN))
+        if s["total"] >= PASS_SCORE and min(values) > 0 and packaging >= PACKAGING_MIN:
             passing.append(s)
-    return sorted(passing, key=lambda s: s["total"], reverse=True)
+    return sorted(passing, key=lambda s: (s["total"], int(s.get("packaging", 0))), reverse=True)
 
 
 def script_outcome(fact_check: dict, critic: dict, round_no: int, max_rounds: int = 2) -> str:

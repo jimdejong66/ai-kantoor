@@ -143,6 +143,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return out
 
 
+def _outro(spec: dict) -> str:
+    """Last-seconds banner of a short that sends viewers to the full video (Jim's growth plan, 13 Dec 2026)."""
+    from ops.media_engine.short_v2 import DEFAULT_OUTRO
+    text = " ".join(str(spec.get("outro") or "").split())
+    return text if text and len(text.split()) <= 6 and len(text) <= 34 else DEFAULT_OUTRO  # too long: half a sentence reads wrong
+
+
 def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: float = 58.0,
           stills: list[Path] | None = None, kinds: list[str] | None = None, style: str | None = None,
           story_images: list[Path] | None = None) -> Path:
@@ -163,7 +170,7 @@ def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: f
                str(audio.resolve()))
             rel = [dict(w=w["w"], start=w["start"] - t0, end=w["end"] - t0) for w in words]
             short_story.make(rel, story_images, audio, out, hook=spec.get("hook", ""),
-                             verdict=str(spec.get("verdict", "")).upper())
+                             verdict=str(spec.get("verdict", "")).upper(), outro=_outro(spec))
             audio.unlink(missing_ok=True)
             return out
         except Exception as e:
@@ -178,7 +185,7 @@ def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: f
                str(audio.resolve()))
             rel = [dict(w=w["w"], start=w["start"] - t0, end=w["end"] - t0) for w in words]
             short_v2.make(rel, stills[a:b + 1], (kinds or ["image"] * len(stills))[a:b + 1], audio, out,
-                          hook=spec.get("hook", ""), verdict=str(spec.get("verdict", "")).upper())
+                          hook=spec.get("hook", ""), verdict=str(spec.get("verdict", "")).upper(), outro=_outro(spec))
             audio.unlink(missing_ok=True)
             return out
         except Exception as e:  # never lose a short over the new style

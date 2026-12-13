@@ -172,6 +172,48 @@ def video_stats(ids: list[str], days: int = 28) -> dict:
     return {r[0]: {"views": r[1], "avg_view_s": r[2], "avg_view_pct": r[3]} for r in res.get("rows") or []}
 
 
+def thumbnail_ctr(video_id: str, start: str, end: str | None = None) -> dict:
+    """Thumbnail impressions and click-through rate (%) of one video between two dates (YYYY-MM-DD).
+    Returns {} when YouTube does not give these numbers (yet): callers then simply skip CTR."""
+    if config.mock("youtube") or not video_id:
+        return {}
+    from googleapiclient.discovery import build
+    try:
+        yta = build("youtubeAnalytics", "v2", credentials=_creds())
+        res = yta.reports().query(ids="channel==MINE", startDate=start, endDate=end or dt.date.today().isoformat(),
+                                  metrics="videoThumbnailImpressions,videoThumbnailImpressionsClickRate",
+                                  dimensions="video", filters=f"video=={video_id}").execute()
+    except Exception as e:
+        print("CTR niet beschikbaar:", str(e)[:150])
+        return {}
+    rows = res.get("rows") or []
+    if not rows:
+        return {"impressions": 0, "ctr": 0.0}
+    return {"impressions": int(rows[0][1]), "ctr": round(float(rows[0][2]), 2)}
+
+
+def retention_at(video_id: str, seconds: float, duration_s: float, days: int = 28) -> float | None:
+    """Share of viewers (%) still watching after `seconds` (audience retention curve). None when unknown."""
+    if config.mock("youtube") or not video_id or duration_s <= 0:
+        return None
+    from googleapiclient.discovery import build
+    end = dt.date.today()
+    try:
+        yta = build("youtubeAnalytics", "v2", credentials=_creds())
+        res = yta.reports().query(ids="channel==MINE", startDate=(end - dt.timedelta(days=days)).isoformat(),
+                                  endDate=end.isoformat(), metrics="audienceWatchRatio",
+                                  dimensions="elapsedVideoTimeRatio", filters=f"video=={video_id}").execute()
+    except Exception as e:
+        print("kijkcurve niet beschikbaar:", str(e)[:150])
+        return None
+    rows = res.get("rows") or []
+    if not rows:
+        return None
+    target = min(1.0, seconds / duration_s)
+    ratio = min(rows, key=lambda r: abs(float(r[0]) - target))[1]
+    return round(float(ratio) * 100, 1)
+
+
 # ---------- Clipping channel (separate channel, never Made or Broke) ----------
 CLIPS_AUTH = "clips_oauth.json"
 REDIRECT = "http://localhost:8080/"

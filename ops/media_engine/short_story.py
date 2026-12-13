@@ -266,7 +266,7 @@ def _cover(src, lt, dur):
 
 
 def make(words: list[dict], images: list[Path], audio: Path, out: Path, hook: str = "", verdict: str = "",
-         shot_s: float = 2.5) -> Path:
+         shot_s: float = 2.5, outro: str = "") -> Path:
     """words: [{w, start, end}] relative to clip start. New shot every ~shot_s s, cycling through the images.
     Headline per shot: a number being spoken (year, $ amount), else the hook on the first shot."""
     import re
@@ -316,7 +316,9 @@ def make(words: list[dict], images: list[Path], audio: Path, out: Path, hook: st
             d.rounded_rectangle([(W - tw) / 2 - 50, 700 - 30 * s, (W + tw) / 2 + 50, 700 + 230 * s], 30,
                                 outline=col, width=16, fill=(0, 0, 0))
             d.text(((W - tw) / 2, 700), sc["stamp"], font=f, fill=col)
-        if sc["head"]:
+        if outro and tt > total - 2.5:  # points viewers to the full video (counts as watch hours)
+            headline(d, outro.upper(), None, tt - (total - 2.5))
+        elif sc["head"]:
             headline(d, sc["head"], None, lt)
         word_caption(d, ws, tt)
         try:

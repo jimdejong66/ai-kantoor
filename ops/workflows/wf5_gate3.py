@@ -71,7 +71,8 @@ def send_thumbnail_choice(video_id: str) -> None:
     opts = [i for i in range(1, 4) if (final / f"thumb_{i}.jpg").exists()]
     for i in opts:
         telegram.send_photo(final / f"thumb_{i}.jpg", f"Thumbnail optie {i}")
-    telegram.send("Welke thumbnail wil je? (optie 1 staat er nu op)",
+    telegram.send("Welke thumbnail wil je? (optie 1 staat er nu op)\nNa publicatie: haalt deze in 3 dagen minder dan 5% "
+                  "klikken, dan probeert het team de andere opties en houdt de beste. Kies je later zelf, dan wint jouw keuze.",
                   buttons=[[(f"Kies {i}", f"th:{i}:{video_id}") for i in opts]])
 
 
