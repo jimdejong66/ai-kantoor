@@ -27,10 +27,13 @@ def _script(title: str) -> dict:
 def llm(role: str, user: str) -> str:
     if role == "researcher-topics":
         return json.dumps([{"title": f"Mock Topic {i}", "angle": "a decision", "why_evergreen": "x", "visual_fit": "maps",
-                            "affiliate": "book", "risk": "low", "short_hook": "hook"} for i in range(1, 6)])
+                            "affiliate": "book", "risk": "low", "short_hook": "hook", "proof": {"url": "", "views": "", "channel_subs": "",
+                            "note": "mock"}, "titles": [f"Mock Title {i}"], "thumbnail_idea": "box, ONE BOX"}
+                           for i in range(1, 6)])
     if role == "critic-topics":
         return json.dumps({"scores": [{"title": f"Mock Topic {i}", "curiosity": 4, "evergreen": 4, "visual_fit": 4,
-                                       "affiliate": 3, "risk": 4, "originality": 3 + (i == 2), "note": "ok"} for i in range(1, 6)]})
+                                       "affiliate": 3, "risk": 4, "originality": 3 + (i == 2), "packaging": 4, "best_title": f"Mock Title {i}",
+                                       "note": "ok"} for i in range(1, 6)]})
     if role == "researcher-sources":
         return "# Sources — mock\n[1] Mock source. https://example.com (fact; number 5.83)\n"
     if role in ("scriptwriter", "scriptwriter-revise"):

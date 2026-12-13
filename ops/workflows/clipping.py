@@ -126,8 +126,11 @@ def add_campaign(text: str) -> str:
     warn = "" if whop else "\n⚠️ Ik zag geen campagnelink (contentrewards.com of whop.com); stuur die later met /campagnelink " + str(cid) + " <link>."
     channel = "" if not config.mock("youtube_clips") or config.FORCE_MOCK else \
         "\n⚠️ Het clipkanaal is nog niet gekoppeld; stuur /koppelclips. Clips maken kan al wel."
+    low = "" if cpm >= config.CLIP_GOOD_CPM_USD else (
+        f"\n💡 Deze campagne betaalt minder dan ${config.CLIP_GOOD_CPM_USD:.2f} per 1000 views. Hij doet gewoon mee, maar "
+        "campagnes die beter betalen gaan voor. Tip: kies liever podcasts of streamers vanaf $1 per 1000 views.")
     return (f"✂️ Campagne {cid} '{name}' staat erin (${cpm:.2f} per 1000 views, {len(sources)} video('s)). "
-            f"Het team kiest de beste momenten; je krijgt de eerste clips binnen ± 1 uur.{warn}{channel}")
+            f"Het team kiest de beste momenten; je krijgt de eerste clips binnen ± 1 uur.{warn}{channel}{low}")
 
 
 def add_source(text: str) -> str:
@@ -331,7 +334,7 @@ def offer_clips() -> None:
 
 def next_planned():
     rows = _q("SELECT i.* FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
-              "WHERE i.status = 'planned' AND c.active = 1 ORDER BY i.source_id, i.score DESC, i.id LIMIT 1")
+              "WHERE i.status = 'planned' AND c.active = 1 ORDER BY c.cpm_usd DESC, i.source_id, i.score DESC, i.id LIMIT 1")
     return rows[0] if rows else None
 
 
@@ -341,7 +344,7 @@ def prepare_next_source() -> bool:
     # Sources that failed on the PyAV decoder bug (fixed 13 Dec 2026) get one new try.
     _x("UPDATE clip_sources SET status = 'queued', error = NULL WHERE status = 'failed' AND error LIKE '%metadata_errors%'")
     rows = _q("SELECT s.*, c.name AS campaign, c.rules FROM clip_sources s JOIN clip_campaigns c ON c.id = s.campaign_id "
-              "WHERE s.status = 'queued' AND c.active = 1 ORDER BY s.id LIMIT 1")
+              "WHERE s.status = 'queued' AND c.active = 1 ORDER BY c.cpm_usd DESC, s.id LIMIT 1")
     for done in _q("SELECT id FROM clip_sources WHERE status = 'picked'"):
         if not _q("SELECT 1 FROM clip_items WHERE source_id = ? AND status = 'planned'", (done["id"],)):
             _x("UPDATE clip_sources SET status = 'done', updated_at = datetime('now') WHERE id = ?", (done["id"],))

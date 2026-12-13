@@ -159,6 +159,11 @@ def tick() -> None:
             wf5_gate3.retry_pending_shorts()
         except Exception as e:
             print("shorts later uploaden mislukt:", e)
+        try:  # once a day: thumbnail test on live videos (free, only reads YouTube numbers)
+            from ops.workflows import thumb_test
+            thumb_test.run()
+        except Exception as e:
+            print("thumbnailtest mislukt:", e)
         refresh_dashboard()
 
 

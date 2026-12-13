@@ -130,6 +130,43 @@ def test_only_jim_can_post_clip():
     assert "Cta,,0,0,0,,Watch full episodes" in ass.read_text()
 
 
+def test_growth_plan_packaging_and_thumbnail_test():
+    import datetime as dt
+    import json
+    from ops.integrations import youtube
+    from ops.workflows import thumb_test
+    base = {"curiosity": 4, "evergreen": 4, "visual_fit": 4, "affiliate": 3, "risk": 4, "originality": 3}
+    ranked = deliberation.rank_topics([dict(base, title="weak cover", packaging=2), dict(base, title="good", packaging=4),
+                                       dict(base, title="old format")])
+    assert [r["title"] for r in ranked] == ["good", "old format"]  # packaging < 3 never passes
+    # Thumbnail test: Jim's choice first; below 5% clicks the other options get a turn; the best one stays.
+    vid = "thumbtest"
+    final = config.DATA / vid / "final"
+    final.mkdir(parents=True, exist_ok=True)
+    for i in (1, 2, 3):
+        (final / f"thumb_{i}.jpg").write_bytes(b"x")
+    thumb_test.record_jim_choice(vid, 2)
+    ctrs = iter([3.0, 6.5, 4.0])
+    swaps = []
+    orig = youtube.thumbnail_ctr, youtube.set_thumbnail
+    youtube.thumbnail_ctr = lambda *a: {"impressions": 1000, "ctr": next(ctrs)}
+    youtube.set_thumbnail = lambda yid, path: swaps.append(path.name) or ""
+    try:
+        d0 = dt.date(2027, 1, 1)
+        assert thumb_test.step(vid, "YT", "2027-01-01", today=d0 + dt.timedelta(days=1)) == "wacht"
+        for k in (3, 6, 9):
+            thumb_test.step(vid, "YT", "2027-01-01", today=d0 + dt.timedelta(days=k))
+    finally:
+        youtube.thumbnail_ctr, youtube.set_thumbnail = orig
+    state = json.loads((final / "thumb_test.json").read_text())
+    assert state["order"][0] == 2 and state["done"] and state["kept"] == 1
+    assert swaps == ["thumb_1.jpg", "thumb_3.jpg", "thumb_1.jpg"]
+    from ops.media_engine import render
+    assert render._outro({"outro": "the ending is in the full video now please"}) == "FULL STORY ON THE CHANNEL"
+    assert render._outro({"outro": "How it ended: full video"}) == "How it ended: full video"
+    assert render._outro({}) == "FULL STORY ON THE CHANNEL"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -54,6 +54,8 @@ def run(video_id: str) -> str:
 
     script = llm.ask_json("scriptwriter", "script",
                           prompt("script", title=brief["title"], angle=brief["angle"], affiliate=brief.get("affiliate", ""),
+                                 titles=json.dumps(brief.get("titles", [])[:10], ensure_ascii=False),
+                                 thumbnail_idea=brief.get("thumbnail_idea", ""),
                                  max_images=config.MAX_AI_IMAGES, sources=sources),
                           video_id=video_id, max_tokens=16000, estimate_eur=0.40)
     log = []
@@ -81,7 +83,9 @@ def run(video_id: str) -> str:
         if log[-1]["critic"].get("shorts"):
             script["shorts"] = log[-1]["critic"]["shorts"][:3]
         meta = llm.ask_json("seo", "script", prompt("metadata", script=json.dumps(script, ensure_ascii=False),
-                                                     sources=sources, chapters="{chapters}"),
+                                                     sources=sources, chapters="{chapters}",
+                                                     titles=json.dumps(brief.get("titles", [])[:10], ensure_ascii=False),
+                                                     thumbnail_idea=brief.get("thumbnail_idea", "")),
                             model=config.MODEL_CHECKER, video_id=video_id, estimate_eur=0.03)
         (folder / "metadata.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
         (folder / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False))
