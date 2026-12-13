@@ -113,6 +113,7 @@ CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "3"))  # clips offered to Ji
 CLIP_MOMENTS_PER_SOURCE = int(os.environ.get("CLIP_MOMENTS_PER_SOURCE", "6"))  # chosen once, rendered over the days
 CLIP_MIN_S = float(os.environ.get("CLIP_MIN_S", "20"))
 CLIP_MAX_S = float(os.environ.get("CLIP_MAX_S", "59"))
+CLIP_MAX_SOURCE_GB = int(os.environ.get("CLIP_MAX_SOURCE_GB", "8"))  # bigger source files are refused (small disk)
 CLIP_MAX_SOURCE_MIN = int(os.environ.get("CLIP_MAX_SOURCE_MIN", "90"))  # only the first 90 min are transcribed
 CLIP_TEST_DAYS = int(os.environ.get("CLIP_TEST_DAYS", "14"))  # after the test the branch pauses until /clipsdoor
 CLIP_DEFAULT_CPM_USD = float(os.environ.get("CLIP_DEFAULT_CPM_USD", "1.0"))

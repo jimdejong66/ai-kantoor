@@ -28,6 +28,8 @@ def ensure_schema() -> None:
         cols = [r[1] for r in con.execute("PRAGMA table_info(clip_campaigns)")]
         if "rules" not in cols:
             con.execute("ALTER TABLE clip_campaigns ADD COLUMN rules TEXT")
+        if "cta" not in cols:
+            con.execute("ALTER TABLE clip_campaigns ADD COLUMN cta TEXT")
 
 
 
@@ -151,6 +153,18 @@ def set_rules(text: str) -> str:
     return "📋 Regels opgeslagen. Het team houdt er rekening mee bij het kiezen, de titels en de beschrijving."
 
 
+def set_cta(text: str) -> str:
+    """'/cta <nr> <text>': call-to-action shown on screen at the end of every clip and in the description."""
+    m = re.match(r"\s*(\d+)\s+(.+)", text, re.S)
+    if not m:
+        return "Gebruik: /cta <campagnenummer> <korte oproep, bijv. 'Watch full episodes on CWE Network'>"
+    ensure_schema()
+    if not _q("SELECT id FROM clip_campaigns WHERE id = ?", (int(m.group(1)),)):
+        return f"Campagne {m.group(1)} bestaat niet. Bekijk de nummers met /clips."
+    _x("UPDATE clip_campaigns SET cta = ? WHERE id = ?", (" ".join(m.group(2).split())[:80], int(m.group(1))))
+    return "📣 Oproep opgeslagen. Hij staat in beeld aan het eind van elke nieuwe clip en in de beschrijving."
+
+
 def resume() -> str:
     _save_state(paused=False, evaluated=True)
     return "▶️ De clip-afdeling gaat door. Je krijgt weer clips ter beoordeling."
@@ -160,7 +174,7 @@ def post(item_id: int) -> str:
     """Jim tapped 🚀: upload publicly on the clip channel, then send the links for Whop."""
     from ops.integrations import youtube
     ensure_schema()
-    rows = _q("SELECT i.*, c.name AS campaign, c.whop_url, c.cpm_usd, c.rules FROM clip_items i "
+    rows = _q("SELECT i.*, c.name AS campaign, c.whop_url, c.cpm_usd, c.rules, c.cta FROM clip_items i "
               "JOIN clip_campaigns c ON c.id = i.campaign_id WHERE i.id = ?", (item_id,))
     if not rows or rows[0]["status"] != "awaiting_jim":
         return "Deze clip wacht niet (meer) op jou."
@@ -171,7 +185,7 @@ def post(item_id: int) -> str:
     rule_tags = re.findall(r"#\w+", it["rules"] or "")
     mentions = re.findall(r"(?<!\w)@[\w.]+", it["rules"] or "")
     tags = [t.lstrip("#") for t in re.findall(r"#\w+", title) + rule_tags] + ["shorts"]
-    desc = (f"{title}\n\nClip from: {it['campaign']}" + (f" {' '.join(mentions)}" if mentions else "")
+    desc = (f"{title}\n\n" + (f"{it['cta']}\n" if it["cta"] else "") + f"Clip from: {it['campaign']}" + (f" {' '.join(mentions)}" if mentions else "")
             + f"\n{' '.join(dict.fromkeys(rule_tags + ['#shorts']))}")
     try:
         vid, public = youtube.upload_clip_public(Path(it["path"]), title if "#shorts" in title else f"{title} #shorts",
@@ -327,12 +341,14 @@ def clean_moments(raw: list, words: list[dict]) -> list[dict]:
 
 def render_and_send(item) -> None:
     from ops.media_engine import clip as clipper
+    ensure_schema()
+    cta = (_q("SELECT cta FROM clip_campaigns WHERE id = ?", (item["campaign_id"],))[0][0] or "")
     folder = config.DATA / FOLDER / f"source_{item['source_id']}"
     src = [p for p in sorted(folder.glob("source.*")) if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
     try:
         words = json.loads((folder / "words.json").read_text())
         out = clipper.render(src[0], item["start_s"], item["end_s"], words, item["hook"] or "",
-                             folder / f"clip_{item['id']}.mp4")
+                             folder / f"clip_{item['id']}.mp4", cta)
     except Exception as e:
         _x("UPDATE clip_items SET status = 'failed' WHERE id = ?", (item["id"],))
         db.event(AGENT["editor"], f"knippen mislukt: {type(e).__name__}: {str(e)[:100]}")

@@ -28,6 +28,9 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 - Een Google Drive- of Dropbox-link werkt het best. YouTube blokkeert soms downloads vanaf servers.
 - Regels van de campagne (verplichte hashtags, naam noemen): `/regels <nr> <tekst>`. Hashtags en @-namen komen dan
   vanzelf in de beschrijving, en de Clip-scout houdt er rekening mee.
+- Vraagt de campagne om een oproep (CTA) in beeld: `/cta <nr> <tekst>`, bijv. `/cta 1 Watch full episodes on CWE Network`.
+  Die staat dan de laatste 4 seconden van elke clip in beeld en bovenaan de beschrijving.
+- Heel grote bronbestanden (meer dan 8 GB) worden geweigerd, omdat de schijf van de server klein is.
 - Campagne stoppen: `/campagnestop <nr>`.
 
 ## Wat er daarna vanzelf gebeurt

@@ -106,6 +106,12 @@ def test_only_jim_can_post_clip():
     assert status() == "submitted"
     assert "Clip-afdeling" in clipping.status_text()
     assert clipping.set_rules(f"{cid} Use #tjr and tag @TJRTrades").startswith("📋")
+    assert clipping.set_cta(f"{cid} Watch full episodes on CWE Network").startswith("📣")
+    from ops.media_engine import clip as clipper
+    import pathlib
+    ass = clipper.captions([{"w": "hi", "start": 0.5, "end": 0.9}], "hook", 0, 25, pathlib.Path(config.DATA) / "t.ass",
+                           "Watch full episodes")
+    assert "Cta,,0,0,0,,Watch full episodes" in ass.read_text()
 
 
 if __name__ == "__main__":
