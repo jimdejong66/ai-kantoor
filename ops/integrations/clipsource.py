@@ -61,7 +61,10 @@ def download(url: str, folder: Path) -> Path:
     return files[0]
 
 
-def transcribe(video: Path, folder: Path) -> list[dict]:
+CHUNK_S = 600  # transcribe 10 minutes at a time
+
+
+def transcribe(video: Path, folder: Path, progress=None) -> list[dict]:
     """Words with start/end in seconds, cached in words.json. Only the first CLIP_MAX_SOURCE_MIN minutes."""
     cache = folder / "words.json"
     if cache.exists():
@@ -79,23 +82,44 @@ def transcribe(video: Path, folder: Path) -> list[dict]:
         return words
     # Raw 16 kHz mono samples decoded by ffmpeg and handed to Whisper as an array: faster-whisper's own decoder
     # (PyAV) breaks on newer PyAV versions ("open() got an unexpected keyword argument 'metadata_errors'").
-    audio = folder / "audio.pcm"
-    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video), "-t", str(max_s),
-                    "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", str(audio)], check=True)
+    # Done in 10-minute pieces, each saved as soon as it is ready: a whole episode at once filled the small
+    # server's memory and the job was killed and restarted over and over (13 Dec 2026). A restart now resumes.
     try:
         from faster_whisper import WhisperModel
     except ImportError as e:
         raise SourceError("de ondertitelaar (faster-whisper) is nog niet geïnstalleerd op de server") from e
-    model = WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8")
     import numpy as np
-    samples = np.fromfile(audio, dtype=np.int16).astype(np.float32) / 32768.0
-    segments, _ = model.transcribe(samples, word_timestamps=True, vad_filter=True)
-    words = [{"w": w.word.strip(), "start": round(w.start, 2), "end": round(w.end, 2)}
-             for seg in segments for w in (seg.words or []) if w.word.strip()]
-    audio.unlink(missing_ok=True)
+    model = None
+    words = []
+    for start in range(0, max_s, CHUNK_S):
+        part = folder / f"words_{start:05d}.json"
+        if part.exists():
+            words += json.loads(part.read_text())
+            continue
+        audio = folder / "audio.pcm"
+        subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", str(start), "-i", str(video),
+                        "-t", str(min(CHUNK_S, max_s - start)), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le",
+                        str(audio)], check=True)
+        if audio.stat().st_size < 16000 * 2:  # less than a second left: end of the video
+            audio.unlink(missing_ok=True)
+            break
+        if model is None:
+            model = WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8", cpu_threads=2)
+        samples = np.fromfile(audio, dtype=np.int16).astype(np.float32) / 32768.0
+        audio.unlink(missing_ok=True)
+        segments, _ = model.transcribe(samples, word_timestamps=True, vad_filter=True)
+        chunk = [{"w": w.word.strip(), "start": round(start + w.start, 2), "end": round(start + w.end, 2)}
+                 for seg in segments for w in (seg.words or []) if w.word.strip()]
+        del samples
+        part.write_text(json.dumps(chunk))
+        words += chunk
+        if progress:
+            progress(min(start + CHUNK_S, max_s) // 60, max_s // 60)
     if len(words) < 30:
         raise SourceError("er wordt (bijna) niet gesproken in deze video; daar kan ik geen clips met ondertitels van maken")
     cache.write_text(json.dumps(words))
+    for part in folder.glob("words_*.json"):
+        part.unlink()
     return words
 
 
