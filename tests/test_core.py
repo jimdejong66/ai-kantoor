@@ -105,6 +105,12 @@ def test_only_jim_can_post_clip():
     bot.handle({"update_id": 5, "callback_query": {"id": "x", "from": {"id": 42}, "data": f"cl:sub:{iid}"}})
     assert status() == "submitted"
     assert "Clip-afdeling" in clipping.status_text()
+    clipping.set_rules(f"{cid} Tag @streamhousela #cwetv. Cast: Vegas Ky @vegas_ky")
+    clipping._x("UPDATE clip_items SET title = 'Vegas Ky said THIS', mentions = '@vegas_ky' WHERE id = ?", (iid,))
+    cap = clipping.social_caption(iid)
+    assert "Vegas Ky said THIS" in cap and "@streamhousela @vegas_ky" in cap and "#cwetv" in cap
+    social = clipping.post_social(iid)
+    assert "Instagram Reel" in social and "TikTok" in social
     assert clipping.set_rules(f"{cid} Use #tjr and tag @TJRTrades").startswith("📋")
     assert clipping.set_cta(f"{cid} Watch full episodes on CWE Network").startswith("📣")
     assert "2 oproepen" in clipping.set_cta(f"{cid} Watch on CWETV | Download CWETV")

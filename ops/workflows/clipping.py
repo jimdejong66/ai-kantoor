@@ -30,8 +30,10 @@ def ensure_schema() -> None:
             con.execute("ALTER TABLE clip_campaigns ADD COLUMN rules TEXT")
         if "cta" not in cols:
             con.execute("ALTER TABLE clip_campaigns ADD COLUMN cta TEXT")
-        if "mentions" not in [r[1] for r in con.execute("PRAGMA table_info(clip_items)")]:
-            con.execute("ALTER TABLE clip_items ADD COLUMN mentions TEXT")
+        item_cols = [r[1] for r in con.execute("PRAGMA table_info(clip_items)")]
+        for col in ("mentions", "ig_url", "tt_publish_id"):
+            if col not in item_cols:
+                con.execute(f"ALTER TABLE clip_items ADD COLUMN {col} TEXT")
 
 
 
@@ -225,6 +227,55 @@ def post(item_id: int) -> str:
             "Druk daarna op ✅ Ingediend, dan houdt het dashboard het bij.")
 
 
+def social_caption(item_id: int) -> str:
+    """Caption for Instagram and TikTok: title, call-to-action, tags and the campaign's hashtags."""
+    it = _q("SELECT i.title, i.hook, i.mentions, c.rules, c.cta FROM clip_items i JOIN clip_campaigns c "
+            "ON c.id = i.campaign_id WHERE i.id = ?", (item_id,))[0]
+    always, _cast = split_rules(it["rules"] or "")
+    mentions = " ".join(dict.fromkeys(always + (it["mentions"] or "").split()))
+    hashtags = " ".join(dict.fromkeys(re.findall(r"#\w+", it["rules"] or "")))
+    cta = cta_for(it["cta"], item_id)
+    return "\n\n".join(x for x in [(it["title"] or it["hook"] or "").strip(), cta, mentions, hashtags] if x)
+
+
+def linked(service: str) -> bool:
+    return not config.mock(service) or config.FORCE_MOCK
+
+
+def post_social(item_id: int) -> str:
+    """After the YouTube upload: Reel + story on Instagram, draft in the TikTok app. Empty when neither is linked."""
+    from ops.integrations import instagram, tiktok
+    rows = _q("SELECT path, whop_url FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
+              "WHERE i.id = ? AND i.status IN ('posted', 'submitted')", (item_id,))
+    if not rows or not (linked("instagram") or linked("tiktok")):
+        return ""
+    path, caption, lines = Path(rows[0]["path"]), social_caption(item_id), []
+    if linked("instagram"):
+        try:
+            res = instagram.post_clip(path, caption, story=config.INSTAGRAM_STORY)
+            _x("UPDATE clip_items SET ig_url = ? WHERE id = ?", (res["reel"], item_id))
+            db.event(AGENT["counter"], "clip op Instagram geplaatst")
+            lines.append(f"📸 Instagram Reel: {res['reel']}")
+            if config.INSTAGRAM_STORY:
+                lines.append("   Story staat erop." if res["story"] else "   ⚠️ Story lukte niet; zet hem zelf even.")
+                lines.append("   Link-sticker voor de story (kan niet automatisch): "
+                             "https://www.cwenetwork.com/buy?campaign=motionclipping" if "Stream House" in caption or
+                             "streamhouse" in caption.lower() else "")
+        except Exception as e:
+            lines.append(f"⚠️ Instagram lukte niet: {str(e)[:160]}")
+    if linked("tiktok"):
+        try:
+            pid = tiktok.send_draft(path)
+            _x("UPDATE clip_items SET tt_publish_id = ? WHERE id = ?", (pid, item_id))
+            lines.append("🎵 TikTok: de clip staat als concept in je TikTok-app (meldingen → inbox). "
+                         "Plak deze tekst erbij, zet ook een story met de QR-code, en plaats hem:")
+            lines.append(caption)
+        except Exception as e:
+            lines.append(f"⚠️ TikTok lukte niet: {str(e)[:160]}")
+    lines.append(f"\nDien ook deze links in bij de campagne: {rows[0]['whop_url'] or ''}")
+    return "\n".join(x for x in lines if x)
+
+
 def skip(item_id: int) -> str:
     _x("UPDATE clip_items SET status = 'skipped' WHERE id = ? AND status = 'awaiting_jim'", (item_id,))
     return "❌ Overgeslagen. Het team kiest een volgende clip."
@@ -242,6 +293,12 @@ def run() -> None:
     if config.STOP_FLAG.exists():
         return
     update_views()
+    if linked("instagram") and not config.FORCE_MOCK:
+        try:
+            from ops.integrations import instagram
+            instagram.refresh()  # 60-day tokens; renewed weekly
+        except Exception as e:
+            db.event(AGENT["counter"], f"Instagram-sleutel verversen mislukt: {str(e)[:100]}")
     if test_over_check():
         return
     if _state().get("paused"):
