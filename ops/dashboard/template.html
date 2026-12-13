@@ -88,12 +88,9 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .svc .bar{height:8px;background:#07100f;border-radius:4px;overflow:hidden}.svc .bar i{display:block;height:100%;background:var(--warm);border-radius:4px}
 .svc span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .note{color:var(--mute);font-size:12.5px;margin:8px 0 0}
-<<<<<<< HEAD
 .since{display:block;color:var(--mute);font-size:11.5px;margin-top:2px}
-=======
 .clipcard .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.clipcard .tile .n{font-size:22px}
 .camp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:5px 0;font-size:13.5px;border-bottom:1px solid #15272e}.camp:last-child{border:0}.camp small{display:block;color:var(--mute);font-size:12px}.camp>span:last-child{text-align:right;white-space:nowrap;color:var(--mute)}
->>>>>>> origin/main
 .dec{font-size:13.5px;padding:6px 0;border-bottom:1px solid #15272e}.dec:last-child{border:0}.dec small{color:var(--mute)}
 footer{color:var(--mute);font-size:12.5px;margin-top:16px}
 @media(max-width:1200px){.r1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.r1>:first-child{grid-column:1/-1}.r2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
@@ -189,11 +186,7 @@ function bot(x, y, s, big) {           // x,y = midden bovenkant van het bureau
   const label = s.label;
   const status = planned ? `Komt in stap ${s.step}` : busy ? 'Aan de beurt: ' + short(s.task, 13) : 'Standby';
   const lw = Math.max(tw(label, 7.6), tw(status, 6.2)) + 24, top = planned ? -160 : -168;
-<<<<<<< HEAD
-  return `<g class="desk-g ${s.state}" data-id="${esc(s.id)}" role="button" aria-label="${esc(s.label)}: bekijk skills en lessen" transform="translate(${x} ${y}) scale(${k})" tabindex="0" data-tip="${esc(s.label)}|${esc(s.model ? 'model ' + s.model : '')}|${esc(s.desc)}|${esc(status)}">
-=======
-  return `<g class="desk-g ${s.state}" data-id="${esc(s.id)}" role="button" aria-label="${esc(s.label)}: bekijk skills" transform="translate(${x} ${y}) scale(${k})" tabindex="0" data-tip="${esc(s.label)}|${esc(s.model ? 'model ' + s.model : '')}|${esc(s.desc)}|${esc(busy ? 'Aan de beurt: ' + s.task : status)}">
->>>>>>> origin/main
+  return `<g class="desk-g ${s.state}" data-id="${esc(s.id)}" role="button" aria-label="${esc(s.label)}: bekijk skills en lessen" transform="translate(${x} ${y}) scale(${k})" tabindex="0" data-tip="${esc(s.label)}|${esc(s.model ? 'model ' + s.model : '')}|${esc(s.desc)}|${esc(busy ? 'Aan de beurt: ' + s.task : status)}">
     ${lamp(0, 20, 95)}
     <rect x="-30" y="-70" width="60" height="70" rx="14" fill="#1d2a31"/>
     <g>${head}${ghost}</g>
