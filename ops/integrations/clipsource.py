@@ -39,7 +39,12 @@ def download(url: str, folder: Path) -> Path:
         "match_filter": yt_dlp.utils.match_filter_func("!is_live & duration <? 14400"),
         "js_runtimes": {"deno": {}, "node": {}},  # YouTube needs a JavaScript runtime since 2025
         "retries": 3,
+        "max_filesize": config.CLIP_MAX_SOURCE_GB * 1024 ** 3,  # the server disk is small
     }
+    import shutil
+    free_gb = shutil.disk_usage(folder).free / 1024 ** 3
+    if free_gb < config.CLIP_MAX_SOURCE_GB + 3:
+        raise SourceError(f"er is te weinig ruimte op de server ({free_gb:.0f} GB vrij)")
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
@@ -51,7 +56,8 @@ def download(url: str, folder: Path) -> Path:
         raise SourceError(f"downloaden lukte niet ({msg[:160]})") from e
     files = [p for p in sorted(folder.glob("source.*")) if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
     if not files:
-        raise SourceError("er kwam geen videobestand binnen (is de link openbaar?)")
+        raise SourceError(f"er kwam geen videobestand binnen (is de link openbaar, en is het bestand kleiner dan "
+                          f"{config.CLIP_MAX_SOURCE_GB} GB?)")
     return files[0]
 
 

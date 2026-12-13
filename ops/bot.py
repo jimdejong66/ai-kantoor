@@ -21,7 +21,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/lessen – wat elke medewerker geleerd heeft (trainingsronde, elke week)\n"
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n"
         "\nClip-afdeling (apart clipkanaal):\n/campagne <campagnelink> <video-link> <$ per 1000> – nieuwe campagne\n"
-        "/bron <nr> <link> – extra video voor een campagne\n/regels <nr> <tekst> – regels van de campagne (hashtags e.d.)\n/clips – stand van de clips\n"
+        "/bron <nr> <link> – extra video voor een campagne\n/regels <nr> <tekst> – regels van de campagne (hashtags e.d.)\n/cta <nr> <tekst> – oproep in beeld aan het eind van elke clip\n/clips – stand van de clips\n"
         "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipsdoor – doorgaan na de test\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
@@ -248,6 +248,9 @@ def handle(update: dict) -> None:
     elif text.startswith("/campagne"):
         from ops.workflows import clipping
         telegram.send(clipping.add_campaign(text[len("/campagne"):]))
+    elif text.startswith("/cta"):
+        from ops.workflows import clipping
+        telegram.send(clipping.set_cta(text[len("/cta"):]))
     elif text.startswith("/regels"):
         from ops.workflows import clipping
         telegram.send(clipping.set_rules(text[len("/regels"):]))
