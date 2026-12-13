@@ -16,6 +16,7 @@ import requests
 from ops.workflows import config
 
 API = "https://graph.instagram.com"
+FB_API = "https://graph.facebook.com/v23.0"  # system-user tokens from Meta's "Unified login" setup use this host
 
 
 class NotReady(Exception):
@@ -33,15 +34,19 @@ def _save(data: dict) -> None:
     p.chmod(0o600)
 
 
-def _get(path: str, token: str, **params) -> dict:
-    r = requests.get(f"{API}/{path}", params={**params, "access_token": token}, timeout=60)
+def _api(data: dict) -> str:
+    return data.get("api", API)
+
+
+def _get(path: str, token: str, base: str = API, **params) -> dict:
+    r = requests.get(f"{base}/{path}", params={**params, "access_token": token}, timeout=60)
     if r.status_code >= 400:
         raise RuntimeError(_error(r))
     return r.json()
 
 
-def _post(path: str, token: str, **params) -> dict:
-    r = requests.post(f"{API}/{path}", data={**params, "access_token": token}, timeout=120)
+def _post(path: str, token: str, base: str = API, **params) -> dict:
+    r = requests.post(f"{base}/{path}", data={**params, "access_token": token}, timeout=120)
     if r.status_code >= 400:
         raise RuntimeError(_error(r))
     return r.json()
@@ -54,18 +59,39 @@ def _error(r) -> str:
         return r.text[:200]
 
 
-def link(token: str) -> str:
-    """Store the token Jim pasted; returns the account's @username. Short-lived tokens are swapped for 60-day ones."""
-    token = token.strip()
-    me = _get("me", token, fields="user_id,username,account_type")
-    data = {"token": token, "user_id": str(me.get("user_id") or me.get("id")), "username": me.get("username", ""),
-            "refreshed": dt.date.today().isoformat()}
-    _save(data)
+def link(text: str) -> str:
+    """Store the token Jim pasted; returns the account's @username.
+    Two kinds of token work: an Instagram-login token (graph.instagram.com, 60 days, refreshed weekly) and a
+    system-user token from the "Unified login" setup (graph.facebook.com, never expires). For the second kind the
+    Instagram account id is needed: found via the token, or Jim adds the number shown under the account name."""
+    parts = text.split()
+    token, ig_id = parts[0], (parts[1] if len(parts) > 1 else "")
     try:
-        refresh(force=True)
-    except Exception:
-        pass  # a short-lived token cannot be refreshed; it still works for an hour, Jim will be told when it stops
-    return data["username"]
+        me = _get("me", token, fields="user_id,username,account_type")
+        data = {"token": token, "user_id": str(me.get("user_id") or me.get("id")), "username": me.get("username", ""),
+                "refreshed": dt.date.today().isoformat()}
+        _save(data)
+        try:
+            refresh(force=True)
+        except Exception:
+            pass  # a short-lived token cannot be refreshed; it still works for an hour
+        return data["username"]
+    except RuntimeError as ig_error:
+        if not ig_id:
+            try:
+                pages = _get("me/accounts", token, base=FB_API, fields="instagram_business_account{id,username}")
+                ig_id = next((p["instagram_business_account"]["id"] for p in pages.get("data", [])
+                              if p.get("instagram_business_account")), "")
+            except RuntimeError:
+                ig_id = ""
+        if not ig_id:
+            raise RuntimeError(f"{ig_error}. Is het een token uit 'Unified login'? Stuur dan: /koppelinsta <token> "
+                               "<nummer onder de accountnaam>")
+        acc = _get(ig_id, token, base=FB_API, fields="id,username")
+        data = {"token": token, "user_id": str(acc["id"]), "username": acc.get("username", ""), "api": FB_API,
+                "refreshed": dt.date.today().isoformat()}
+        _save(data)
+        return data["username"]
 
 
 def refresh(force: bool = False) -> None:
@@ -73,6 +99,8 @@ def refresh(force: bool = False) -> None:
     if config.mock("instagram"):
         return
     data = _token()
+    if data.get("api") == FB_API:
+        return  # system-user tokens never expire
     if not force and data.get("refreshed", "") > (dt.date.today() - dt.timedelta(days=7)).isoformat():
         return
     new = _get("refresh_access_token", data["token"], grant_type="ig_refresh_token")
@@ -90,16 +118,17 @@ def _public_copy(path: Path) -> tuple[Path, str]:
 
 
 def _publish(data: dict, wait_s: int = 300, **params) -> str:
-    container = _post(f"{data['user_id']}/media", data["token"], **params)["id"]
+    base = _api(data)
+    container = _post(f"{data['user_id']}/media", data["token"], base, **params)["id"]
     deadline = time.time() + wait_s
     while True:
-        status = _get(container, data["token"], fields="status_code,status").get("status_code")
+        status = _get(container, data["token"], base, fields="status_code,status").get("status_code")
         if status == "FINISHED":
             break
         if status in ("ERROR", "EXPIRED") or time.time() > deadline:
             raise NotReady(f"Instagram kon de video niet verwerken ({status})")
         time.sleep(8)
-    return _post(f"{data['user_id']}/media_publish", data["token"], creation_id=container)["id"]
+    return _post(f"{data['user_id']}/media_publish", data["token"], base, creation_id=container)["id"]
 
 
 def post_clip(path: Path, caption: str, story: bool = True) -> dict:
@@ -111,7 +140,7 @@ def post_clip(path: Path, caption: str, story: bool = True) -> dict:
     public, url = _public_copy(path)
     try:
         reel_id = _publish(data, media_type="REELS", video_url=url, caption=caption[:2200], share_to_feed="true")
-        permalink = _get(reel_id, data["token"], fields="permalink").get("permalink", "")
+        permalink = _get(reel_id, data["token"], _api(data), fields="permalink").get("permalink", "")
         story_ok = False
         if story:
             try:

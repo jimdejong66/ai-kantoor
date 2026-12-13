@@ -180,7 +180,7 @@ def clips_branding() -> str:
 def link_instagram(text: str) -> str:
     from ops.integrations import instagram
     token = text.strip()
-    if len(token) < 30:
+    if len(token.split()[0] if token else "") < 30:
         return ("Gebruik: /koppelinsta <token>. De token maak je in het Meta-ontwikkelaarsdashboard: "
                 "Instagram → API-instellingen → 'Token genereren' bij het clipaccount. Zie docs/CLIPPING.md.")
     try:
