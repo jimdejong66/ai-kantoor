@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS clip_items (
   campaign_id INTEGER NOT NULL REFERENCES clip_campaigns(id),
   start_s REAL NOT NULL, end_s REAL NOT NULL,
   hook TEXT, title TEXT, why TEXT, score REAL,
+  mentions TEXT, -- cast handles the scout tagged for this clip
   status TEXT NOT NULL DEFAULT 'planned', -- planned, awaiting_jim, posted, submitted, skipped, failed
   path TEXT, youtube_id TEXT,
   views INTEGER NOT NULL DEFAULT 0, views_at TEXT,

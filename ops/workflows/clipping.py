@@ -30,7 +30,23 @@ def ensure_schema() -> None:
             con.execute("ALTER TABLE clip_campaigns ADD COLUMN rules TEXT")
         if "cta" not in cols:
             con.execute("ALTER TABLE clip_campaigns ADD COLUMN cta TEXT")
+        if "mentions" not in [r[1] for r in con.execute("PRAGMA table_info(clip_items)")]:
+            con.execute("ALTER TABLE clip_items ADD COLUMN mentions TEXT")
 
+
+
+def split_rules(rules: str) -> tuple[list[str], list[str]]:
+    """@-handles before a 'Cast:' part go on every clip; handles after it are a pool the scout picks from per clip."""
+    parts = re.split(r"(?i)\bcast\s*:", rules or "", maxsplit=1)
+    head, cast = parts[0], (parts[1] if len(parts) > 1 else "")
+    find = lambda t: list(dict.fromkeys(re.findall(r"(?<![\w@])@[\w.]*\w", t)))
+    return find(head), find(cast)
+
+
+def cta_for(cta: str, item_id: int) -> str:
+    """'/cta' may hold several calls-to-action separated by |; clips rotate through them."""
+    options = [c.strip() for c in (cta or "").split("|") if c.strip()]
+    return options[item_id % len(options)] if options else ""
 
 
 def _q(sql: str, args=()) -> list:
@@ -157,11 +173,15 @@ def set_cta(text: str) -> str:
     """'/cta <nr> <text>': call-to-action shown on screen at the end of every clip and in the description."""
     m = re.match(r"\s*(\d+)\s+(.+)", text, re.S)
     if not m:
-        return "Gebruik: /cta <campagnenummer> <korte oproep, bijv. 'Watch full episodes on CWE Network'>"
+        return ("Gebruik: /cta <campagnenummer> <korte oproep>. Meerdere oproepen? Zet er | tussen, dan wisselen de clips af.\n"
+                "Bijv. /cta 1 Watch Streamhouse LA on CWETV | Download CWETV to watch the full episode")
     ensure_schema()
     if not _q("SELECT id FROM clip_campaigns WHERE id = ?", (int(m.group(1)),)):
         return f"Campagne {m.group(1)} bestaat niet. Bekijk de nummers met /clips."
-    _x("UPDATE clip_campaigns SET cta = ? WHERE id = ?", (" ".join(m.group(2).split())[:80], int(m.group(1))))
+    options = [" ".join(c.split())[:80] for c in m.group(2).split("|") if c.strip()][:8]
+    _x("UPDATE clip_campaigns SET cta = ? WHERE id = ?", (" | ".join(options), int(m.group(1))))
+    if len(options) > 1:
+        return f"📣 {len(options)} oproepen opgeslagen. De clips wisselen ze af, in beeld aan het eind en in de beschrijving."
     return "📣 Oproep opgeslagen. Hij staat in beeld aan het eind van elke nieuwe clip en in de beschrijving."
 
 
@@ -183,9 +203,11 @@ def post(item_id: int) -> str:
         return "Het clipkanaal is nog niet gekoppeld. Stuur /koppelclips en druk daarna opnieuw op 🚀."
     title = (it["title"] or it["hook"] or "Clip").strip()
     rule_tags = re.findall(r"#\w+", it["rules"] or "")
-    mentions = re.findall(r"(?<!\w)@[\w.]+", it["rules"] or "")
+    always, _cast = split_rules(it["rules"] or "")
+    mentions = list(dict.fromkeys(always + (it["mentions"] or "").split()))
+    cta = cta_for(it["cta"], item_id)
     tags = [t.lstrip("#") for t in re.findall(r"#\w+", title) + rule_tags] + ["shorts"]
-    desc = (f"{title}\n\n" + (f"{it['cta']}\n" if it["cta"] else "") + f"Clip from: {it['campaign']}" + (f" {' '.join(mentions)}" if mentions else "")
+    desc = (f"{title}\n\n" + (f"{cta}\n" if cta else "") + f"Clip from: {it['campaign']}" + (f" {' '.join(mentions)}" if mentions else "")
             + f"\n{' '.join(dict.fromkeys(rule_tags + ['#shorts']))}")
     try:
         vid, public = youtube.upload_clip_public(Path(it["path"]), title if "#shorts" in title else f"{title} #shorts",
@@ -257,6 +279,7 @@ def next_planned():
 
 def prepare_next_source() -> bool:
     """Download, transcribe and pick moments for the next queued source. False when there is nothing to do."""
+    ensure_schema()
     rows = _q("SELECT s.*, c.name AS campaign, c.rules FROM clip_sources s JOIN clip_campaigns c ON c.id = s.campaign_id "
               "WHERE s.status = 'queued' AND c.active = 1 ORDER BY s.id LIMIT 1")
     for done in _q("SELECT id FROM clip_sources WHERE status = 'picked'"):
@@ -282,9 +305,12 @@ def prepare_next_source() -> bool:
         db.event(AGENT["editor"], f"bron mislukt: {reason[:120]}")
         telegram.send(f"⚠️ Van de video voor '{src['campaign']}' kon ik geen clips maken: {reason}.")
         return True  # try the next source
+    _always, cast = split_rules(src["rules"] or "")
     for m in moments:
-        _x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, why, score) VALUES (?,?,?,?,?,?,?,?)",
-           (src["id"], src["campaign_id"], m["start"], m["end"], m["hook"], m["title"], m.get("why", ""), m.get("score", 5)))
+        tagged = " ".join(h for h in m.get("mentions", []) if h.lower() in {c.lower() for c in cast})
+        _x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, why, score, mentions) "
+           "VALUES (?,?,?,?,?,?,?,?,?)", (src["id"], src["campaign_id"], m["start"], m["end"], m["hook"], m["title"],
+                                          m.get("why", ""), m.get("score", 5), tagged))
     _x("UPDATE clip_sources SET status = 'picked', updated_at = datetime('now') WHERE id = ?", (src["id"],))
     db.event(AGENT["scout"], f"{len(moments)} momenten gekozen uit '{src['campaign']}'")
     if not moments:
@@ -335,14 +361,15 @@ def clean_moments(raw: list, words: list[dict]) -> list[dict]:
         hook = " ".join(str(m.get("hook", "")).split()[:8])
         out.append({"start": round(s, 2), "end": round(e, 2), "hook": hook,
                     "title": str(m.get("title") or hook)[:90], "why": str(m.get("why", ""))[:200],
-                    "score": float(m.get("score") or 5)})
+                    "score": float(m.get("score") or 5),
+                    "mentions": ["@" + str(h).lstrip("@") for h in (m.get("mentions") or []) if str(h).strip()][:3]})
     return out[:config.CLIP_MOMENTS_PER_SOURCE]
 
 
 def render_and_send(item) -> None:
     from ops.media_engine import clip as clipper
     ensure_schema()
-    cta = (_q("SELECT cta FROM clip_campaigns WHERE id = ?", (item["campaign_id"],))[0][0] or "")
+    cta = cta_for(_q("SELECT cta FROM clip_campaigns WHERE id = ?", (item["campaign_id"],))[0][0] or "", item["id"])
     folder = config.DATA / FOLDER / f"source_{item['source_id']}"
     src = [p for p in sorted(folder.glob("source.*")) if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
     try:
@@ -358,7 +385,9 @@ def render_and_send(item) -> None:
     camp = _q("SELECT name, cpm_usd FROM clip_campaigns WHERE id = ?", (item["campaign_id"],))[0]
     db.event(AGENT["editor"], f"clip klaar: {item['hook'] or item['title']}")
     secs = round(item["end_s"] - item["start_s"])
-    telegram.send_video(out, f"✂️ {camp['name']} · {secs} s\nHook: {item['hook']}\nTitel: {item['title']}")
+    tagged = _q("SELECT mentions FROM clip_items WHERE id = ?", (item["id"],))[0][0] or ""
+    telegram.send_video(out, f"✂️ {camp['name']} · {secs} s\nHook: {item['hook']}\nTitel: {item['title']}"
+                        + (f"\nGetagd: {tagged}" if tagged else ""))
     telegram.send(f"Clip {item['id']} plaatsen op het clipkanaal? (${camp['cpm_usd']:.2f} per 1000 views)",
                   buttons=[[("🚀 Plaatsen", f"cl:ok:{item['id']}"), ("❌ Overslaan", f"cl:no:{item['id']}")]])
 
