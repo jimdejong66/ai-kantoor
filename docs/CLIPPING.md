@@ -66,3 +66,14 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 - De profielfoto kan YouTube niet via de koppeling zetten: YouTube Studio → Aanpassen → Branding → Foto → het logo uit Telegram.
 - Bestanden en het maakscript staan in `assets/brand_clips/`. Bij een nieuwe campagne de zin "Now dropping" in `description.txt` aanpassen.
 
+## Instagram en TikTok (13 dec 2026)
+- Na 🚀 plaatst de bot de clip ook op Instagram (Reel + story) en zet hem als **concept** in je TikTok-app.
+  Je krijgt in Telegram de links en de tekst om bij TikTok te plakken.
+- Waarom TikTok als concept: TikTok zet alles van niet-gekeurde apps op privé, en keurt tools voor je eigen account niet.
+- Link-sticker in de Instagram-story en de TikTok-story met QR-code kunnen niet automatisch: die doe je zelf.
+- Koppelen (eenmalig, via Telegram):
+  - Instagram: `/koppelinsta <token>` (token uit het Meta-ontwikkelaarsdashboard, zie stappenplan in de chat).
+  - TikTok: `/tiktokapp <client key> <client secret>`, dan `/koppeltiktok` en het adres van de lege pagina terugplakken.
+- Instagram haalt de video op van de server via de map `/pub/` van de dashboardpagina (zonder wachtwoord, willekeurige
+  bestandsnamen, direct weer verwijderd). Die map zet `deploy/caddy_public.sh` vanzelf aan bij de automatische update.
+

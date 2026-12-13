@@ -22,7 +22,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n"
         "\nClip-afdeling (apart clipkanaal):\n/campagne <campagnelink> <video-link> <$ per 1000> – nieuwe campagne\n"
         "/bron <nr> <link> – extra video voor een campagne\n/regels <nr> <tekst> – regels van de campagne (hashtags e.d.)\n/cta <nr> <tekst> – oproep in beeld aan het eind van elke clip (meerdere: zet | ertussen)\n/clips – stand van de clips\n"
-        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/clipsdoor – doorgaan na de test\n\n"
+        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/koppelinsta <token> – Instagram-clipaccount koppelen\n/tiktokapp <key> <secret> en /koppeltiktok – TikTok koppelen\n/clipsdoor – doorgaan na de test\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -177,6 +177,40 @@ def clips_branding() -> str:
     return "🎨 Banner, beschrijving en trefwoorden staan op het clipkanaal. Het logo heb ik hierboven gestuurd."
 
 
+def link_instagram(text: str) -> str:
+    from ops.integrations import instagram
+    token = text.strip()
+    if len(token) < 30:
+        return ("Gebruik: /koppelinsta <token>. De token maak je in het Meta-ontwikkelaarsdashboard: "
+                "Instagram → API-instellingen → 'Token genereren' bij het clipaccount. Zie docs/CLIPPING.md.")
+    try:
+        name = instagram.link(token)
+    except Exception as e:
+        return f"Instagram koppelen lukte niet: {str(e)[:200]}"
+    db.event("clip-counter", f"Instagram gekoppeld: @{name}")
+    return (f"✅ Instagram @{name} is gekoppeld. Clips die je met 🚀 goedkeurt komen er ook als Reel en story op.\n"
+            "Verwijder je bericht met de token gerust uit de chat.")
+
+
+def link_tiktok_start() -> str:
+    from ops.integrations import tiktok
+    from pathlib import Path
+    if not Path(config.TIKTOK_APP_FILE).exists():
+        return "Stuur eerst /tiktokapp <client key> <client secret> (uit je TikTok-ontwikkelaarsapp)."
+    return ("🔗 TikTok koppelen:\n1. Open deze link en log in met het TikTok-clipaccount.\n2. Geef toestemming.\n"
+            "3. Je komt op een lege pagina. Kopieer het hele adres uit de adresbalk en plak het hier.\n\n" + tiktok.auth_url())
+
+
+def link_tiktok_finish(pasted: str) -> str:
+    from ops.integrations import tiktok
+    try:
+        name = tiktok.auth_finish(pasted)
+    except Exception as e:
+        return f"TikTok koppelen lukte niet: {str(e)[:200]}\nProbeer opnieuw met /koppeltiktok."
+    db.event("clip-counter", f"TikTok gekoppeld: {name}")
+    return f"✅ TikTok '{name}' is gekoppeld. Goedgekeurde clips komen als concept in je TikTok-app."
+
+
 def link_clips_finish(pasted: str) -> str:
     from ops.integrations import youtube
     try:
@@ -211,6 +245,10 @@ def handle(update: dict) -> None:
                 msg = clipping.post(item)
                 buttons = [[("✅ Ingediend", f"cl:sub:{item}")]] if msg.startswith("🚀") else None
                 telegram.send(msg, buttons=buttons)
+                if msg.startswith("🚀"):
+                    extra = clipping.post_social(item)
+                    if extra:
+                        telegram.send(extra)
             else:
                 msg = clipping.skip(item) if decision == "no" else clipping.submitted(item) if decision == "sub" else "?"
                 telegram.answer_callback(q["id"], msg[:190])
@@ -279,6 +317,15 @@ def handle(update: dict) -> None:
     elif text.startswith("/clips"):
         from ops.workflows import clipping
         telegram.send(clipping.status_text())
+    elif text.startswith("/koppelinsta"):
+        telegram.send(link_instagram(text[len("/koppelinsta"):]))
+    elif text.startswith("/tiktokapp"):
+        from ops.integrations import tiktok
+        telegram.send(tiktok.set_app(text[len("/tiktokapp"):]))
+    elif text.startswith("/koppeltiktok"):
+        telegram.send(link_tiktok_start())
+    elif "/tiktok-callback" in text and (config.DATA / "tiktok_oauth.json").exists():
+        telegram.send(link_tiktok_finish(text))
     elif text.startswith("/koppelclips"):
         telegram.send(link_clips_start())
     elif text.startswith("http://localhost") and (config.DATA / "clips_oauth.json").exists():

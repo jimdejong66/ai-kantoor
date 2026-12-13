@@ -43,7 +43,9 @@ def mock(service: str) -> bool:
     keys = {"anthropic": ANTHROPIC_API_KEY, "elevenlabs": ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID,
             "fal": FAL_KEY, "telegram": TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID,
             "youtube": Path(YOUTUBE_TOKEN_FILE).exists(),
-            "youtube_clips": Path(YOUTUBE_CLIPS_TOKEN_FILE).exists()}  # defined below
+            "youtube_clips": Path(YOUTUBE_CLIPS_TOKEN_FILE).exists(),  # defined below
+            "instagram": Path(INSTAGRAM_TOKEN_FILE).exists() and bool(PUBLIC_MEDIA_URL),
+            "tiktok": Path(TIKTOK_TOKEN_FILE).exists()}
     return FORCE_MOCK or not keys.get(service)
 
 
@@ -118,4 +120,15 @@ CLIP_MAX_SOURCE_MIN = int(os.environ.get("CLIP_MAX_SOURCE_MIN", "90"))  # only t
 CLIP_TEST_DAYS = int(os.environ.get("CLIP_TEST_DAYS", "14"))  # after the test the branch pauses until /clipsdoor
 CLIP_DEFAULT_CPM_USD = float(os.environ.get("CLIP_DEFAULT_CPM_USD", "1.0"))
 CLIP_PLATFORM_FEE = float(os.environ.get("CLIP_PLATFORM_FEE", "0.10"))  # Whop keeps ~10% of payouts
+# Clip channel on Instagram and TikTok (Jim, 13 Dec 2026). Instagram: Reel + story published by the API (own
+# account with a role on our Meta app, no long review). TikTok: unaudited apps may only post privately, so clips go
+# to the TikTok inbox as a draft and Jim taps "post" in the app. Both free.
+INSTAGRAM_TOKEN_FILE = os.environ.get("INSTAGRAM_TOKEN_FILE", str(ROOT / "secrets" / "instagram_token.json"))
+INSTAGRAM_STORY = os.environ.get("INSTAGRAM_STORY", "1") == "1"  # also post every clip as a story
+TIKTOK_APP_FILE = os.environ.get("TIKTOK_APP_FILE", str(ROOT / "secrets" / "tiktok_app.json"))  # client key + secret
+TIKTOK_TOKEN_FILE = os.environ.get("TIKTOK_TOKEN_FILE", str(ROOT / "secrets" / "tiktok_token.json"))
+# Instagram fetches the video from a public web address: the server's web page has a /pub/ folder without password
+# (deploy/caddy_public.sh). Files there get a random name and are deleted once Instagram has them.
+PUBLIC_MEDIA_DIR = Path(os.environ.get("PUBLIC_MEDIA_DIR", "/var/www/kantoor/pub"))
+PUBLIC_MEDIA_URL = os.environ.get("PUBLIC_MEDIA_URL", "https://167-233-238-242.sslip.io/pub").rstrip("/")
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")  # local speech-to-text (free); "small" = better but slower
