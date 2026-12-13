@@ -151,3 +151,21 @@ def post_clip(path: Path, caption: str, story: bool = True) -> dict:
         return {"reel": permalink, "story": story_ok}
     finally:
         public.unlink(missing_ok=True)
+
+
+def reel_views(limit: int = 50) -> dict:
+    """Views of the account's Reels (insights metric 'views'). Free. Returns {'reels': n, 'views': total}.
+    Raises if the token may not read insights; the dashboard then shows that honestly."""
+    if config.mock("instagram"):
+        return {}
+    data = _token()
+    base = _api(data)
+    media = _get(f"{data['user_id']}/media", data["token"], base, fields="id,media_product_type", limit=limit)
+    reels = [m["id"] for m in media.get("data", []) if m.get("media_product_type") == "REELS"]
+    total = 0
+    for mid in reels:
+        res = _get(f"{mid}/insights", data["token"], base, metric="views")
+        vals = (res.get("data") or [{}])[0].get("values") or [{}]
+        total += int(vals[0].get("value", 0) or 0)
+    return {"reels": len(reels), "views": total}
+

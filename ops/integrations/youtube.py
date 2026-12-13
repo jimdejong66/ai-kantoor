@@ -246,6 +246,20 @@ def upload_clip_public(path: Path, title: str, description: str, tags: list[str]
     return vid, public
 
 
+def channel_views(ids: list[str]) -> dict[str, int]:
+    """Lifetime view counts of Made or Broke videos (Data API statistics, 1 quota unit per 50 videos, free)."""
+    ids = [i for i in ids if i and not i.startswith("MOCK")]
+    if not ids or config.mock("youtube"):
+        return {}
+    from googleapiclient.discovery import build
+    yt = build("youtube", "v3", credentials=_creds())
+    out = {}
+    for i in range(0, len(ids), 50):
+        res = yt.videos().list(part="statistics", id=",".join(ids[i:i + 50])).execute()
+        out.update({r["id"]: int(r["statistics"].get("viewCount", 0)) for r in res.get("items", [])})
+    return out
+
+
 def clip_views(ids: list[str]) -> dict[str, int]:
     """Public view counts (Data API statistics, 1 quota unit per 50 videos)."""
     ids = [i for i in ids if i and not i.startswith("MOCK")]
