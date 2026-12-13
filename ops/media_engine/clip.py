@@ -48,6 +48,6 @@ def render(source: Path, start: float, end: float, words: list[dict], hook: str,
              f"boxblur=24:2,eq=brightness=-0.18[bg];[b]scale={SW}:{SH}:force_original_aspect_ratio=decrease[fg];"
              f"[bg][fg]overlay=(W-w)/2:(H-h)/2,ass={ass.name}[v]")
     ff("-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(source.resolve()), "-filter_complex", graph,
-       "-map", "[v]", "-map", "0:a?", *ENC, "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+       "-map", "[v]", "-map", "0:a?", *ENC, "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart",
        out.name, cwd=out.parent)
     return out

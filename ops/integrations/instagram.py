@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import secrets
 import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -109,12 +110,29 @@ def refresh(force: bool = False) -> None:
 
 
 def _public_copy(path: Path) -> tuple[Path, str]:
+    """Copy for Instagram's fetcher. Audio is re-encoded to Instagram's Reels spec (AAC 128 kbps, 48 kHz, stereo,
+    moov atom first); the picture is copied unchanged. Falls back to a plain copy when ffmpeg fails."""
     config.PUBLIC_MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     name = f"{secrets.token_urlsafe(18)}.mp4"  # unguessable; deleted after publishing
     dest = config.PUBLIC_MEDIA_DIR / name
-    shutil.copyfile(path, dest)
+    try:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path), "-map", "0:v:0", "-map", "0:a:0?",
+                        "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+                        "-movflags", "+faststart", str(dest)], check=True, capture_output=True, timeout=300)
+    except Exception:
+        shutil.copyfile(path, dest)
     dest.chmod(0o644)
     return dest, f"{config.PUBLIC_MEDIA_URL}/{name}"
+
+
+def _check_public(url: str) -> None:
+    """Instagram downloads the video itself; make sure the address works without a password."""
+    try:
+        r = requests.head(url, timeout=20, allow_redirects=True)
+    except requests.RequestException as e:
+        raise NotReady(f"het publieke videoadres is niet bereikbaar ({type(e).__name__})")
+    if r.status_code != 200:
+        raise NotReady(f"het publieke videoadres geeft HTTP {r.status_code}; Instagram kan de video dan niet ophalen")
 
 
 def _publish(data: dict, wait_s: int = 300, **params) -> str:
@@ -122,11 +140,14 @@ def _publish(data: dict, wait_s: int = 300, **params) -> str:
     container = _post(f"{data['user_id']}/media", data["token"], base, **params)["id"]
     deadline = time.time() + wait_s
     while True:
-        status = _get(container, data["token"], base, fields="status_code,status").get("status_code")
+        info = _get(container, data["token"], base, fields="status_code,status")
+        status = info.get("status_code")
         if status == "FINISHED":
             break
         if status in ("ERROR", "EXPIRED") or time.time() > deadline:
-            raise NotReady(f"Instagram kon de video niet verwerken ({status})")
+            detail = (info.get("status") or "").strip()
+            raise NotReady(f"Instagram kon de video niet verwerken ({status or 'te lang bezig'})"
+                           + (f": {detail[:160]}" if detail and detail != status else ""))
         time.sleep(8)
     return _post(f"{data['user_id']}/media_publish", data["token"], base, creation_id=container)["id"]
 
@@ -139,6 +160,7 @@ def post_clip(path: Path, caption: str, story: bool = True) -> dict:
     data = _token()
     public, url = _public_copy(path)
     try:
+        _check_public(url)
         reel_id = _publish(data, media_type="REELS", video_url=url, caption=caption[:2200], share_to_feed="true")
         permalink = _get(reel_id, data["token"], _api(data), fields="permalink").get("permalink", "")
         story_ok = False

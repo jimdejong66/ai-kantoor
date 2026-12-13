@@ -246,27 +246,51 @@ def linked(service: str) -> bool:
     return not config.mock(service) or config.FORCE_MOCK
 
 
+def _instagram_lines(item_id: int, path: Path, caption: str) -> list[str]:
+    from ops.integrations import instagram
+    lines = []
+    try:
+        res = instagram.post_clip(path, caption, story=config.INSTAGRAM_STORY)
+        _x("UPDATE clip_items SET ig_url = ? WHERE id = ?", (res["reel"], item_id))
+        db.event(AGENT["counter"], "clip op Instagram geplaatst")
+        lines.append(f"📸 Instagram Reel: {res['reel']}")
+        if config.INSTAGRAM_STORY:
+            lines.append("   Story staat erop." if res["story"] else "   ⚠️ Story lukte niet; zet hem zelf even.")
+            lines.append("   Link-sticker voor de story (kan niet automatisch): "
+                         "https://www.cwenetwork.com/buy?campaign=motionclipping" if "Stream House" in caption or
+                         "streamhouse" in caption.lower() else "")
+    except Exception as e:
+        lines.append(f"⚠️ Instagram lukte niet: {str(e)[:220]}\n   Opnieuw proberen: stuur /insta")
+    return lines
+
+
+def retry_instagram(text: str = "") -> str:
+    """'/insta [nr]': post a clip that is already on YouTube to Instagram again (default: the latest one without a Reel)."""
+    ensure_schema()
+    if not linked("instagram"):
+        return "Instagram is nog niet gekoppeld (/koppelinsta)."
+    nr = text.strip().lstrip("#")
+    where = "i.id = ?" if nr.isdigit() else "(i.ig_url IS NULL OR i.ig_url = '')"
+    rows = _q("SELECT i.id, i.path FROM clip_items i WHERE i.status IN ('posted', 'submitted') AND " + where +
+              " ORDER BY i.posted_at DESC LIMIT 1", (int(nr),) if nr.isdigit() else ())
+    if not rows:
+        return "Geen geplaatste clip gevonden die nog naar Instagram moet."
+    path = Path(rows[0]["path"])
+    if not path.exists():
+        return "Het videobestand van die clip is al opgeruimd; deze kan niet meer naar Instagram."
+    return "\n".join(x for x in _instagram_lines(rows[0]["id"], path, social_caption(rows[0]["id"])) if x)
+
+
 def post_social(item_id: int) -> str:
     """After the YouTube upload: Reel + story on Instagram, draft in the TikTok app. Empty when neither is linked."""
-    from ops.integrations import instagram, tiktok
+    from ops.integrations import tiktok
     rows = _q("SELECT path, whop_url FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
               "WHERE i.id = ? AND i.status IN ('posted', 'submitted')", (item_id,))
     if not rows or not (linked("instagram") or linked("tiktok")):
         return ""
     path, caption, lines = Path(rows[0]["path"]), social_caption(item_id), []
     if linked("instagram"):
-        try:
-            res = instagram.post_clip(path, caption, story=config.INSTAGRAM_STORY)
-            _x("UPDATE clip_items SET ig_url = ? WHERE id = ?", (res["reel"], item_id))
-            db.event(AGENT["counter"], "clip op Instagram geplaatst")
-            lines.append(f"📸 Instagram Reel: {res['reel']}")
-            if config.INSTAGRAM_STORY:
-                lines.append("   Story staat erop." if res["story"] else "   ⚠️ Story lukte niet; zet hem zelf even.")
-                lines.append("   Link-sticker voor de story (kan niet automatisch): "
-                             "https://www.cwenetwork.com/buy?campaign=motionclipping" if "Stream House" in caption or
-                             "streamhouse" in caption.lower() else "")
-        except Exception as e:
-            lines.append(f"⚠️ Instagram lukte niet: {str(e)[:160]}")
+        lines += _instagram_lines(item_id, path, caption)
     if linked("tiktok"):
         try:
             pid = tiktok.send_draft(path)
