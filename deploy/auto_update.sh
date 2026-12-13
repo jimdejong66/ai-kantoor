@@ -44,9 +44,9 @@ if echo "$CHANGED" | grep -q '^deploy/systemd/'; then
   systemctl daemon-reload
   for t in deploy/systemd/*.timer; do systemctl enable --now "$(basename "$t")" >/dev/null 2>&1; done
 fi
-if echo "$CHANGED" | grep -qE '^(deploy/caddy_public.sh|assets/brand_clips/(terms|privacy).html)'; then
-  bash deploy/caddy_public.sh || notify "⚠️ De openbare map voor Instagram (/pub/) kon niet worden ingesteld."
-fi
+# Every install (safe to repeat): keeps /pub/ open without password for Instagram. Not only on change, because
+# the update that introduced this step ran with the previous auto_update.sh and so never applied it.
+bash deploy/caddy_public.sh || notify "⚠️ De openbare map voor Instagram (/pub/) kon niet worden ingesteld."
 rm -f data/update_failed
 systemctl restart ai-kantoor-bot
 SUBJECT=$($U git log -1 --format=%s "$REMOTE")
