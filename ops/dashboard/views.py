@@ -1,0 +1,110 @@
+"""Weergaven-overzicht voor het dashboard, per plek waar video's staan:
+- Made or Broke op YouTube: lange video's en shorts apart (ids uit data/<video>/final/youtube.json).
+- Clipping op YouTube: views die de Clip-teller al elke 6 uur in clip_items zet (geen extra call).
+- Clipping op Instagram: views van de Reels via de Instagram API (insights).
+- Clipping op TikTok: de koppeling mag alleen concepten sturen (scope video.upload), dus views lezen kan niet.
+Alles gratis; een uur bewaard in data/views_cache.json zodat de dashboard-timer de API's niet steeds aanroept.
+Mislukt een bron, dan staat er eerlijk waarom, en blijft het dashboard gewoon werken."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE_SECONDS = 3600
+
+
+def _data() -> Path:
+    return Path(os.environ.get("AI_KANTOOR_DATA", ROOT / "data"))
+
+
+def _mob_ids() -> tuple[list[str], list[str]]:
+    mains, shorts = [], []
+    for f in sorted(_data().glob("*/final/youtube.json")):
+        try:
+            ids = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if ids.get("main"):
+            mains.append(ids["main"])
+        shorts += [s for s in ids.get("shorts", []) if s]
+    return mains, shorts
+
+
+def _row(name: str, where: str, views=None, items=None, unit="video's", note: str = "") -> dict:
+    return {"name": name, "where": where, "views": views, "items": items, "unit": unit, "note": note}
+
+
+def _short_err(e: Exception) -> str:
+    t = str(e)
+    if t == "nog niet gekoppeld":
+        return t
+    if "permission" in t.lower() or "insights" in t.lower() or "(#10)" in t or "(#200)" in t:
+        return "nog geen leesrecht op statistieken"
+    return "nu niet op te halen"
+
+
+def collect(db_path: Path) -> list[dict]:
+    rows = []
+    mains, shorts = _mob_ids()
+    try:
+        from ops.integrations import youtube
+        from ops.workflows import config
+        if config.mock("youtube"):
+            raise RuntimeError("nog niet gekoppeld")
+        counts = youtube.channel_views(mains + shorts) if (mains or shorts) else {}
+        rows.append(_row("Made or Broke", "YouTube · video's", sum(counts.get(i, 0) for i in mains), len(mains)))
+        rows.append(_row("Made or Broke", "YouTube · shorts", sum(counts.get(i, 0) for i in shorts), len(shorts), "shorts"))
+    except Exception as e:
+        print(f"YouTube-views niet opgehaald: {e}")
+        rows.append(_row("Made or Broke", "YouTube · video's", None, len(mains), note=_short_err(e)))
+        rows.append(_row("Made or Broke", "YouTube · shorts", None, len(shorts), "shorts", note=_short_err(e)))
+
+    try:
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        n, v = con.execute("SELECT COUNT(*), COALESCE(SUM(views), 0) FROM clip_items WHERE youtube_id IS NOT NULL").fetchone()
+        try:
+            ig_n = con.execute("SELECT COUNT(*) FROM clip_items WHERE ig_url IS NOT NULL AND ig_url != ''").fetchone()[0]
+            tt_n = con.execute("SELECT COUNT(*) FROM clip_items WHERE tt_publish_id IS NOT NULL AND tt_publish_id != ''").fetchone()[0]
+        except sqlite3.Error:
+            ig_n = tt_n = 0
+        con.close()
+    except sqlite3.Error:
+        n = v = ig_n = tt_n = 0
+    rows.append(_row("Clipping", "YouTube", v, n, "clips", "elke 6 uur geteld" if n else ""))
+
+    try:
+        from ops.integrations import instagram
+        from ops.workflows import config
+        if config.mock("instagram"):
+            rows.append(_row("Clipping", "Instagram", None, ig_n, "clips", "nog niet gekoppeld"))
+        else:
+            ig = instagram.reel_views()
+            rows.append(_row("Clipping", "Instagram", ig.get("views", 0), ig.get("reels", ig_n), "reels"))
+    except Exception as e:
+        print(f"Instagram-views niet opgehaald: {e}")
+        rows.append(_row("Clipping", "Instagram", None, ig_n, "clips", _short_err(e)))
+
+    rows.append(_row("Clipping", "TikTok", None, tt_n, "concepten",
+                     "views niet te lezen: de koppeling mag alleen concepten sturen"))
+    return rows
+
+
+def load(db_path: Path) -> list[dict]:
+    cache = _data() / "views_cache.json"
+    try:
+        c = json.loads(cache.read_text())
+        if time.time() - c["at"] < CACHE_SECONDS:
+            return c["rows"]
+    except (OSError, ValueError, KeyError):
+        pass
+    rows = collect(db_path)
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({"at": time.time(), "rows": rows}))
+    except OSError:
+        pass
+    return rows

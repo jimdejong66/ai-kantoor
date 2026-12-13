@@ -453,6 +453,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         "agenda": agenda_items(),
         "clipping": clip_summary(db, now),
         "credits": credit_items(db["costs"], month_total, HARD_STOP),
+        "views": view_items(db_path),
         "topics": [t["title"] for t in db["topics"]][:5],
         "activity": act[:14],
         "roadmap": rm,
@@ -513,6 +514,16 @@ def credit_items(costs: list[dict], month_total: float, stop: float) -> list[dic
         return credits.load(costs, month_total, stop)
     except Exception as e:  # tegoed mag het dashboard nooit breken
         print(f"Tegoed niet geladen: {e}", file=sys.stderr)
+        return []
+
+
+def view_items(db_path: Path) -> list[dict]:
+    try:
+        sys.path.insert(0, str(HERE))
+        import views
+        return views.load(db_path)
+    except Exception as e:  # weergaven mogen het dashboard nooit breken
+        print(f"Weergaven niet geladen: {e}", file=sys.stderr)
         return []
 
 
