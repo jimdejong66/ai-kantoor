@@ -15,9 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 try:
-    from ops.workflows.config import FAL_KEY, USD_TO_EUR
+    from ops.workflows.config import FAL_KEY, USD_TO_EUR, ELEVENLABS_API_KEY
 except Exception:  # dashboard blijft werken zonder de pijplijn
     FAL_KEY, USD_TO_EUR = os.environ.get("FAL_KEY", ""), 0.86
+    ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
 CACHE_SECONDS = 3600
 BILLING_KEY_FILE = Path(os.environ.get("FAL_BILLING_KEY_FILE", ROOT / "secrets" / "fal_billing_key"))
 
@@ -74,12 +75,42 @@ def fal_balance() -> float | None:
     return bal
 
 
+def elevenlabs_left() -> tuple[int, int] | None:
+    """Credits left this month on ElevenLabs (GET /v1/user/subscription, free), cached for an hour."""
+    p = _cache().with_name("elevenlabs_cache.json")
+    try:
+        c = json.loads(p.read_text())
+        if time.time() - c["at"] < CACHE_SECONDS:
+            return c["left"], c["of"]
+    except (OSError, ValueError, KeyError):
+        c = None
+    if not ELEVENLABS_API_KEY:
+        return None
+    try:
+        req = urllib.request.Request("https://api.elevenlabs.io/v1/user/subscription",
+                                     headers={"xi-api-key": ELEVENLABS_API_KEY})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            sub = json.load(r)
+        of = int(sub["character_limit"])
+        left = max(0, of - int(sub["character_count"]))
+    except Exception as e:  # sleutel zonder user_read-recht of geen netwerk
+        print(f"ElevenLabs-credits niet opgehaald: {e}")
+        return (c["left"], c["of"]) if c else None
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"at": time.time(), "left": left, "of": of}))
+    return left, of
+
+
 def load(costs: list[dict], month_total: float = 0, stop: float = 0) -> list[dict]:
     month = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m")
     out = []
     bal = fal_balance()
     out.append({"name": "fal.ai beelden", "left": None if bal is None else round(bal, 2), "unit": "$",
                 "note": "saldo, elk uur automatisch opgehaald" if bal is not None else "saldo niet op te halen · stuur /falsaldo <alleen-lezen sleutel>"})
+    el = elevenlabs_left()
+    if el is not None:
+        out.append({"name": "ElevenLabs stem", "left": el[0], "of": el[1], "unit": "credits",
+                    "note": f"over van {el[1]:,} deze maand · elk uur bijgewerkt".replace(",", ".")})
     used = sum(c["cost_eur_incl_vat"] for c in costs
                if c.get("service") == "anthropic" and str(c.get("at", "")).startswith(month))
     out.append({"name": "Claude API", "left": round(used / USD_TO_EUR, 2), "unit": "$", "used": True,
