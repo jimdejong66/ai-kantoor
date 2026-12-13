@@ -49,6 +49,11 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .wl b{display:block;color:var(--teal);font-family:ui-monospace,monospace;font-size:13px}.wl span{color:var(--ink,#dfe9ea)}
 .kn{display:flex;flex-wrap:wrap;gap:6px;margin:0}.kn span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;color:var(--mute)}
 .tip{position:fixed;z-index:9;pointer-events:none;max-width:260px;background:#06100e;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none}
+.lay{cursor:pointer;font:inherit;font-size:13px}.lay.on{border-color:var(--teal);color:var(--teal)}
+.editing .row .card{outline:1px dashed var(--tealdim);outline-offset:3px;cursor:grab;touch-action:none;user-select:none}
+.editing .row .card *{pointer-events:none}.editing .row .card.dragging{opacity:.45;outline-color:var(--teal)}
+.laybar{display:none;margin-top:14px;padding:10px 14px;border:1px solid var(--tealdim);border-radius:12px;color:var(--mute);font-size:13.5px;align-items:center;gap:12px;flex-wrap:wrap}
+.editing .row{min-height:90px}.editing .laybar{display:flex}.laybar button{font:inherit;font-size:13px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:4px 12px;cursor:pointer}
 .row{display:grid;gap:14px;margin-top:14px}
 .r1{grid-template-columns:1.05fr 1.25fr 1fr}
 .r2{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
@@ -107,22 +112,23 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
       <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="12" width="6" height="22" rx="3" fill="#3fd6bd"/><rect x="17" y="4" width="6" height="32" rx="3" fill="#3fd6bd"/><rect x="30" y="12" width="6" height="22" rx="3" fill="#3fd6bd" opacity=".6"/></svg>
       <div><h1>AI Operations Center</h1><p id="sub">Het virtuele kantoor van Jim</p></div>
     </div>
-    <div class="chips" id="chips"></div>
+    <div class="chips"><div class="chips" id="chips"></div><button class="chip lay" id="layBtn" type="button">⠿ Indeling aanpassen</button></div>
   </header>
   <section class="scene" aria-label="Het kantoor"><div class="scroll"><svg id="office" viewBox="0 0 1600 880" role="img" aria-label="Kantoor met AI-medewerkers per afdeling"></svg></div></section>
+  <div class="laybar">Sleep de blokken naar waar je ze wilt hebben. Dit browservenster onthoudt de indeling.<button type="button" id="layReset">Standaardindeling</button><button type="button" id="layDone">Klaar</button></div>
   <div class="row r1">
-    <div class="card"><h3>Kantooroverzicht</h3><div class="tiles" id="tiles"></div></div>
-    <div class="card"><h3><span class="dot"></span>Live activiteit</h3><ul class="feed" id="feed"></ul></div>
-    <div class="card"><h3>Actieve projecten</h3><div id="projects"></div></div>
+    <div data-k="overzicht" class="card"><h3>Kantooroverzicht</h3><div class="tiles" id="tiles"></div></div>
+    <div data-k="live" class="card"><h3><span class="dot"></span>Live activiteit</h3><ul class="feed" id="feed"></ul></div>
+    <div data-k="projecten" class="card"><h3>Actieve projecten</h3><div id="projects"></div></div>
   </div>
   <div class="row r2">
-    <div class="card"><h3>Weergaven</h3><div id="views"></div></div>
-    <div class="card clipcard"><h3>✂️ Clipping-tak</h3><div id="clipping"></div></div>
-    <div class="card"><h3>Checklist</h3><div id="agenda"></div></div>
-    <div class="card"><h3>Wacht op Jim</h3><div id="waiting"></div></div>
-    <div class="card"><h3>Kosten deze maand</h3><div id="costs"></div></div>
-    <div class="card"><h3>Zo groeit het kantoor</h3><ol class="steps" id="steps"></ol></div>
-    <div class="card"><h3>Laatste besluiten</h3><div id="decisions"></div></div>
+    <div data-k="weergaven" class="card"><h3>Weergaven</h3><div id="views"></div></div>
+    <div data-k="clipping" class="card clipcard"><h3>✂️ Clipping-tak</h3><div id="clipping"></div></div>
+    <div data-k="checklist" class="card"><h3>Checklist</h3><div id="agenda"></div></div>
+    <div data-k="wacht" class="card"><h3>Wacht op Jim</h3><div id="waiting"></div></div>
+    <div data-k="kosten" class="card"><h3>Kosten deze maand</h3><div id="costs"></div></div>
+    <div data-k="groei" class="card"><h3>Zo groeit het kantoor</h3><ol class="steps" id="steps"></ol></div>
+    <div data-k="besluiten" class="card"><h3>Laatste besluiten</h3><div id="decisions"></div></div>
   </div>
   <footer id="foot"></footer>
 </div>
@@ -435,7 +441,46 @@ $('steps').innerHTML = D.roadmap.map((r, i) => `<li class="${r.done ? 'done' : r
 
 $('decisions').innerHTML = D.decisions.slice(0, 5).map(d => `<div class="dec">${esc(d.what)}<br><small>${esc(d.date)} · ${esc(d.by)}</small></div>`).join('');
 
-if (D.live) setTimeout(() => location.reload(), 5 * 60 * 1000);  // webpagina op de server: blijft vanzelf bij
+
+// Indeling: blokken verslepen (muis en vinger); volgorde bewaard in deze browser (localStorage)
+(() => {
+  const KEY = 'aikantoor.indeling.v1', rows = [...document.querySelectorAll('.row')];
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(rows.map(r => [...r.children].map(c => c.dataset.k)))); } catch (e) {} };
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (Array.isArray(saved)) {
+      const all = Object.fromEntries([...document.querySelectorAll('.row .card[data-k]')].map(c => [c.dataset.k, c]));
+      saved.forEach((keys, i) => rows[i] && keys.forEach(k => { if (all[k]) { rows[i].appendChild(all[k]); delete all[k]; } }));
+      Object.values(all).forEach(c => rows[rows.length - 1].appendChild(c));  // nieuwe blokken komen achteraan
+    }
+  } catch (e) {}
+  const page = document.body, btn = $('layBtn');
+  const setEdit = on => { page.classList.toggle('editing', on); btn.classList.toggle('on', on); btn.textContent = on ? '✓ Klaar met indelen' : '⠿ Indeling aanpassen'; };
+  btn.onclick = () => setEdit(!page.classList.contains('editing'));
+  $('layDone').onclick = () => setEdit(false);
+  $('layReset').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); };
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    if (!page.classList.contains('editing')) return;
+    const card = e.target.closest('.row .card'); if (!card) return;
+    drag = card; card.classList.add('dragging'); card.setPointerCapture?.(e.pointerId); e.preventDefault();
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const hits = document.elementsFromPoint(e.clientX, e.clientY);
+    if (hits.includes(drag)) return;  // nog boven het eigen blok: niets verplaatsen
+    const el = hits.find(x => x.matches('.row .card') || x.matches('.row'));
+    if (!el) return;
+    if (el.matches('.row')) { if (drag.parentNode !== el || el.lastElementChild !== drag) el.appendChild(drag); return; }
+    const r = el.getBoundingClientRect();
+    const after = (e.clientY - r.top) / r.height > .5 || ((e.clientX - r.left) / r.width > .5 && e.clientY < r.bottom);
+    el.parentNode.insertBefore(drag, after ? el.nextSibling : el);
+    if (e.clientY > innerHeight - 60) scrollBy(0, 18); else if (e.clientY < 60) scrollBy(0, -18);
+  });
+  const end = () => { if (drag) { drag.classList.remove('dragging'); drag = null; save(); } };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+})();
+if (D.live) setInterval(() => { if (!document.body.classList.contains('editing')) location.reload(); }, 5 * 60 * 1000);  // webpagina op de server: blijft vanzelf bij
 $('foot').textContent = `${D.counts.steps_done} van ${D.counts.steps} roadmapstappen klaar. Dit scherm leest alleen gegevens en ververst na elke productiestap. Zelf verversen: python3 ops/dashboard/build.py --open`;
 }
 </script>
