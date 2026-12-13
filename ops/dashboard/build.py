@@ -571,6 +571,7 @@ def screenshot(html: Path, png: Path, width: int = 1600, static: Path | None = N
             page = browser.new_page(viewport={"width": width, "height": 1000}, device_scale_factor=1)
             page.goto(html.resolve().as_uri())
             page.wait_for_timeout(1500)  # lettertypen laden
+            page.evaluate("document.getElementById('layBtn')?.remove()")  # slepen kan niet in een foto/kopie
             png.parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(png), full_page=True)
             if static:
