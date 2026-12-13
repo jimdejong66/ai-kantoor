@@ -107,6 +107,13 @@ def test_only_jim_can_post_clip():
     assert "Clip-afdeling" in clipping.status_text()
     assert clipping.set_rules(f"{cid} Use #tjr and tag @TJRTrades").startswith("📋")
     assert clipping.set_cta(f"{cid} Watch full episodes on CWE Network").startswith("📣")
+    assert "2 oproepen" in clipping.set_cta(f"{cid} Watch on CWETV | Download CWETV")
+    assert clipping.cta_for("A | B", 1) == "B" and clipping.cta_for("", 3) == ""
+    always, cast = clipping.split_rules("Tag @streamhousela #cwetv. Cast: India Love @indialove, Vegas Ky @vegas_ky")
+    assert always == ["@streamhousela"] and cast == ["@indialove", "@vegas_ky"]
+    moments = clipping.clean_moments([{"start": 0, "end": 25, "hook": "h", "mentions": ["vegas_ky"]}],
+                                     [{"w": "x", "start": 0, "end": 0.4}, {"w": "y", "start": 24, "end": 25}])
+    assert moments[0]["mentions"] == ["@vegas_ky"]
     from ops.media_engine import clip as clipper
     import pathlib
     ass = clipper.captions([{"w": "hi", "start": 0.5, "end": 0.9}], "hook", 0, 25, pathlib.Path(config.DATA) / "t.ass",

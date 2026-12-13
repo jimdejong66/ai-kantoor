@@ -28,7 +28,8 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 - Een Google Drive- of Dropbox-link werkt het best. YouTube blokkeert soms downloads vanaf servers.
 - Regels van de campagne (verplichte hashtags, naam noemen): `/regels <nr> <tekst>`. Hashtags en @-namen komen dan
   vanzelf in de beschrijving, en de Clip-scout houdt er rekening mee.
-- Vraagt de campagne om een oproep (CTA) in beeld: `/cta <nr> <tekst>`, bijv. `/cta 1 Watch full episodes on CWE Network`.
+- Vraagt de campagne om een oproep (CTA) in beeld: `/cta <nr> <tekst>`, bijv. `/cta 1 Watch full episodes on CWE Network`. Meerdere oproepen? Zet er `|` tussen; de clips wisselen ze af.
+- Moet je per clip de juiste persoon taggen: zet in `/regels` na het woord `Cast:` de namen met hun @-account. De @-accounts vóór `Cast:` komen bij elke clip; uit de cast kiest het team per clip wie erin zit (bij twijfel niemand). Je ziet het in Telegram bij "Getagd".
   Die staat dan de laatste 4 seconden van elke clip in beeld en bovenaan de beschrijving.
 - Heel grote bronbestanden (meer dan 8 GB) worden geweigerd, omdat de schijf van de server klein is.
 - Campagne stoppen: `/campagnestop <nr>`.
