@@ -249,7 +249,7 @@ def handle(update: dict) -> None:
                 buttons = [[("✅ Ingediend", f"cl:sub:{item}")]] if msg.startswith("🚀") else None
                 telegram.send(msg, buttons=buttons)
                 if msg.startswith("🚀"):
-                    extra = clipping.post_social(item)
+                    extra = clipping.post_social(item, send=telegram.send)
                     if extra:
                         telegram.send(extra)
             else:
