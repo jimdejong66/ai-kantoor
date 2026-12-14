@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_SECONDS = 60 * 60
+CACHE_VERSION = 2  # ophogen als de berekening verandert, dan telt de oude cache niet meer
 DAYS = 28
 # YPP-eisen (blog.youtube): volledig 1.000 abonnees + 4.000 uur, vanaf 1 feb 2027 8.000 uur; lage instap 500 + 3.000 uur
 YPP_LOW = {"subs": 500, "hours": 3000}
@@ -50,9 +51,10 @@ def snapshot(rows: list[dict], today: dt.date) -> dict[str, dict[str, int]]:
     return hist
 
 
-def deltas(hist: dict, key: str, dates: list[str]) -> list[int | None]:
-    """Weergaven per dag = totaal van die dag min totaal van de dag ervoor (None als er geen meting is)."""
-    out, prev = [], None
+def deltas(hist: dict, key: str, dates: list[str], from_zero: bool = False) -> list[int | None]:
+    """Weergaven per dag = totaal van die dag min totaal van de dag ervoor (None als er geen meting is).
+    from_zero: nieuw account zonder eerdere meting -> de eerste meting telt helemaal mee op die dag."""
+    out, prev = [], (0 if from_zero else None)
     for d in sorted(hist):
         if d < dates[0]:
             prev = hist[d].get(key, prev)
@@ -89,8 +91,17 @@ def collect(view_rows: list[dict], today: dt.date) -> dict:
             print(f"Views per dag {name} niet opgehaald: {e}", file=sys.stderr)
             notes.append(f"{name}: nu niet op te halen ({type(e).__name__})")
     hist = snapshot(view_rows, today)
+    # YouTube Analytics loopt ~2 dagen achter; voor de clips (pas sinds 13 dec online) vullen we de
+    # laatste dagen aan met het verschil in totaalstand, zodat de lijn niet op 0 blijft hangen.
+    clip_live = deltas(hist, "Clipping|YouTube", dates, from_zero=True)
+    if any(v is not None for v in clip_live):
+        clip = next((s for s in series if s["name"] == "Clips YouTube"), None)
+        if clip is None:
+            clip = {"name": "Clips YouTube", "values": [None] * len(dates), "lag": True}
+            series.append(clip)
+        clip["values"] = [a if a else (b if b is not None else a) for a, b in zip(clip["values"], clip_live)]
     for where in ("Instagram", "TikTok"):
-        vals = deltas(hist, f"Clipping|{where}", dates)
+        vals = deltas(hist, f"Clipping|{where}", dates, from_zero=True)
         if any(r["where"] == where and r.get("views") is not None for r in view_rows):
             series.append({"name": where, "values": vals, "lag": False})
     if not config.mock("youtube"):
@@ -122,7 +133,7 @@ def load(view_rows: list[dict]) -> dict:
     old = {}
     try:
         old = json.loads(cache.read_text())
-        if time.time() - old["at"] < CACHE_SECONDS:
+        if time.time() - old["at"] < CACHE_SECONDS and old.get("v") == CACHE_VERSION:
             return old
     except (OSError, ValueError, KeyError):
         pass
@@ -139,7 +150,7 @@ def load(view_rows: list[dict]) -> dict:
         if s["name"] not in have and s["name"] not in ("Instagram", "TikTok"):
             by_date = dict(zip(old.get("dates", []), s["values"]))
             new["series"].append({**s, "values": [by_date.get(d) for d in new["dates"]], "stale_at": old.get("at")})
-    new["at"] = time.time()
+    new["at"], new["v"] = time.time(), CACHE_VERSION
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(new))
