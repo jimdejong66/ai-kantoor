@@ -9,7 +9,7 @@ import json
 import time
 
 from ops.integrations import telegram, youtube
-from ops.workflows import config, costs, db
+from ops.workflows import config, costs, db, pinned
 
 HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
@@ -243,19 +243,30 @@ def handle(update: dict) -> None:
         if kind == "cl":
             from ops.workflows import clipping
             item = int(video_id or 0)
+            m = q.get("message") or {}
+            if m.get("message_id"):  # the message with the button becomes this clip's card (also for older clips)
+                clipping.card_set(item, msg=m["message_id"], media=bool(m.get("video") or m.get("photo")))
             if decision == "ok":
                 telegram.answer_callback(q["id"], "Bezig met plaatsen…")
+                clipping.card_set(item, note="")
                 msg = clipping.post(item)
-                buttons = [[("✅ Ingediend", f"cl:sub:{item}")]] if msg.startswith("🚀") else None
-                telegram.send(msg, buttons=buttons)
-                if msg.startswith("🚀"):
-                    extra = clipping.post_social(item, send=telegram.send)
-                    if extra:
-                        telegram.send(extra)
+                if not msg.startswith("🚀"):
+                    clipping.card_set(item, note=msg[:200])
+                    if not clipping.refresh_card(item):
+                        telegram.send(msg)
+                else:
+                    on_card = clipping.refresh_card(item)
+                    extra = clipping.post_social(item, on_change=lambda: clipping.refresh_card(item))
+                    if not on_card:  # no card to edit (e.g. test or very old message): send the old way
+                        telegram.send(msg, buttons=[[("✅ Ingediend", f"cl:sub:{item}")]])
+                        if extra:
+                            telegram.send(extra)
             else:
                 msg = clipping.skip(item) if decision == "no" else clipping.submitted(item) if decision == "sub" else "?"
                 telegram.answer_callback(q["id"], msg[:190])
-                telegram.send(msg)
+                if not clipping.refresh_card(item):
+                    telegram.send(msg)
+            pinned.refresh()
             return
         if kind == "g3":
             msg = (approve(video_id) if decision == "ok" else approve(video_id, today=True) if decision == "today"

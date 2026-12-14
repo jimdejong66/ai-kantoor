@@ -18,12 +18,73 @@ def _call(method: str, files=None, **params):
     return r.json()
 
 
-def send(text: str, buttons: list[list[tuple[str, str]]] | None = None) -> None:
-    params = {"chat_id": config.TELEGRAM_OWNER_CHAT_ID, "text": text[:4000]}
+LONG = 700  # longer messages: first lines visible, the rest folded away (tap to read all)
+
+
+def _markup(buttons):
+    return json.dumps({"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons or []]})
+
+
+def _msg_id(res) -> int | None:
+    r = (res or {}).get("result")
+    return r.get("message_id") if isinstance(r, dict) else None
+
+
+def esc(s: str) -> str:
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def fold(text: str, head_max: int = 320) -> str:
+    """Long text -> HTML: the first lines stay visible, the rest sits in a folded quote (Telegram: tap to open)."""
+    text = text.strip()
+    cut = text.rfind("\n", 0, head_max)
+    if cut < 40:
+        cut = text.rfind(" ", 0, head_max)
+    head, body = text[:cut].strip(), text[cut:].strip()
+    body_html = esc(body)
+    room = 4000 - len(esc(head)) - 60
+    if len(body_html) > room:
+        body_html = body_html[:room].rsplit("\n", 1)[0] + "\n… (de rest staat op het dashboard)"
+    return f"{esc(head)}\n<blockquote expandable>{body_html}</blockquote>"
+
+
+def send(text: str, buttons: list[list[tuple[str, str]]] | None = None, html: bool = False, silent: bool = False) -> int | None:
+    """Send a message to Jim; returns its message id (for editing later). Long plain text is folded."""
+    if not html and len(text) > LONG:
+        text, html = fold(text), True
+    params = {"chat_id": config.TELEGRAM_OWNER_CHAT_ID, "text": text[:4096] if html else text[:4000]}
+    if html:
+        params["parse_mode"] = "HTML"
+        params["link_preview_options"] = json.dumps({"is_disabled": True})
+    if silent:
+        params["disable_notification"] = "true"
     if buttons:
-        params["reply_markup"] = json.dumps({"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row]
-                                                                 for row in buttons]})
-    _call("sendMessage", **params)
+        params["reply_markup"] = _markup(buttons)
+    return _msg_id(_call("sendMessage", **params))
+
+
+def edit(message_id: int, text: str, buttons=None, html: bool = True, caption: bool = False) -> bool:
+    """Change a message that was sent before (no new notification). caption=True for a video/photo message."""
+    if not message_id:
+        return False
+    params = {"chat_id": config.TELEGRAM_OWNER_CHAT_ID, "message_id": message_id,
+              "reply_markup": _markup(buttons)}
+    if caption:
+        params["caption"] = text if html else text[:1024]  # HTML: caller keeps it short; slicing would break tags
+    else:
+        params["text"] = text if html else text[:4096]
+        params["link_preview_options"] = json.dumps({"is_disabled": True})
+    if html:
+        params["parse_mode"] = "HTML"
+    try:
+        _call("editMessageCaption" if caption else "editMessageText", **params)
+        return True
+    except requests.HTTPError as e:  # 'message is not modified' counts as fine
+        return "not modified" in (getattr(e.response, "text", "") or "")
+
+
+def pin(message_id: int) -> None:
+    _call("pinChatMessage", chat_id=config.TELEGRAM_OWNER_CHAT_ID, message_id=message_id, disable_notification="true")
 
 
 def send_photo(path: Path, caption: str = "") -> None:
@@ -33,12 +94,15 @@ def send_photo(path: Path, caption: str = "") -> None:
         _call("sendPhoto", files={"photo": f}, chat_id=config.TELEGRAM_OWNER_CHAT_ID, caption=caption[:1000])
 
 
-def send_video(path: Path, caption: str = "") -> None:
-    """Telegram bots can send files up to 50 MB; used for the shorts preview."""
+def send_video(path: Path, caption: str = "", buttons=None, html: bool = False) -> int | None:
+    """Telegram bots can send files up to 50 MB; used for the shorts preview and the clip cards."""
     if path.stat().st_size > 49 * 1024 * 1024:
         return send(f"(bestand te groot voor Telegram: {path.name})")
+    extra = {"reply_markup": _markup(buttons)} if buttons else {}
+    if html:
+        extra["parse_mode"] = "HTML"
     if config.mock("telegram"):
-        return _call("sendVideo", caption=caption, video=str(path))
+        return _msg_id(_call("sendVideo", caption=caption, video=str(path), **extra))
     # Pass the real size: without it some Telegram apps show a 9:16 short stretched to a wide frame.
     import subprocess
     try:
@@ -48,8 +112,8 @@ def send_video(path: Path, caption: str = "") -> None:
     except Exception:
         w, h = 1080, 1920
     with open(path, "rb") as f:
-        _call("sendVideo", files={"video": f}, chat_id=config.TELEGRAM_OWNER_CHAT_ID, caption=caption[:1000],
-              width=w, height=h, supports_streaming="true")
+        return _msg_id(_call("sendVideo", files={"video": f}, chat_id=config.TELEGRAM_OWNER_CHAT_ID, caption=caption[:1024],
+                             width=w, height=h, supports_streaming="true", **extra))
 
 
 def send_document(path: Path, caption: str = "") -> None:
