@@ -577,6 +577,16 @@ def alerts(db: dict) -> list[dict]:
             out.append({"kind": "anthropic_empty", "text": "Claude API-tegoed is op: video's lopen vast.",
                         "action": "Waardeer op via console.anthropic.com/settings/billing en stuur daarna /opnieuw in Telegram.",
                         "url": "https://console.anthropic.com/settings/billing", "since": last})
+    if not out:
+        try:
+            from ops.workflows import apicredit
+            st = apicredit.status(db["costs"])
+            if apicredit.low(st):
+                out.append({"kind": "anthropic_low", "text": f"Claude API-tegoed bijna op: nog ± ${st['usd']:.2f}, {apicredit.summary(st)}.",
+                            "action": "Waardeer op en stuur daarna /tegoed <nieuw saldo> in Telegram.",
+                            "url": apicredit.BILLING_URL, "since": None})
+        except Exception as e:
+            print(f"Tegoedvoorspelling mislukt: {e}", file=sys.stderr)
     return out
 
 

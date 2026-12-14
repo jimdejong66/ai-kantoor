@@ -271,6 +271,31 @@ def test_writer_model_test_picks_only_the_next_video():
         config.TEST_WRITER_UNTIL = old
 
 
+def test_api_credit_days_left_and_warning():
+    import datetime as dt
+    from ops.workflows import apicredit, config, db
+    now = dt.datetime(2026, 12, 14, 20, 0)
+    per_eur = config.USD_TO_EUR * config.VAT  # $1 in euro incl. btw
+    with db.connect() as con:
+        for d in range(8):  # $2 per day for over a week, plus a mock call that must not count
+            at = (now - dt.timedelta(days=d, hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+            con.execute("INSERT INTO costs(service, units, cost_eur_incl_vat, at) VALUES ('anthropic', ?, ?, ?)",
+                        ("writer claude-sonnet-5-5 out=1", 2 * per_eur, at))
+        con.execute("INSERT INTO costs(service, units, cost_eur_incl_vat, at) VALUES ('anthropic', 'mock x', 5, ?)",
+                    (now.strftime("%Y-%m-%d %H:%M:%S"),))
+    assert apicredit.status(now=now)["usd"] is None and "/tegoed" in apicredit.set_text("")
+    apicredit._save({"usd": 30.0, "at": "2026-12-14 12:00:00", "warned": False})
+    st = apicredit.status(now=now)
+    assert abs(st["per_day"] - 2.0) < 0.01 and abs(st["usd"] - 28.0) < 0.01 and 13 < st["days"] < 15, st
+    assert "± 14 dagen" in apicredit.summary(st) and not apicredit.low(st)
+    apicredit._save({"usd": 10.0, "at": now.strftime("%Y-%m-%d %H:%M:%S"), "warned": False})
+    sent = []
+    assert apicredit.check_warn(send=sent.append) and "bijna op" in sent[0]
+    assert not apicredit.check_warn(send=sent.append) and len(sent) == 1  # maar één keer per saldo
+    assert "opgeslagen" in apicredit.set_text(" $25,50")
+    assert apicredit.saved()["usd"] == 25.5 and not apicredit.saved()["warned"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
