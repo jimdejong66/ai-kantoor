@@ -443,10 +443,10 @@ const SCOL = {'Made or Broke': '#338ced', 'Clips YouTube': '#e76624', 'Instagram
 const hasDaily = G.series.some(se => se.values.some(v => v != null));
 const dLabel = d => new Date(d + 'T12:00:00Z').toLocaleDateString('nl-NL', {day: 'numeric', month: 'short'});
 $('views').innerHTML = `<div class="vgrid"><div>
-  <h4 class="psub">Per dag, laatste ${G.dates.length || 28} dagen</h4>
+  <h4 class="psub">Totaal per plek, laatste ${G.dates.length || 28} dagen</h4>
   ${hasDaily ? `<div class="lg">${G.series.map(se => `<span><i style="background:${SCOL[se.name] || '#8ea4aa'}"></i>${esc(se.name)}</span>`).join('')}</div>
-    <svg class="chart" id="vchart" viewBox="0 0 640 230" role="img" aria-label="Weergaven per dag per platform"></svg>
-    <p class="note">YouTube-cijfers lopen ± 2 dagen achter; de laatste dagen van de clips vult het dashboard zelf aan. Bij Instagram en TikTok telt de eerste dag alles tot dan toe mee.${(G.notes || []).length ? ' ' + G.notes.map(esc).join(' · ') : ''}</p>`
+    <svg class="chart" id="vchart" viewBox="0 0 640 230" role="img" aria-label="Totaal weergaven per plek, per dag opgeteld"></svg>
+    <p class="note">Elke lijn is het totaal tot en met die dag; het eindpunt is precies het getal rechts. Hoe steiler de lijn, hoe meer weergaven die dag.${(G.notes || []).length ? ' ' + G.notes.map(esc).join(' · ') : ''}</p>`
   : `<p class="empty">De grafiek vult zich zodra er dagcijfers zijn.${(G.notes || []).length ? '<br><small>' + G.notes.map(esc).join(' · ') + '</small>' : ''}</p>`}
   </div><div>${vTotals}</div></div>`;
 
@@ -489,7 +489,8 @@ if (hasDaily) {
   const ser = G.series.map(se => ({...se, color: SCOL[se.name] || '#8ea4aa'}));
   lineChart($('vchart'), G.dates, ser, {fmt: v => vInt(v), xl: i => dLabel(G.dates[i]),
     endText: (se, v) => se.name.split(' ')[0] + ' ' + vInt(v),
-    tip: i => `<b>${esc(dLabel(G.dates[i]))}</b>` + ser.map(se => `<br><span style="color:${se.color}">━</span> ${esc(se.name)}: ${se.values[i] == null ? 'nog geen cijfer' : vInt(se.values[i])}`).join('')});
+    tip: i => `<b>${esc(dLabel(G.dates[i]))}</b>` + ser.map(se => { const v = se.values[i], p = i ? se.values[i - 1] : null;
+      return `<br><span style="color:${se.color}">━</span> ${esc(se.name)}: ${v == null ? 'nog geen cijfer' : vInt(v) + ' totaal' + (p != null ? ` (+${vInt(v - p)} die dag)` : '')}`; }).join('')});
 }
 
 $('agenda').innerHTML = (D.agenda && D.agenda.length ? D.agenda.slice(0, 10).map(a => `<div class="ag${a.overdue ? ' late' : ''}"><span class="box"></span>
@@ -497,13 +498,15 @@ $('agenda').innerHTML = (D.agenda && D.agenda.length ? D.agenda.slice(0, 10).map
   : '<p class="empty">Niets op je checklist.</p>') + '<p class="note">Via Telegram: /agenda &lt;punt&gt; toevoegen · /afgerond &lt;nr&gt; afvinken</p>';
 
 const K = D.clipping || {campaigns: []};
+const clipRows = (D.views && D.views.rows || []).filter(r => r.name === 'Clipping' && r.views != null);
+const clipViews = clipRows.length ? clipRows.reduce((a, r) => a + r.views, 0) : K.views;
 const nlInt = n => Number(n || 0).toLocaleString('nl-NL');
 $('clipping').innerHTML = !K.campaigns.length
   ? `<p class="empty">Nog geen campagne. Doe mee aan een campagne op Whop en stuur in Telegram:<br><b>/campagne</b> Whop-link video-link $-per-1000</p>
      <p class="note">${K.channel_linked ? 'Clipkanaal gekoppeld.' : 'Clipkanaal nog niet gekoppeld: /koppelclips in Telegram.'} Max ${K.per_day ?? 3} clips per dag, test van ${K.test_days ?? 14} dagen.</p>`
   : `<p class="note" style="margin:0 0 8px">${K.paused ? '⏸️ Gepauzeerd na de test · /clipsdoor' : K.test_day ? `Testdag ${K.test_day} van ${K.test_days}` : 'Test start bij de eerste geplaatste clip'}
        · ${K.channel_linked ? 'clipkanaal gekoppeld' : '<span style="color:var(--warm)">clipkanaal nog niet gekoppeld</span>'}</p>
-     <div class="tiles">${[[K.posted, 'Clips online'], [nlInt(K.views), 'Views'], [eur(K.expected_eur), 'Verwachte opbrengst'], [K.waiting, 'Wacht op jou']]
+     <div class="tiles">${[[K.posted, 'Clips online'], [nlInt(clipViews), 'Views (alle platforms)'], [eur(K.expected_eur), 'Verwachte opbrengst'], [K.waiting, 'Wacht op jou']]
        .map(([n, l]) => `<div class="tile"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('')}</div>
      <p class="note">Vandaag ${K.today} van ${K.per_day} clips · ${K.planned} momenten klaar om te knippen · ingediend op Whop: ${K.submitted}</p>
      <h4 class="psub">Campagnes</h4>${K.campaigns.map(c => `<div class="camp"><span>${c.active ? '' : '⏹️ '}${esc(c.name)}<small>$${Number(c.cpm).toFixed(2)} per 1000 views${c.failed ? ` · ${c.failed} video mislukt` : ''}</small></span>
@@ -546,7 +549,7 @@ if (daily.length) {
 const P = D.pipeline || {stages: [], failed: [], stock: 0};
 const Y = (D.growth || {}).ypp;
 const waitN = D.waiting.length + (K.waiting || 0);
-const last7 = hasDaily ? G.series.reduce((a, se) => a + se.values.filter(v => v != null).slice(-7).reduce((b, v) => b + v, 0), 0) : null;
+const last7 = hasDaily && G.last7 != null ? G.last7 : null;
 const goalsOk = D.goals.filter(g => g.have >= g.need).length;
 $('kpis').innerHTML = [
   {n: waitN, l: 'Wacht op jou', s: waitN ? 'Beslis in Telegram' : 'Niets te doen', cls: waitN ? 'hot' : 'ok'},
