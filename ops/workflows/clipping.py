@@ -295,8 +295,11 @@ def post_social(item_id: int) -> str:
         try:
             pid = tiktok.send_draft(path)
             _x("UPDATE clip_items SET tt_publish_id = ? WHERE id = ?", (pid, item_id))
-            lines.append("🎵 TikTok: de clip staat als concept in je TikTok-app (meldingen → inbox). "
-                         "Plak deze tekst erbij, zet ook een story met de QR-code, en plaats hem:")
+            problem = tiktok.draft_status(pid)
+            if problem:
+                lines.append(f"⚠️ TikTok: {problem[:200]}")
+            lines.append("🎵 TikTok: open de TikTok-app → Inbox → meldingen (niet Concepten) en tik op de melding "
+                         "'je video is klaar'. Plak deze tekst erbij, zet ook een story met de QR-code, en plaats hem:")
             lines.append(caption)
         except Exception as e:
             lines.append(f"⚠️ TikTok lukte niet: {str(e)[:160]}")

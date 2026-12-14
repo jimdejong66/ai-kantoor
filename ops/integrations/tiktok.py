@@ -105,3 +105,25 @@ def send_draft(path: Path) -> str:
     if up.status_code >= 400:
         raise RuntimeError(f"uploaden naar TikTok mislukte ({up.status_code})")
     return data["publish_id"]
+
+
+def draft_status(publish_id: str, wait_s: int = 90) -> str:
+    """Wait until TikTok has processed the upload. Returns '' when it is in Jim's inbox, otherwise the reason."""
+    if config.mock("tiktok") or publish_id == "MOCK":
+        return ""
+    import time
+    deadline, status = time.time() + wait_s, ""
+    while time.time() < deadline:
+        r = requests.post(f"{API}/post/publish/status/fetch/", timeout=30, json={"publish_id": publish_id},
+                          headers={"Authorization": f"Bearer {_access()}", "Content-Type": "application/json; charset=UTF-8"})
+        body = r.json() if r.content else {}
+        data = body.get("data") or {}
+        status = data.get("status", "")
+        if status == "SEND_TO_USER_INBOX" or status == "PUBLISH_COMPLETE":
+            return ""
+        if status == "FAILED":
+            return f"TikTok kon de video niet verwerken ({data.get('fail_reason') or 'geen reden'})"
+        if r.status_code >= 400:
+            return f"status opvragen mislukte: {(body.get('error') or {}).get('message') or r.status_code}"
+        time.sleep(6)
+    return f"TikTok is na {wait_s} s nog bezig ({status or 'onbekend'}); kijk over een paar minuten in je meldingen"
