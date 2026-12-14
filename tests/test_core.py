@@ -204,7 +204,7 @@ def test_clip_growth_plan():
     assert hits == {iid: 1234}
     assert clipping.set_frame("breed").startswith("🖼️") and clipping.frame_mode() == "fit"
     clipping.set_frame("vol")
-    assert clipping.frame_mode() == "fill" and config.CLIPS_PER_DAY == 5
+    assert clipping.frame_mode() == "fill" and config.CLIPS_PER_DAY == 3
     from ops.workflows import pinned
     clipping._x("UPDATE clip_items SET status = 'skipped' WHERE status = 'awaiting_jim'")
     assert pinned.buttons() == []

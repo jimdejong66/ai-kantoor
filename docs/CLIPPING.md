@@ -95,6 +95,7 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 
 ## YouTube blokkeert de server (cookies, 14 dec 2026)
 YouTube vraagt servers in datacenters om in te loggen. Daarom stuur je één keer je YouTube-cookies:
+0. Belangrijk: exporteer in een **incognitovenster** en sluit dat direct daarna. In een gewoon venster vernieuwt YouTube de cookies terwijl je surft, waardoor de kopie ongeldig wordt ("The page needs to be reloaded").
 1. Installeer in Chrome de extensie [Get cookies.txt LOCALLY](https://chromewebstore.google.com/search/get%20cookies.txt%20locally).
 2. Open [youtube.com](https://www.youtube.com) en log in met het **kantooraccount** (niet je eigen hoofdaccount).
 3. Klik op het extensie-icoon en kies **Export**. Er komt een bestand `www.youtube.com_cookies.txt` in Downloads.

@@ -120,7 +120,8 @@ PUBLISH_HOUR_UTC = int(os.environ.get("PUBLISH_HOUR_UTC", "15"))
 # Claude choosing the moments costs money, with its own small monthly cap inside the €90 stop.
 YOUTUBE_CLIPS_TOKEN_FILE = os.environ.get("YOUTUBE_CLIPS_TOKEN_FILE", str(ROOT / "secrets" / "youtube_clips_token.json"))
 CLIP_MONTHLY_CAP_EUR = float(os.environ.get("CLIP_MONTHLY_CAP_EUR", "5"))
-CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "5"))  # clips offered to Jim per day (14 Dec: 3 -> 5, growth plan)
+CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "3"))  # clips offered to Jim per day (14 Dec evening: back to 3, saves costs)
+CLIP_PICK_MODEL = os.environ.get("CLIP_PICK_MODEL", MODEL_CHECKER)  # Haiku chooses clip moments (cheaper, Jim 14 Dec)
 CLIP_MOMENTS_PER_SOURCE = int(os.environ.get("CLIP_MOMENTS_PER_SOURCE", "10"))  # chosen once, rendered over the days
 CLIP_MIN_S = float(os.environ.get("CLIP_MIN_S", "15"))  # viral clips are mostly 15-40 s
 CLIP_MAX_S = float(os.environ.get("CLIP_MAX_S", "45"))

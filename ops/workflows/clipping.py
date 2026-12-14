@@ -250,8 +250,8 @@ def save_youtube_cookies(raw: bytes) -> str:
     f.write_text(text)
     f.chmod(0o600)
     ensure_schema()
-    n = _q("SELECT COUNT(*) FROM clip_sources WHERE status = 'failed' AND error LIKE '%YouTube blokkeert%'")[0][0]
-    _x("UPDATE clip_sources SET status = 'queued', error = NULL WHERE status = 'failed' AND error LIKE '%YouTube blokkeert%'")
+    n = _q("SELECT COUNT(*) FROM clip_sources WHERE status = 'failed' AND (error LIKE '%YouTube blokkeert%' OR error LIKE '%reloaded%')")[0][0]
+    _x("UPDATE clip_sources SET status = 'queued', error = NULL WHERE status = 'failed' AND (error LIKE '%YouTube blokkeert%' OR error LIKE '%reloaded%')")
     return ("🍪 YouTube-cookies opgeslagen (alleen op de server). " +
             (f"{n} geblokkeerde video('s) gaan opnieuw in de rij; binnen 20 min begint het downloaden." if n else
              "Nieuwe YouTube-bronnen gebruiken ze vanaf nu."))
@@ -741,8 +741,8 @@ def pick(words: list[dict], campaign: str, rules: str = "") -> list[dict]:
     text = clipsource.transcript_text(words)[:120000]  # ~90 min of speech; keeps the request small
     answer = llm.ask_json("clip-scout", "clipping", context.prompt(
         "clip_pick", campaign=campaign + (f"\nCampaign rules (follow them): {rules}" if rules else ""), n=config.CLIP_MOMENTS_PER_SOURCE, min_s=int(config.CLIP_MIN_S),
-        max_s=int(config.CLIP_MAX_S), transcript=text), model=config.MODEL_WRITER, max_tokens=7000,
-        estimate_eur=0.25, service="clipping")
+        max_s=int(config.CLIP_MAX_S), transcript=text), model=config.CLIP_PICK_MODEL, max_tokens=7000,
+        estimate_eur=0.08, service="clipping")
     if isinstance(answer, dict):
         answer = answer.get("clips") or answer.get("moments") or []
     return clean_moments(answer, words)
