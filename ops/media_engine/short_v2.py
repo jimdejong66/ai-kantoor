@@ -306,9 +306,12 @@ def _captions_at(d, words, t, y):
 
 
 def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None = None, total: float | None = None,
-           hook: str = "", outro: str = ""):
-    """scenes: [{start, end, layout: split|office|full|closeup, kind, ...}]; words: [{w, start, end, key?, pose?}]."""
+           hook: str = "", outro: str = "", bare: bool = False):
+    """scenes: [{start, end, layout: split|office|full|closeup|fullimg|fitimg, kind, ...}]; words: [{w, start, end, key?, pose?}].
+    bare=True: pictures only, no captions/hook/outro (the clip style adds those afterwards, see pictures())."""
     total = total or max(words[-1]["end"], scenes[-1]["end"]) + 0.6
+    if bare:
+        hook = outro = ""
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
            "-r", str(FPS), "-i", "-"]
     if audio:
@@ -326,7 +329,11 @@ def render(scenes: list[dict], words: list[dict], out: Path, audio: Path | None 
         cur = max((i for i, w in enumerate(words) if w["start"] <= t), default=0)
         pose = pose_for.get(cur, 0)
         layout = sc.get("layout", "split")
-        if layout == "fullimg":
+        if bare and layout == "fitimg":
+            frame = _fit_image(sc["path"], lt, dur)
+        elif bare:
+            frame = _full_image(sc["path"], lt, dur)
+        elif layout == "fullimg":
             frame = _full_image(sc["path"], lt, dur)
             _captions_at(ImageDraw.Draw(frame), words, t, 1500)
         elif layout == "office":
@@ -405,6 +412,45 @@ def _full_image(path, lt, dur):
         ch = cw * H / W
     cx, cy = src.width / 2, src.height / 2
     return src.crop((int(cx - cw / 2), int(cy - ch / 2), int(cx + cw / 2), int(cy + ch / 2))).resize((W, H))
+
+
+_FIT = {}
+
+
+def _fit_image(path, lt, dur):
+    """A chart or map (16:9, with text) shown whole on a dark blurred copy of itself, slow push-in."""
+    if path not in _FIT:
+        _FIT.clear()
+        src = _load(path)
+        ch = src.height
+        cw = ch * W // H
+        bg = src.crop(((src.width - cw) // 2, 0, (src.width + cw) // 2, ch)).resize((W // 4, H // 4))
+        bg = bg.filter(ImageFilter.GaussianBlur(8)).resize((W, H)).point(lambda v: int(v * 0.55))
+        fg = src.resize((W, round(src.height * W / src.width)))
+        _FIT[path] = (bg, fg)
+    bg, fg = _FIT[path]
+    z = 1.0 + 0.05 * (lt / dur)
+    frame = bg.copy()
+    f = fg.resize((round(fg.width * z), round(fg.height * z)))
+    frame.paste(f, ((W - f.width) // 2, (H - f.height) // 2 - 120))
+    return frame
+
+
+def pictures(words: list[dict], stills: list[Path], kinds: list[str], audio: Path, out: Path,
+             shot_s: float = 2.5) -> Path:
+    """Clip-style base (Jim, 14 Dec 2026): only the video's own pictures, full screen, a cut every ~shot_s seconds.
+    AI images fill the screen; charts and maps are shown whole. Captions and hook are added by clip.render."""
+    pics = [(p, k) for p, k in zip(stills, kinds) if Path(p).exists()]
+    if not pics:
+        raise ValueError("geen beelden voor de short")
+    total = words[-1]["end"] + 0.5
+    scenes, t, k = [], 0.0, 0
+    while t < total:
+        end = min(total, t + shot_s)
+        p, kind = pics[k % len(pics)]
+        scenes.append(dict(start=t, end=end, layout="fullimg" if kind == "image" else "fitimg", path=p))
+        t, k = end, k + 1
+    return render(scenes, words, out, audio=audio, total=total, bare=True)
 
 
 def _is_key(word: str, prev: str) -> bool:

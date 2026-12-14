@@ -162,6 +162,14 @@ def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: f
     t1 = min(timings[b]["end"] + 0.4, t0 + max_seconds)
     words = [w for t in timings[a:b + 1] for w in t["words"] if w["start"] < t1]
     style = style or config.SHORT_STYLE
+    if style == "clip" and stills and words:
+        try:
+            return _clip_short(main, t0, t1, words, spec, out, story_images or stills[a:b + 1],
+                               ["image"] * len(story_images) if story_images else (kinds or ["image"] * len(stills))[a:b + 1])
+        except Exception as e:  # never lose a short over the new style
+            print(f"clip-style short failed, using v2 style: {e}")
+            _log_fallback(out, "clip", e)
+            style = "v2"
     if style == "story" and story_images and words:
         try:
             from ops.media_engine import short_story
@@ -196,6 +204,34 @@ def short(main: Path, timings: list[dict], spec: dict, out: Path, max_seconds: f
           f"eq=brightness=-0.12[bg];[b]scale={SW}:-2[fg];[bg][fg]overlay=0:(H-h)/2-80,ass={ass.name}[v]")
     ff("-ss", f"{t0:.2f}", "-to", f"{t1:.2f}", "-i", str(main.resolve()), "-filter_complex", vf, "-map", "[v]", "-map", "0:a",
        *ENC, "-c:a", "aac", "-b:a", "160k", str(out.resolve()), cwd=out.parent)
+    return out
+
+
+def _clip_short(main: Path, t0: float, t1: float, words: list[dict], spec: dict, out: Path,
+                pics: list[Path], kinds: list[str]) -> Path:
+    """Shorts in the clip style (Jim, 14 Dec 2026): the video's own pictures full screen, ONE big yellow word at a
+    time, the hook in a white box on top for the whole short, and "full story" in the last seconds.
+    Reuses the clipping code (clip.render); no extra AI calls."""
+    from ops.media_engine import clip, short_v2
+    audio, raw = out.with_suffix(".m4a"), out.with_name(out.stem + "_raw.mp4")
+    ff("-ss", f"{t0:.2f}", "-to", f"{t1:.2f}", "-i", str(main.resolve()), "-vn", "-c:a", "aac", "-b:a", "192k",
+       str(audio.resolve()))
+    rel = [dict(w=w["w"], start=w["start"] - t0, end=w["end"] - t0) for w in words]
+    try:
+        short_v2.pictures(rel, pics, kinds, audio, raw)
+        dur = duration(raw)
+        punch, prev = [], ""
+        for w in rel:  # numbers and names are shown a size bigger (same rule as the v2 keywords)
+            if short_v2._is_key(w["w"], prev):
+                punch.append(w["w"])
+            prev = w["w"]
+        verdict = str(spec.get("verdict", "")).upper()
+        labels = [dict(at=max(0.0, dur - 4.0), text=verdict)] if verdict in ("MADE", "BROKE") else []
+        clip.render(raw, 0.0, dur, rel, spec.get("hook", ""), out, cta=_outro(spec), emphasis=punch, labels=labels)
+    finally:
+        audio.unlink(missing_ok=True)
+        raw.unlink(missing_ok=True)
+        out.with_suffix(".ass").unlink(missing_ok=True)
     return out
 
 

@@ -107,7 +107,7 @@ MAX_AI_IMAGES = int(os.environ.get("MAX_AI_IMAGES", "32"))
 IMAGE_GEN_SIZE = (1024, 576)  # <= 1 MP, billed as 1 MP; upscaled locally to 1080p
 VIDEO_SIZE = (1920, 1080)
 SHORT_SIZE = (1080, 1920)
-SHORT_STYLE = os.environ.get("SHORT_STYLE", "v2")  # v2 = switching shots + robot narrator; classic = old look
+SHORT_STYLE = os.environ.get("SHORT_STYLE", "clip")  # clip = clip-account look (14 Dec); v2 = robot narrator; classic = old look
 SHOT_SECONDS = 7.0  # a new visual every 6-8 s
 FONT = os.environ.get("FONT_PATH", "")
 
