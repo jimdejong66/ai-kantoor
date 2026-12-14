@@ -22,7 +22,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n"
         "\nClip-afdeling (apart clipkanaal):\n/campagne <campagnelink> <video-link> <$ per 1000> – nieuwe campagne\n"
         "/bron <nr> <link> [vanaf u:mm:ss] – extra video voor een campagne (vanaf = alleen dat stuk gebruiken)\n/regels <nr> <tekst> – regels van de campagne (hashtags e.d.)\n/cta <nr> <tekst> – oproep in beeld aan het eind van elke clip (meerdere: zet | ertussen)\n/clips – stand van de clips\n"
-        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/koppelinsta <token> – Instagram-clipaccount koppelen\n/insta – laatste clip opnieuw naar Instagram\n/weergaven tiktok <aantal> instagram <aantal> – totaal weergaven doorgeven voor het dashboard\n/tiktok – waar is de laatste clip op TikTok? (/tiktok alles = alle clips van de laatste 3 dagen nalopen en zo nodig opnieuw sturen)\n/tiktokapp <key> <secret> en /koppeltiktok – TikTok koppelen\n/plaatsalles – alle wachtende clips in één keer plaatsen\n/clipbeeld vol|breed – clips vullen het scherm of tonen het hele beeld\n/clipsdoor – doorgaan na de test\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard (alleen-lezen sleutel)\n/tegoed <saldo> – Claude API-saldo doorgeven na opwaarderen (dan zie je hoelang het nog meegaat)\n\n"
+        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/koppelinsta <token> – Instagram-clipaccount koppelen\n/insta – laatste clip opnieuw naar Instagram\n/weergaven tiktok <aantal> instagram <aantal> – totaal weergaven doorgeven voor het dashboard\n/tiktok – waar is de laatste clip op TikTok? (/tiktok alles = alle clips van de laatste 3 dagen nalopen en zo nodig opnieuw sturen)\n/tiktokapp <key> <secret> en /koppeltiktok – TikTok koppelen\n/plaatsalles – alle wachtende clips in één keer plaatsen\n/clipbeeld vol|breed – clips vullen het scherm of tonen het hele beeld\n/ytcookies – stuur cookies.txt met dit bijschrift als YouTube de server blokkeert\n/clipsdoor – doorgaan na de test\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard (alleen-lezen sleutel)\n/tegoed <saldo> – Claude API-saldo doorgeven na opwaarderen (dan zie je hoelang het nog meegaat)\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -296,6 +296,17 @@ def handle(update: dict) -> None:
                    else reject(video_id) if decision == "no" else "?")
             telegram.answer_callback(q["id"], msg[:190])
             telegram.send(msg)
+        return
+    doc = (update.get("message") or {}).get("document")
+    if doc and "ytcookies" in ((update["message"].get("caption") or "") + (doc.get("file_name") or "")).lower() \
+            or doc and (doc.get("file_name") or "").lower().endswith("cookies.txt"):
+        from ops.workflows import clipping
+        tmp = config.DATA / "ytcookies_upload.txt"
+        try:
+            telegram.download_file(doc["file_id"], tmp)
+            telegram.send(clipping.save_youtube_cookies(tmp.read_bytes()))
+        finally:
+            tmp.unlink(missing_ok=True)
         return
     text = (update.get("message", {}).get("text") or "").strip()
     if text.startswith("/stop"):

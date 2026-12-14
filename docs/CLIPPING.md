@@ -92,3 +92,11 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 - **TikTok-weergaven per clip** worden gekoppeld via het begin van de titel in je TikTok-tekst. Plak de tekst dus
   zoals de bot hem geeft.
 - Tip voor de bio op alle platforms: "Fan clips | Not affiliated".
+
+## YouTube blokkeert de server (cookies, 14 dec 2026)
+YouTube vraagt servers in datacenters om in te loggen. Daarom stuur je één keer je YouTube-cookies:
+1. Installeer in Chrome de extensie [Get cookies.txt LOCALLY](https://chromewebstore.google.com/search/get%20cookies.txt%20locally).
+2. Open [youtube.com](https://www.youtube.com) en log in met het **kantooraccount** (niet je eigen hoofdaccount).
+3. Klik op het extensie-icoon en kies **Export**. Er komt een bestand `www.youtube.com_cookies.txt` in Downloads.
+4. Sleep dat bestand in de chat met de bot en zet als bijschrift `/ytcookies`.
+De bot zet geblokkeerde video's dan opnieuw in de rij. Werken ze na een paar weken niet meer, herhaal dan stap 2-4.

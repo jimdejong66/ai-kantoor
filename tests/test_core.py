@@ -334,3 +334,18 @@ def test_clip_source_from_time():
     assert src["from_s"] == 9989 and camp["cpm_usd"] == 1.0 and camp["name"] == "Speed Expedia"
     assert "vanaf 0:10:00" in clipping.add_source(f" {camp['id']} https://youtu.be/y from 10:00")
     clipping.stop_campaign(str(camp["id"]))
+
+
+def test_youtube_cookies_requeue():
+    from ops.workflows import clipping
+    import pathlib
+    config.YOUTUBE_COOKIES_FILE = str(pathlib.Path(config.DATA) / "secrets" / "yt.txt")
+    assert "geen cookies.txt" in clipping.save_youtube_cookies(b"hello")
+    clipping.add_campaign(" https://contentrewards.com/c/x https://youtu.be/a 1 Cookie test")
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    clipping._x("UPDATE clip_sources SET status = 'failed', error = 'YouTube blokkeert downloads vanaf de server.' WHERE id = ?", (sid,))
+    msg = clipping.save_youtube_cookies(b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tx\n")
+    assert msg.startswith("🍪") and "1 geblokkeerde" in msg
+    assert clipping._q("SELECT status FROM clip_sources WHERE id = ?", (sid,))[0][0] == "queued"
+    assert oct(pathlib.Path(config.YOUTUBE_COOKIES_FILE).stat().st_mode)[-3:] == "600"
+    clipping._x("UPDATE clip_sources SET status = 'done' WHERE id = ?", (sid,))
