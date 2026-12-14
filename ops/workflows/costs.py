@@ -35,6 +35,14 @@ def package_eur(video_id: str) -> float:
     return float(row[0])
 
 
+def claude_eur(video_id: str) -> float:
+    """What the Claude API cost for one video (research, script, critic, checks)."""
+    with db.connect() as con:
+        row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE video_id = ? AND service = 'anthropic'",
+                          (video_id,)).fetchone()
+    return float(row[0])
+
+
 def month_service_eur(service: str) -> float:
     with db.connect() as con:
         row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE service = ? "

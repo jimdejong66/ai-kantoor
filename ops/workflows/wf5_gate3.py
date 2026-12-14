@@ -48,6 +48,7 @@ def run(video_id: str) -> None:
             f"{(' Critic: ' + str(critic.get('summary', ''))[:300]) if critic.get('summary') else ''}\n"
             f"Kosten dit pakket: €{costs.package_eur(video_id):.2f} (grens €{config.PACKAGE_CAP_EUR:.2f}). "
             f"Deze maand totaal: €{costs.month_total_eur():.2f} van €{config.MONTHLY_HARD_STOP_EUR:.0f}.\n\n"
+            + model_test_note(video_id) +
             f"Bekijk de video en shorts. Goedkeuren = inplannen op het volgende vaste moment; 🚀 = binnen ± 1 uur live. "
             f"Afkeuren = blijft privé.")
     send_thumbnail_choice(video_id)
@@ -60,6 +61,37 @@ def run(video_id: str) -> None:
     telegram.send(text, buttons=[[("✅ Goedkeuren", f"g3:ok:{video_id}"), ("❌ Afkeuren", f"g3:no:{video_id}")],
                                  [("🚀 Goedkeuren en binnen ± 1 uur live", f"g3:today:{video_id}")]])
     db.event("general-manager", "Gate 3-pakket naar Jim gestuurd", video_id)
+
+
+def model_test_note(video_id: str) -> str:
+    """For Jim's Fable 5.2 test: how this video compares with the last normal videos (cost, rounds, length)."""
+    from . import wf2_script
+    model = wf2_script.writer_model(video_id)
+    if model == config.MODEL_WRITER:
+        return ""
+
+    def stats(vid):
+        folder = config.DATA / vid
+        try:
+            rounds = len(json.loads((folder / "deliberation.json").read_text()))
+            words = wf2_script.words(json.loads((folder / "script.json").read_text()))
+        except Exception:
+            rounds, words = None, None
+        return costs.claude_eur(vid), rounds, words
+
+    normal = [v["id"] for v in db.videos() if v["id"] != video_id and wf2_script.writer_model(v["id"]) == config.MODEL_WRITER
+              and v["status"] in ("awaiting_gate3", "video_approved", "published", "rejected")][-3:]
+    eur, rounds, words = stats(video_id)
+    line = (f"🧪 Test: script geschreven met {model} (in plaats van {config.MODEL_WRITER}). "
+            f"Claude-kosten deze video €{eur:.2f}, {rounds} overlegronde(s), {words} woorden.")
+    if normal:
+        s = [stats(v) for v in normal]
+        avg = lambda xs: sum(xs) / len(xs) if xs else 0
+        r = [x[1] for x in s if x[1]]
+        w = [x[2] for x in s if x[2]]
+        line += (f" Gemiddeld bij de laatste {len(normal)} gewone video's: €{avg([x[0] for x in s]):.2f}, "
+                 f"{avg(r):.1f} ronde(s), {avg(w):.0f} woorden.")
+    return line + " Vergelijk vooral hoe het verhaal loopt en of het boeit.\n\n"
 
 
 def send_thumbnail_choice(video_id: str) -> None:

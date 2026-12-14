@@ -24,6 +24,30 @@ def write_markdown(folder, script: dict, status: str) -> None:
     (folder / "script.md").write_text("\n".join(lines))
 
 
+def writer_model(video_id: str) -> str:
+    """The model for the writing roles of this video: the test model if the video was picked for the test."""
+    f = config.DATA / video_id / "writer_model.txt"
+    return f.read_text().strip() if f.exists() else config.MODEL_WRITER
+
+
+def test_videos() -> list:
+    """Videos that took part in the writer-model test (folder marked with writer_model.txt), oldest first."""
+    return [v for v in db.videos() if writer_model(v["id"]) == config.TEST_WRITER_MODEL != config.MODEL_WRITER]
+
+
+def pick_for_test(video_id: str) -> bool:
+    """Jim's quality test (14 Dec 2026): mark this new video for the test model while the test window is open."""
+    if config.TEST_WRITER_VIDEOS <= 0 or dt.date.today().isoformat() > config.TEST_WRITER_UNTIL:
+        return False
+    tried = test_videos()
+    done = [v for v in tried if v["status"] not in ("escalated", "failed")]
+    if len(done) >= config.TEST_WRITER_VIDEOS or len(tried) >= config.TEST_WRITER_TRIES:
+        return False
+    (config.DATA / video_id / "writer_model.txt").write_text(config.TEST_WRITER_MODEL)
+    db.event("general-manager", f"test: deze video wordt geschreven met {config.TEST_WRITER_MODEL}", video_id)
+    return True
+
+
 def start_next_video() -> str | None:
     topic = db.next_topic()
     if not topic:
@@ -36,19 +60,22 @@ def start_next_video() -> str | None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "topic.json").write_text(json.dumps(brief, indent=2, ensure_ascii=False))
     db.event("general-manager", f"nieuwe video gestart: {topic['title']}", video_id)
+    pick_for_test(video_id)
     return video_id
 
 
 def run(video_id: str) -> str:
     folder = config.DATA / video_id
     brief = json.loads((folder / "topic.json").read_text())
+    writer = writer_model(video_id)  # Sonnet normally; Fable 5.2 for Jim's quality test
 
     if (folder / "sources.md").exists():  # retry after a failure: research was already paid for
         sources = (folder / "sources.md").read_text()
     else:
         sources = llm.ask("researcher-sources", "research",
                           prompt("sources", title=brief["title"], angle=brief["angle"], today=dt.date.today().isoformat()),
-                          video_id=video_id, web=True, max_tokens=8000, estimate_eur=0.60)
+                          model=writer, video_id=video_id, web=True, max_tokens=8000,
+                          estimate_eur=0.60 if writer == config.MODEL_WRITER else 2.40)
         (folder / "sources.md").write_text(sources)
         db.event("researcher", "bronnen verzameld", video_id)
 
@@ -57,14 +84,16 @@ def run(video_id: str) -> str:
                                  titles=json.dumps(brief.get("titles", [])[:10], ensure_ascii=False),
                                  thumbnail_idea=brief.get("thumbnail_idea", ""),
                                  max_images=config.MAX_AI_IMAGES, sources=sources),
-                          video_id=video_id, max_tokens=16000, estimate_eur=0.40)
+                          model=writer, video_id=video_id, max_tokens=16000,
+                          estimate_eur=0.40 if writer == config.MODEL_WRITER else 1.60)
     log = []
     for round_no in range(0, 3):
         s_json = json.dumps(script, ensure_ascii=False)
         fact = llm.ask_json("fact-checker", "factcheck", prompt("factcheck", sources=sources, script=s_json),
                             model=config.MODEL_CHECKER, video_id=video_id, max_tokens=4000, estimate_eur=0.05)
         critic = llm.ask_json("critic-script", "deliberation", prompt("critic_script", script=s_json),
-                              video_id=video_id, max_tokens=3000, estimate_eur=0.15)
+                              model=writer, video_id=video_id, max_tokens=3000,
+                              estimate_eur=0.15 if writer == config.MODEL_WRITER else 0.60)
         outcome = deliberation.script_outcome(fact, critic, round_no)
         log.append({"round": round_no + 1, "fact_check": fact, "critic": critic, "outcome": outcome})
         db.event("general-manager", f"Gate 2 ronde {round_no + 1}: {outcome}", video_id)
@@ -73,7 +102,8 @@ def run(video_id: str) -> str:
         script = llm.ask_json("scriptwriter-revise", "script",
                               prompt("revise", round=round_no + 2, sources=sources, factcheck=json.dumps(fact),
                                      critic=json.dumps(critic), script=s_json),
-                              video_id=video_id, max_tokens=16000, estimate_eur=0.40)
+                              model=writer, video_id=video_id, max_tokens=16000,
+                              estimate_eur=0.40 if writer == config.MODEL_WRITER else 1.60)
 
     (folder / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False))
     (folder / "deliberation.json").write_text(json.dumps(log, indent=2, ensure_ascii=False))
