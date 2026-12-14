@@ -1,7 +1,7 @@
 """Clipping branch (test from 12 Dec 2026): clips from paid campaigns (Whop Content Rewards) on a separate channel.
 
 Flow per run (`python -m ops.run clips`, every 20 minutes, shares the production lock):
-  1. count views of posted clips (max every 6 h) and write lessons for the clip-scout
+  1. count views of posted clips (max every hour) and write lessons for the clip-scout
   2. after the 14-day test: one evaluation for Jim, then pause until /clipsdoor
   3. offer Jim at most CLIPS_PER_DAY clips per day: render the next chosen moment, send it with 🚀 / ❌ buttons
   4. no chosen moments left: take the next source, download, transcribe (free) and let Claude choose moments
@@ -485,7 +485,7 @@ def render_and_send(item) -> None:
 def update_views(force: bool = False) -> None:
     from ops.integrations import youtube
     last = _state().get("views_at", "")
-    if not force and last and dt.datetime.fromisoformat(last) > dt.datetime.now() - dt.timedelta(hours=6):
+    if not force and last and dt.datetime.fromisoformat(last) > dt.datetime.now() - dt.timedelta(hours=1):
         return
     rows = _q("SELECT id, youtube_id FROM clip_items WHERE youtube_id IS NOT NULL")
     if not rows:

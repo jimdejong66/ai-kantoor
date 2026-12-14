@@ -42,7 +42,7 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 5. Na 🚀 staat de clip direct online en krijg je de YouTube-link plus de Whop-link.
    **Dien hem binnen 30 minuten in bij de campagne**. Dat moet met de hand, want er is geen koppeling om dat automatisch te doen.
    Druk daarna op **✅ Ingediend**.
-6. De Clip-teller haalt elke 6 uur de views op en rekent de verwachte opbrengst uit
+6. De Clip-teller haalt elk uur de views op en rekent de verwachte opbrengst uit
    (views ÷ 1000 × bedrag, min ±10% Whop-kosten). De best en slechtst lopende hooks gaan mee naar de volgende keuze.
 7. Na **14 dagen** krijg je een evaluatie en pauzeert de afdeling. Met `/clipsdoor` gaat hij verder.
 
