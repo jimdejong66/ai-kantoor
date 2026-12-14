@@ -86,29 +86,59 @@ def _access() -> str:
     return tok["access_token"]
 
 
+CHUNK = 10 * 1024 * 1024  # TikTok: chunks of 5-64 MB; files up to 64 MB may go in one piece
+
+
+def _plan(size: int) -> tuple[int, int]:
+    """(chunk_size, total_chunk_count) by TikTok's rules: count = size // chunk, the last chunk takes the rest."""
+    if size <= 64 * 1024 * 1024:
+        return size, 1
+    return CHUNK, size // CHUNK
+
+
 def send_draft(path: Path) -> str:
-    """Upload the clip to Jim's TikTok inbox. Returns the publish id."""
+    """Upload the clip to Jim's TikTok inbox. Returns the publish id.
+    Checks TikTok's answer per piece: 201 = everything received, 206 = send the next piece. Anything else is an error
+    (before, a half-finished upload looked fine and then hung on PROCESSING_UPLOAD forever)."""
     if config.mock("tiktok"):
         print(f"[tiktok mock] draft: {path.name}")
         return "MOCK"
     size = path.stat().st_size
+    chunk, count = _plan(size)
     headers = {"Authorization": f"Bearer {_access()}", "Content-Type": "application/json; charset=UTF-8"}
     r = requests.post(f"{API}/post/publish/inbox/video/init/", headers=headers, timeout=60, json={
-        "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": size, "total_chunk_count": 1}})
+        "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": chunk, "total_chunk_count": count}})
     body = r.json()
     if r.status_code >= 400 or body.get("error", {}).get("code", "ok") != "ok":
         raise RuntimeError(body.get("error", {}).get("message") or r.text[:200])
     data = body["data"]
-    with open(path, "rb") as f:
-        up = requests.put(data["upload_url"], data=f, timeout=300, headers={
-            "Content-Type": "video/mp4", "Content-Length": str(size), "Content-Range": f"bytes 0-{size - 1}/{size}"})
-    if up.status_code >= 400:
-        raise RuntimeError(f"uploaden naar TikTok mislukte ({up.status_code})")
+    blob = path.read_bytes()
+    for i in range(count):
+        first = i * chunk
+        last = size - 1 if i == count - 1 else first + chunk - 1
+        part = blob[first:last + 1]
+        for attempt in range(3):
+            try:
+                up = requests.put(data["upload_url"], data=part, timeout=300, headers={
+                    "Content-Type": "video/mp4", "Content-Length": str(len(part)),
+                    "Content-Range": f"bytes {first}-{last}/{size}"})
+            except requests.RequestException as e:
+                if attempt == 2:
+                    raise RuntimeError(f"verbinding met TikTok viel weg tijdens uploaden ({type(e).__name__})")
+                continue
+            if up.status_code in (200, 201, 206):
+                break
+            if attempt == 2 or up.status_code in (400, 403, 404):
+                raise RuntimeError(f"uploaden naar TikTok mislukte ({up.status_code}: {up.text[:120]})")
+        last_piece = i == count - 1
+        if last_piece and up.status_code == 206:
+            raise RuntimeError(f"TikTok zegt dat de video niet compleet is ({up.headers.get('Content-Range', '?')})")
     return data["publish_id"]
 
 
 def status(publish_id: str) -> tuple[str, str]:
-    """One status lookup: (status, reason). Status is e.g. SEND_TO_USER_INBOX, PROCESSING_UPLOAD or FAILED."""
+    """One status lookup: (status, reason). Status is e.g. SEND_TO_USER_INBOX, PROCESSING_UPLOAD or FAILED.
+    While uploading, the reason says how much TikTok received."""
     if config.mock("tiktok") or publish_id == "MOCK":
         return "SEND_TO_USER_INBOX", ""
     r = requests.post(f"{API}/post/publish/status/fetch/", timeout=30, json={"publish_id": publish_id},
@@ -117,7 +147,10 @@ def status(publish_id: str) -> tuple[str, str]:
     data = body.get("data") or {}
     if r.status_code >= 400:
         return "", (body.get("error") or {}).get("message") or str(r.status_code)
-    return data.get("status", ""), data.get("fail_reason") or ""
+    reason = data.get("fail_reason") or ""
+    if data.get("status") == "PROCESSING_UPLOAD" and "uploaded_bytes" in data:
+        reason = f"TikTok ontving {data['uploaded_bytes'] / 1e6:.1f} MB"
+    return data.get("status", ""), reason
 
 
 def draft_status(publish_id: str, wait_s: int = 90) -> str:

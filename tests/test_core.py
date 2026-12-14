@@ -92,7 +92,8 @@ def test_tiktok_check_reports_and_resends():
         clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, path, tt_publish_id, posted_at) "
                     "VALUES (?, ?, 0, 30, 'posted', ?, 'MOCK', '2099-01-01')", (src, camp[0][0], str(vid)))
         assert "staat klaar" in clipping.tiktok_check("")
-        assert "opnieuw naar TikTok" in clipping.tiktok_check(" opnieuw")
+        assert "opnieuw gestuurd" in clipping.tiktok_check(" opnieuw")
+        assert "staat klaar" in clipping.tiktok_check(" alles")
 
 
 def test_clip_card_fold_and_pinned():
