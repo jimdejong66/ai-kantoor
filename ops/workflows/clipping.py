@@ -32,9 +32,11 @@ def ensure_schema() -> None:
         if "cta" not in cols:
             con.execute("ALTER TABLE clip_campaigns ADD COLUMN cta TEXT")
         item_cols = [r[1] for r in con.execute("PRAGMA table_info(clip_items)")]
-        for col in ("mentions", "ig_url", "tt_publish_id"):
+        for col in ("mentions", "ig_url", "tt_publish_id", "tags", "extras"):
             if col not in item_cols:
                 con.execute(f"ALTER TABLE clip_items ADD COLUMN {col} TEXT")
+        if "tt_views" not in item_cols:
+            con.execute("ALTER TABLE clip_items ADD COLUMN tt_views INTEGER DEFAULT 0")
 
 
 
@@ -191,6 +193,28 @@ def set_cta(text: str) -> str:
     return "📣 Oproep opgeslagen. Hij staat in beeld aan het eind van elke nieuwe clip en in de beschrijving."
 
 
+def frame_mode() -> str:
+    """'fill' (default since 14 Dec: picture fills the screen) or 'fit' (whole picture on a blurred copy)."""
+    return _state().get("frame") or config.CLIP_FRAME
+
+
+def set_frame(text: str) -> str:
+    """'/clipbeeld vol|breed'."""
+    w = text.strip().lower()
+    if w in ("vol", "fill"):
+        _save_state(frame="fill")
+        return "🖼️ Nieuwe clips vullen het hele scherm (ingezoomd op het midden)."
+    if w in ("breed", "fit", "wazig"):
+        _save_state(frame="fit")
+        return "🖼️ Nieuwe clips tonen het hele beeld, met een wazige achtergrond erachter (handig bij 3+ mensen naast elkaar)."
+    now = "vol scherm" if frame_mode() == "fill" else "breed (wazige achtergrond)"
+    return f"Nu: {now}.\nGebruik: /clipbeeld vol of /clipbeeld breed"
+
+
+def waiting_ids() -> list[int]:
+    return [r[0] for r in _q("SELECT id FROM clip_items WHERE status = 'awaiting_jim' ORDER BY id")]
+
+
 def resume() -> str:
     _save_state(paused=False, evaluated=True)
     return "▶️ De clip-afdeling gaat door. Je krijgt weer clips ter beoordeling."
@@ -212,9 +236,10 @@ def post(item_id: int) -> str:
     always, _cast = split_rules(it["rules"] or "")
     mentions = list(dict.fromkeys(always + (it["mentions"] or "").split()))
     cta = cta_for(it["cta"], item_id)
-    tags = [t.lstrip("#") for t in re.findall(r"#\w+", title) + rule_tags] + ["shorts"]
+    own = ["#" + t for t in (it["tags"] or "").split()]
+    tags = list(dict.fromkeys(t.lstrip("#") for t in re.findall(r"#\w+", title) + rule_tags + own)) + ["shorts"]
     desc = (f"{title}\n\n" + (f"{cta}\n" if cta else "") + f"Clip from: {it['campaign']}" + (f" {' '.join(mentions)}" if mentions else "")
-            + f"\n{' '.join(dict.fromkeys(rule_tags + ['#shorts']))}")
+            + f"\n{' '.join(dict.fromkeys(rule_tags + own[:3] + ['#shorts']))}")
     try:
         vid, public = youtube.upload_clip_public(Path(it["path"]), title if "#shorts" in title else f"{title} #shorts",
                                                  desc, tags)
@@ -231,15 +256,27 @@ def post(item_id: int) -> str:
             "Druk daarna op ✅ Ingediend, dan houdt het dashboard het bij.")
 
 
-def social_caption(item_id: int) -> str:
-    """Caption for Instagram and TikTok: title, call-to-action, tags and the campaign's hashtags."""
-    it = _q("SELECT i.title, i.hook, i.mentions, c.rules, c.cta FROM clip_items i JOIN clip_campaigns c "
+TIKTOK_REACH_TAGS = ["#fyp", "#foryou", "#viral"]
+
+
+def social_caption(item_id: int, platform: str = "tiktok") -> str:
+    """Caption for TikTok or Instagram: title, call-to-action, @-tags and hashtags.
+    The campaign's own hashtags always come first. TikTok: up to 10 hashtags, a mix of specific (the clip-scout's
+    tags) and broad (#fyp); Instagram: up to 5, no broad ones. The title itself is plain (no hashtags)."""
+    it = _q("SELECT i.title, i.hook, i.mentions, i.tags, c.rules, c.cta FROM clip_items i JOIN clip_campaigns c "
             "ON c.id = i.campaign_id WHERE i.id = ?", (item_id,))[0]
     always, _cast = split_rules(it["rules"] or "")
     mentions = " ".join(dict.fromkeys(always + (it["mentions"] or "").split()))
-    hashtags = " ".join(dict.fromkeys(re.findall(r"#\w+", it["rules"] or "")))
+    rule_tags = re.findall(r"#\w+", it["rules"] or "")
+    title = (it["title"] or it["hook"] or "").strip()
+    own = re.findall(r"#\w+", title) + ["#" + t for t in (it["tags"] or "").split()]
+    title = " ".join(w for w in title.split() if not w.startswith("#"))
+    if platform == "instagram":
+        tags = list(dict.fromkeys(rule_tags + own))[:max(5, len(rule_tags))]
+    else:
+        tags = list(dict.fromkeys(rule_tags + own + TIKTOK_REACH_TAGS))[:max(10, len(rule_tags))]
     cta = cta_for(it["cta"], item_id)
-    return "\n\n".join(x for x in [(it["title"] or it["hook"] or "").strip(), cta, mentions, hashtags] if x)
+    return "\n\n".join(x for x in [title, cta, mentions, " ".join(tags)] if x)
 
 
 def linked(service: str) -> bool:
@@ -280,7 +317,7 @@ def retry_instagram(text: str = "") -> str:
     path = Path(rows[0]["path"])
     if not path.exists():
         return "Het videobestand van die clip is al opgeruimd; deze kan niet meer naar Instagram."
-    return "\n".join(x for x in _instagram_lines(rows[0]["id"], path, social_caption(rows[0]["id"])) if x)
+    return "\n".join(x for x in _instagram_lines(rows[0]["id"], path, social_caption(rows[0]["id"], "instagram")) if x)
 
 
 def _tiktok_resend(item: int, path: Path) -> str:
@@ -354,7 +391,7 @@ def post_social(item_id: int, send=None, on_change=None) -> str:
     if not rows or not (linked("instagram") or linked("tiktok")):
         return ""
     changed = on_change or (lambda: None)
-    path, caption, lines = Path(rows[0]["path"]), social_caption(item_id), []
+    path, caption, lines = Path(rows[0]["path"]), social_caption(item_id, "tiktok"), []
     if linked("tiktok"):
         card_set(item_id, tt={"s": "busy"})
         changed()
@@ -380,7 +417,7 @@ def post_social(item_id: int, send=None, on_change=None) -> str:
     if linked("instagram"):
         card_set(item_id, ig={"s": "busy"})
         changed()
-        lines += _instagram_lines(item_id, path, caption)
+        lines += _instagram_lines(item_id, path, social_caption(item_id, "instagram"))
         changed()
     lines.append(f"\nDien ook deze links in bij de campagne: {rows[0]['whop_url'] or ''}")
     return "\n".join(x for x in lines if x)
@@ -466,7 +503,7 @@ def card_text(item_id: int) -> str:
     if linked("tiktok") or linked("instagram"):
         story = ("\n\nLink-sticker voor de Instagram-story:\nhttps://www.cwenetwork.com/buy?campaign=motionclipping"
                  if "stream house" in (it["campaign"] or "").lower() else "")
-        paste = social_caption(item_id) + story
+        paste = social_caption(item_id, "tiktok") + story
         room = 1010 - _visible("\n".join(lines)) - 30  # a video caption holds 1024 visible characters
         if len(paste) > room:
             paste = paste[:max(0, room - 1)].rstrip() + "…"
@@ -590,7 +627,7 @@ def offer_clips() -> None:
 
 def next_planned():
     rows = _q("SELECT i.* FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
-              "WHERE i.status = 'planned' AND c.active = 1 ORDER BY c.cpm_usd DESC, i.source_id, i.score DESC, i.id LIMIT 1")
+              "WHERE i.status = 'planned' AND c.active = 1 ORDER BY c.cpm_usd DESC, i.source_id DESC, i.score DESC, i.id LIMIT 1")
     return rows[0] if rows else None
 
 
@@ -600,7 +637,7 @@ def prepare_next_source() -> bool:
     # Sources that failed on the PyAV decoder bug (fixed 13 Dec 2026) get one new try.
     _x("UPDATE clip_sources SET status = 'queued', error = NULL WHERE status = 'failed' AND error LIKE '%metadata_errors%'")
     rows = _q("SELECT s.*, c.name AS campaign, c.rules FROM clip_sources s JOIN clip_campaigns c ON c.id = s.campaign_id "
-              "WHERE s.status = 'queued' AND c.active = 1 ORDER BY c.cpm_usd DESC, s.id LIMIT 1")
+              "WHERE s.status = 'queued' AND c.active = 1 ORDER BY c.cpm_usd DESC, s.id DESC LIMIT 1")
     for done in _q("SELECT id FROM clip_sources WHERE status = 'picked'"):
         if not _q("SELECT 1 FROM clip_items WHERE source_id = ? AND status = 'planned'", (done["id"],)):
             _x("UPDATE clip_sources SET status = 'done', updated_at = datetime('now') WHERE id = ?", (done["id"],))
@@ -629,9 +666,11 @@ def prepare_next_source() -> bool:
     _always, cast = split_rules(src["rules"] or "")
     for m in moments:
         tagged = " ".join(h for h in m.get("mentions", []) if h.lower() in {c.lower() for c in cast})
-        _x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, why, score, mentions) "
-           "VALUES (?,?,?,?,?,?,?,?,?)", (src["id"], src["campaign_id"], m["start"], m["end"], m["hook"], m["title"],
-                                          m.get("why", ""), m.get("score", 5), tagged))
+        extras = json.dumps({"emphasis": m.get("emphasis", []), "labels": m.get("labels", [])})
+        _x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, why, score, mentions, tags, extras) "
+           "VALUES (?,?,?,?,?,?,?,?,?,?,?)", (src["id"], src["campaign_id"], m["start"], m["end"], m["hook"], m["title"],
+                                              m.get("why", ""), m.get("score", 5), tagged, " ".join(m.get("tags", [])),
+                                              extras))
     _x("UPDATE clip_sources SET status = 'picked', updated_at = datetime('now') WHERE id = ?", (src["id"],))
     db.event(AGENT["scout"], f"{len(moments)} momenten gekozen uit '{src['campaign']}'")
     if not moments:
@@ -656,7 +695,7 @@ def pick(words: list[dict], campaign: str, rules: str = "") -> list[dict]:
     text = clipsource.transcript_text(words)[:120000]  # ~90 min of speech; keeps the request small
     answer = llm.ask_json("clip-scout", "clipping", context.prompt(
         "clip_pick", campaign=campaign + (f"\nCampaign rules (follow them): {rules}" if rules else ""), n=config.CLIP_MOMENTS_PER_SOURCE, min_s=int(config.CLIP_MIN_S),
-        max_s=int(config.CLIP_MAX_S), transcript=text), model=config.MODEL_WRITER, max_tokens=4000,
+        max_s=int(config.CLIP_MAX_S), transcript=text), model=config.MODEL_WRITER, max_tokens=7000,
         estimate_eur=0.25, service="clipping")
     if isinstance(answer, dict):
         answer = answer.get("clips") or answer.get("moments") or []
@@ -679,11 +718,23 @@ def clean_moments(raw: list, words: list[dict]) -> list[dict]:
             continue
         if any(s < o["end"] and e > o["start"] for o in out):
             continue  # overlaps an earlier (better) clip
-        hook = " ".join(str(m.get("hook", "")).split()[:8])
+        hook = " ".join(str(m.get("hook", "")).split()[:16])  # tweet-like sentence, on screen the whole clip
+        tags = [re.sub(r"\W", "", str(t)).lower() for t in (m.get("tags") or []) if isinstance(t, str)]
+        labels = []
+        for lb in m.get("labels") or []:
+            try:
+                at, txt = float(lb["at"]), " ".join(str(lb["text"]).strip(" *").split()[:4])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if txt and s <= at < e - 1:
+                labels.append({"at": round(at, 2), "text": txt[:32]})
         out.append({"start": round(s, 2), "end": round(e, 2), "hook": hook,
                     "title": str(m.get("title") or hook)[:90], "why": str(m.get("why", ""))[:200],
                     "score": float(m.get("score") or 5),
-                    "mentions": ["@" + str(h).lstrip("@") for h in (m.get("mentions") or []) if str(h).strip()][:3]})
+                    "mentions": ["@" + str(h).lstrip("@") for h in (m.get("mentions") or []) if str(h).strip()][:3],
+                    "tags": list(dict.fromkeys(t for t in tags if t))[:8],
+                    "emphasis": [str(w)[:20] for w in (m.get("emphasis") or []) if isinstance(w, str)][:6],
+                    "labels": labels[:2]})
     return out[:config.CLIP_MOMENTS_PER_SOURCE]
 
 
@@ -695,8 +746,13 @@ def render_and_send(item) -> None:
     src = [p for p in sorted(folder.glob("source.*")) if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
     try:
         words = json.loads((folder / "words.json").read_text())
+        try:
+            extras = json.loads(item["extras"] or "{}")
+        except (ValueError, TypeError):
+            extras = {}
         out = clipper.render(src[0], item["start_s"], item["end_s"], words, item["hook"] or "",
-                             folder / f"clip_{item['id']}.mp4", cta)
+                             folder / f"clip_{item['id']}.mp4", cta, emphasis=extras.get("emphasis", []),
+                             labels=extras.get("labels", []), frame=frame_mode())
     except Exception as e:
         _x("UPDATE clip_items SET status = 'failed' WHERE id = ?", (item["id"],))
         db.event(AGENT["editor"], f"knippen mislukt: {type(e).__name__}: {str(e)[:100]}")
@@ -728,21 +784,59 @@ def update_views(force: bool = False) -> None:
     _save_state(views_at=dt.datetime.now().isoformat(timespec="seconds"))
     if views:
         db.event(AGENT["counter"], f"views bijgewerkt: {nl_int(sum(views.values()))} in totaal")
+    try:
+        update_tiktok_views()
+    except Exception as e:
+        print("TikTok-weergaven per clip niet opgehaald:", e)
     write_lessons()
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def match_tiktok(videos: list[dict], items: list) -> dict:
+    """{clip id: TikTok views}. Jim posts the drafts himself, so TikTok's video id is unknown to us: a clip is
+    matched on the start of its title in the TikTok caption (the paste text begins with the title)."""
+    out = {}
+    for it in items:
+        key = _norm(" ".join(w for w in (it["title"] or it["hook"] or "").split() if not w.startswith("#")))[:28]
+        if len(key) < 8:
+            continue
+        hits = [v for v in videos if _norm(v.get("title") or v.get("video_description") or "").startswith(key)
+                or key in _norm(v.get("video_description") or "")]
+        if hits:
+            out[it["id"]] = max(int(v.get("view_count") or 0) for v in hits)
+    return out
+
+
+def update_tiktok_views() -> None:
+    from ops.integrations import tiktok
+    if not linked("tiktok") or config.mock("tiktok"):
+        return
+    items = _q("SELECT id, title, hook FROM clip_items WHERE status IN ('posted', 'submitted')")
+    if not items:
+        return
+    for cid, n in match_tiktok(tiktok.video_list(), items).items():
+        _x("UPDATE clip_items SET tt_views = ? WHERE id = ?", (n, cid))
 
 
 def write_lessons() -> None:
     """What the clip-scout learns from real numbers (read at the next pick, see context.system_for('clipping')).
     Same shape as a lesson list per staff member, so it can join a shared lessons system later."""
-    rows = _q("SELECT hook, title, views, start_s, end_s FROM clip_items WHERE youtube_id IS NOT NULL "
-              "AND posted_at <= datetime('now', '-2 days') ORDER BY views DESC")
+    rows = _q("SELECT hook, title, tags, views, COALESCE(tt_views, 0) AS tt, start_s, end_s, "
+              "views + COALESCE(tt_views, 0) AS total FROM clip_items WHERE youtube_id IS NOT NULL "
+              "AND posted_at <= datetime('now', '-2 days') ORDER BY total DESC")
     if len(rows) < 4:
         return
-    fmt = lambda r: f"- \"{r['hook']}\" ({round(r['end_s'] - r['start_s'])} s): {r['views']} views"
-    n = min(3, len(rows) // 2)
+    fmt = lambda r: (f"- \"{r['hook']}\" ({round(r['end_s'] - r['start_s'])} s): {r['total']} views "
+                     f"(YouTube {r['views']}, TikTok {r['tt']})" + (f", tags: {r['tags']}" if r["tags"] else ""))
+    n = min(5, len(rows) // 2)
     text = (f"# Lessons for clip-scout (updated {dt.date.today().isoformat()}, {len(rows)} clips older than 2 days)\n"
-            "## Best hooks\n" + "\n".join(fmt(r) for r in rows[:n]) +
-            "\n## Weakest hooks\n" + "\n".join(fmt(r) for r in rows[-n:]) + "\n")
+            "Views = YouTube Shorts + TikTok. Repeat what the best clips have in common (kind of moment, hook wording, "
+            "length, people); avoid what the weakest share.\n"
+            "## Best clips\n" + "\n".join(fmt(r) for r in rows[:n]) +
+            "\n## Weakest clips\n" + "\n".join(fmt(r) for r in rows[-n:]) + "\n")
     (config.DATA / "clip_lessons.md").write_text(text)
 
 

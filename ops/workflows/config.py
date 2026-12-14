@@ -120,10 +120,11 @@ PUBLISH_HOUR_UTC = int(os.environ.get("PUBLISH_HOUR_UTC", "15"))
 # Claude choosing the moments costs money, with its own small monthly cap inside the €90 stop.
 YOUTUBE_CLIPS_TOKEN_FILE = os.environ.get("YOUTUBE_CLIPS_TOKEN_FILE", str(ROOT / "secrets" / "youtube_clips_token.json"))
 CLIP_MONTHLY_CAP_EUR = float(os.environ.get("CLIP_MONTHLY_CAP_EUR", "5"))
-CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "3"))  # clips offered to Jim per day (test: 2-3 per day)
-CLIP_MOMENTS_PER_SOURCE = int(os.environ.get("CLIP_MOMENTS_PER_SOURCE", "6"))  # chosen once, rendered over the days
-CLIP_MIN_S = float(os.environ.get("CLIP_MIN_S", "20"))
-CLIP_MAX_S = float(os.environ.get("CLIP_MAX_S", "59"))
+CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "5"))  # clips offered to Jim per day (14 Dec: 3 -> 5, growth plan)
+CLIP_MOMENTS_PER_SOURCE = int(os.environ.get("CLIP_MOMENTS_PER_SOURCE", "10"))  # chosen once, rendered over the days
+CLIP_MIN_S = float(os.environ.get("CLIP_MIN_S", "15"))  # viral clips are mostly 15-40 s
+CLIP_MAX_S = float(os.environ.get("CLIP_MAX_S", "45"))
+CLIP_FRAME = os.environ.get("CLIP_FRAME", "fill")  # fill = whole screen (centre crop); fit = whole picture, blurred sides
 CLIP_MAX_SOURCE_GB = int(os.environ.get("CLIP_MAX_SOURCE_GB", "8"))  # bigger source files are refused (small disk)
 CLIP_MAX_SOURCE_MIN = int(os.environ.get("CLIP_MAX_SOURCE_MIN", "90"))  # only the first 90 min are transcribed
 CLIP_TEST_DAYS = int(os.environ.get("CLIP_TEST_DAYS", "14"))  # after the test the branch pauses until /clipsdoor

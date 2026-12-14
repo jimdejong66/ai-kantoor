@@ -36,14 +36,15 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 
 ## Wat er daarna vanzelf gebeurt
 1. De server haalt de video op en schrijft gratis uit wat er gezegd wordt.
-2. De Clip-scout (Claude) kiest de beste momenten van 20–59 seconden, elk met een eigen hook en titel.
-3. De Knipper maakt er 9:16-clips van, met grote ondertitels en de hook bovenin.
-4. Je krijgt maximaal **3 clips per dag** in Telegram, met de knoppen **🚀 Plaatsen** en **❌ Overslaan**.
+2. De Clip-scout (Claude) kiest de beste momenten van 15–45 seconden (reacties eerst), elk met een eigen hook, titel en hashtags.
+3. De Knipper maakt er 9:16-clips van in de stijl van grote clipaccounts (zie hieronder).
+4. Je krijgt maximaal **5 clips per dag** in Telegram, met de knoppen **🚀 Plaatsen** en **❌ Overslaan**.
+   Wachten er 2 of meer? Dan staat in het vastgepinde bericht **🚀 Alles plaatsen** (of stuur `/plaatsalles`).
 5. Na 🚀 staat de clip direct online en krijg je de YouTube-link plus de Whop-link.
    **Dien hem binnen 30 minuten in bij de campagne**. Dat moet met de hand, want er is geen koppeling om dat automatisch te doen.
    Druk daarna op **✅ Ingediend**.
 6. De Clip-teller haalt elk uur de views op en rekent de verwachte opbrengst uit
-   (views ÷ 1000 × bedrag, min ±10% Whop-kosten). De best en slechtst lopende hooks gaan mee naar de volgende keuze.
+   (views ÷ 1000 × bedrag, min ±10% Whop-kosten). De best en slechtst lopende clips (YouTube + TikTok samen) gaan mee naar de volgende keuze.
 7. Na **14 dagen** krijg je een evaluatie en pauzeert de afdeling. Met `/clipsdoor` gaat hij verder.
 
 `/clips` toont de stand. Op het dashboard staat de afdeling "Clipping" met een eigen blok.
@@ -79,3 +80,15 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 - Instagram haalt de video op van de server via de map `/pub/` van de dashboardpagina (zonder wachtwoord, willekeurige
   bestandsnamen, direct weer verwijderd). Die map zet `deploy/caddy_public.sh` vanzelf aan bij de automatische update.
 
+
+## Groeistijl (14 dec 2026, naar voorbeeld van @liuclipper)
+- **Ondertitels:** één woord tegelijk, groot geel (lettertype Anton), met een 'pop'. Uitroepen en kernwoorden zijn groter.
+- **Beeld:** vult het hele scherm (ingezoomd op het midden). Zitten er veel mensen naast elkaar? `/clipbeeld breed`
+  toont weer het hele beeld met een wazige achtergrond; `/clipbeeld vol` zet het terug.
+- **Hook:** een korte zin zoals een fan hem zou tweeten, met hooguit één emoji, de hele clip in beeld.
+- **Geluidsregels:** soms een korte regel als *LAUGHS* of *RECEIVES A CALL*, alleen als het uit de tekst blijkt.
+- **Hashtags per platform:** TikTok tot 10 (campagne-hashtags eerst, dan specifiek, dan #fyp #foryou #viral);
+  Instagram 5; YouTube gebruikt ze als tags.
+- **TikTok-weergaven per clip** worden gekoppeld via het begin van de titel in je TikTok-tekst. Plak de tekst dus
+  zoals de bot hem geeft.
+- Tip voor de bio op alle platforms: "Fan clips | Not affiliated".

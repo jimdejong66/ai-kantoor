@@ -1,94 +1,164 @@
-"""Clipping branch: one 9:16 clip from a campaign source. Original picture centred on a blurred copy of itself,
-big burned-in captions (3 words at a time) and the clip's own hook on top for the first 3 seconds
-(black text on a white box with rounded corners, drawn as an image because subtitles cannot round corners)."""
+"""Clipping branch: one 9:16 clip from a campaign source, in the style of big clip accounts (Jim, 14 Dec 2026):
+- the picture fills the whole screen (centre crop); 'breed' keeps the old look (whole picture on a blurred copy);
+- captions ONE word at a time, big yellow Anton letters with a thick black edge, each word 'pops' in;
+  punch words (!, ?, or chosen by the clip-scout) are a size bigger;
+- the hook is a short tweet-like sentence (black on a white rounded box, may end with one emoji), on screen
+  for the whole clip;
+- now and then a sound label such as *RECEIVES A CALL* (chosen by the clip-scout, true to the transcript);
+- the campaign's call-to-action in the last 4 seconds."""
+import re
 import textwrap
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from ops.media_engine.render import ENC, SH, SW, _ts, ff
+from ops.workflows import config
+
+FONTS_DIR = config.ROOT / "assets" / "fonts"
+CAP_FONT = "Anton"  # assets/fonts/Anton-Regular.ttf (SIL Open Font License), found by libass via fontsdir
+BOX_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+EMOJI_FONT = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"  # package fonts-noto-color-emoji
+HOOK_TOP = 200     # top of the hook box (whole clip)
+CTA_BOTTOM = 250   # distance from the bottom of the call-to-action box (last 4 s)
+CAP_BOTTOM = 640   # distance of the one-word captions from the bottom (a bit below the middle, like Liu)
+EMOJI = re.compile("[☀-➿\U0001F000-\U0001FAFF]")
+EMOJI_EXTRA = re.compile("[️‍\U0001F3FB-\U0001F3FF]")
 
 
 def _clean(s: str) -> str:
     return s.replace("{", "(").replace("}", ")").replace("\\", "/").replace("\n", " ")
 
 
-def captions(words: list[dict], hook: str, t0: float, t1: float, out: Path, cta: str = "") -> Path:
+def _word(w: str) -> str:
+    """What is shown of one spoken word: upper case, no commas or full stops, keeps ! ? and apostrophes."""
+    w = re.sub(r"[^\w!?'’%$&-]", "", w.strip()).strip("-")
+    return _clean(w).upper()
+
+
+def _key(w: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", w.lower())
+
+
+def captions(words: list[dict], t0: float, t1: float, out: Path, emphasis=(), labels=()) -> Path:
+    """ASS file: one word at a time (pop-in), bigger punch words, and the sound labels (absolute times in `labels`)."""
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {SW}
 PlayResY: {SH}
-WrapStyle: 0
+WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,DejaVu Sans,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,7,2,2,60,60,470,1
-Style: Hook,DejaVu Sans,74,&H00000000,&H00FFFFFF,&H0000D8FF,&H0000D8FF,-1,0,0,0,100,100,0,0,3,20,0,8,70,70,240,1
+Style: Cap,{CAP_FONT},150,&H0000DCFF,&H0000DCFF,&H00000000,&H96000000,0,0,0,0,100,100,2,0,1,9,4,2,40,40,{CAP_BOTTOM},1
+Style: Lbl,{CAP_FONT},72,&H00E6E6E6,&H00E6E6E6,&H00000000,&H96000000,0,0,0,0,100,100,3,0,1,6,2,8,60,60,560,1
 Style: Cta,DejaVu Sans,54,&H00FFFFFF,&H00FFFFFF,&H00E85C3F,&H00E85C3F,-1,0,0,0,100,100,0,0,3,18,0,2,80,80,250,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+    punch = {_key(e) for e in emphasis if _key(e)}
     ev = []
-    if hook:
-        ev.append(f"Dialogue: 1,{_ts(0, True)},{_ts(3.0, True)},Hook,,0,0,0,,{_clean(hook).upper()}")
-    if cta:  # campaign call-to-action, on screen for the last 4 seconds (campaign rule: CTA in every clip)
-        ev.append(f"Dialogue: 2,{_ts(max(3.2, t1 - t0 - 4.0), True)},{_ts(t1 - t0, True)},Cta,,0,0,0,,{_clean(cta)}")
     inside = [w for w in words if w["start"] >= t0 - 0.05 and w["end"] <= t1 + 0.3]
-    for i in range(0, len(inside), 3):
-        g = inside[i:i + 3]
-        start = max(0.0, g[0]["start"] - t0)
-        end = (inside[i + 3]["start"] if i + 3 < len(inside) else g[-1]["end"]) - t0
-        ev.append(f"Dialogue: 0,{_ts(start, True)},{_ts(min(end, t1 - t0), True)},Cap,,0,0,0,,"
-                  f"{_clean(' '.join(w['w'] for w in g)).upper()}")
+    shown = [(w, _word(w["w"])) for w in inside]
+    shown = [(w, s) for w, s in shown if s.strip("!?'’")]
+    for i, (w, text) in enumerate(shown):
+        start = max(0.0, w["start"] - t0)
+        nxt = shown[i + 1][0]["start"] - t0 if i + 1 < len(shown) else w["end"] - t0 + 0.3
+        end = min(max(nxt, start + 0.12), w["end"] - t0 + 0.8, t1 - t0)  # no word lingers through a long pause
+        big = text.endswith(("!", "?")) or _key(text) in punch
+        size = r"\fscx125\fscy125" if big else ""
+        pop = r"{\fscx135\fscy135\t(0,90," + (size or r"\fscx100\fscy100") + ")}" if not big else \
+              r"{\fscx150\fscy150\t(0,110," + size + ")}"
+        ev.append(f"Dialogue: 0,{_ts(start, True)},{_ts(max(start + 0.05, end), True)},Cap,,0,0,0,,{pop}{text}")
+    for lb in labels:
+        at = float(lb.get("at", 0)) - t0
+        txt = _clean(str(lb.get("text", ""))).strip(" *").upper()
+        if txt and 0 <= at < t1 - t0:
+            ev.append(f"Dialogue: 1,{_ts(at, True)},{_ts(min(at + 1.8, t1 - t0), True)},Lbl,,0,0,0,,"
+                      r"{\fad(80,120)}" + f"*{txt}*")
     out.write_text(head + "\n".join(ev) + "\n", encoding="utf-8")
     return out
 
 
-BOX_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-HOOK_TOP = 240     # top of the hook box (first 3 s)
-CTA_BOTTOM = 250   # distance from the bottom of the call-to-action box (last 4 s)
+def split_emoji(text: str) -> tuple[str, str]:
+    """('text without emoji', 'first emoji or empty')."""
+    found = EMOJI.findall(text)
+    plain = " ".join(EMOJI_EXTRA.sub("", EMOJI.sub("", text)).split())
+    return plain, (found[0] if found else "")
+
+
+def _emoji_image(ch: str, height: int):
+    """Colour emoji as a small RGBA image, or None when the emoji font is missing."""
+    try:
+        font = ImageFont.truetype(EMOJI_FONT, 109)  # Noto Color Emoji only exists at size 109
+    except OSError:
+        return None
+    im = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((10, 10), ch, font=font, embedded_color=True)
+    box = im.getbbox()
+    if not box:
+        return None
+    im = im.crop(box)
+    return im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
 
 
 def box_image(text: str, out: Path, size: int, wrap: int, top: int | None = None, bottom: int | None = None) -> Path:
-    """Transparent full-frame PNG: black bold text on a white box with rounded corners, centred horizontally."""
+    """Transparent full-frame PNG: black bold text on a white rounded box, centred; one emoji at the end is drawn in colour."""
     try:
         font = ImageFont.truetype(BOX_FONT, size)
     except OSError:
         font = ImageFont.load_default(size)
+    plain, emo = split_emoji(_clean(text))
+    lines = textwrap.wrap(plain, width=wrap)[:3] or [""]
     img = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    lines = "\n".join(textwrap.wrap(_clean(text), width=wrap)[:3])
-    box = d.multiline_textbbox((0, 0), lines, font=font, spacing=12, align="center")
-    w, h = box[2] - box[0], box[3] - box[1]
-    pad_x, pad_y = int(size * 0.55), int(size * 0.4)
+    asc, desc = font.getmetrics()
+    line_h, gap = asc + desc, int(size * 0.18)
+    widths = [d.textlength(ln, font=font) for ln in lines]
+    icon = _emoji_image(emo, int(size * 1.05)) if emo else None
+    icon_w = (icon.width + int(size * 0.25)) if icon else 0
+    widths[-1] += icon_w
+    w, h = int(max(widths)), len(lines) * line_h + (len(lines) - 1) * gap
+    pad_x, pad_y = int(size * 0.6), int(size * 0.45)
     y0 = top if top is not None else SH - (bottom or 0) - h - 2 * pad_y
     x0 = (SW - w) // 2 - pad_x
     d.rounded_rectangle((x0, y0, x0 + w + 2 * pad_x, y0 + h + 2 * pad_y), radius=int(size * 0.45),
                         fill=(255, 255, 255, 255))
-    d.multiline_text(((SW - w) // 2 - box[0], y0 + pad_y - box[1]), lines, font=font, fill=(0, 0, 0, 255),
-                     spacing=12, align="center")
+    y = y0 + pad_y
+    for i, ln in enumerate(lines):
+        lx = (SW - widths[i]) / 2
+        d.text((lx, y), ln, font=font, fill=(0, 0, 0, 255))
+        if icon and i == len(lines) - 1:
+            ix = int(lx + widths[i] - icon.width)
+            img.alpha_composite(icon, (ix, int(y + (line_h - icon.height) / 2)))
+        y += line_h + gap
     img.save(out)
     return out
 
 
-def render(source: Path, start: float, end: float, words: list[dict], hook: str, out: Path, cta: str = "") -> Path:
+def render(source: Path, start: float, end: float, words: list[dict], hook: str, out: Path, cta: str = "",
+           emphasis=(), labels=(), frame: str = "fill") -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
-    ass = captions(words, "", start, end, out.with_suffix(".ass"))  # hook and CTA are drawn as rounded boxes below
+    ass = captions(words, start, end, out.with_suffix(".ass"), emphasis, labels)
     dur = end - start
     inputs = ["-ss", f"{start:.2f}", "-t", f"{dur:.2f}", "-i", str(source.resolve())]
-    boxes = []  # (png, enable-expression)
+    boxes = []  # (png, enable-expression or '' for the whole clip)
     if hook.strip():
-        boxes.append((box_image(hook.upper(), out.with_name(out.stem + "_hook.png"), 70, 17, top=HOOK_TOP), "lt(t,3)"))
+        boxes.append((box_image(hook, out.with_name(out.stem + "_hook.png"), 50, 30, top=HOOK_TOP), ""))
     if cta.strip():
         boxes.append((box_image(cta, out.with_name(out.stem + "_cta.png"), 54, 26, bottom=CTA_BOTTOM),
                       f"gte(t,{max(3.2, dur - 4.0):.2f})"))
-    graph = (f"[0:v]split[a][b];[a]scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},"
-             f"boxblur=24:2,eq=brightness=-0.18[bg];[b]scale={SW}:{SH}:force_original_aspect_ratio=decrease[fg];"
-             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,ass={ass.name}[s0]")
+    if frame == "fit":  # whole picture on a darker blurred copy of itself (the look before 14 Dec)
+        graph = (f"[0:v]split[a][b];[a]scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},"
+                 f"boxblur=24:2,eq=brightness=-0.18[bg];[b]scale={SW}:{SH}:force_original_aspect_ratio=decrease[fg];"
+                 f"[bg][fg]overlay=(W-w)/2:(H-h)/2")
+    else:  # fill the screen: centre crop, like the big clip accounts
+        graph = f"[0:v]scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},setsar=1"
+    graph += f",ass={ass.name}:fontsdir={FONTS_DIR}[s0]"
     for i, (png, when) in enumerate(boxes, start=1):
         inputs += ["-i", png.name]
-        graph += f";[s{i - 1}][{i}:v]overlay=0:0:enable='{when}'[s{i}]"
+        graph += f";[s{i - 1}][{i}:v]overlay=0:0" + (f":enable='{when}'" if when else "") + f"[s{i}]"
     ff(*inputs, "-filter_complex", graph,
        "-map", f"[s{len(boxes)}]", "-map", "0:a?", *ENC, "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
        "-movflags", "+faststart", out.name, cwd=out.parent)
