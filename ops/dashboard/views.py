@@ -2,8 +2,8 @@
 - Made or Broke op YouTube: lange video's en shorts apart (ids uit data/<video>/final/youtube.json).
 - Clipping op YouTube: live opgehaald; lukt dat niet, dan de stand die de Clip-teller elk uur in clip_items zet.
 - Clipping op Instagram: views van de Reels via de Instagram API (insights).
-- Clipping op TikTok: de koppeling mag alleen concepten sturen (scope video.upload), dus views lezen kan niet;
-  Jim geeft het totaal door met /weergaven tiktok <aantal> (ook voor Instagram, als de API minder ziet).
+- Clipping op TikTok: views van de geplaatste video's via scope video.list (Jim zet die eenmalig aan en koppelt opnieuw).
+- Instagram: Jim geeft het totaal zelf door met /weergaven instagram <aantal> als de API minder ziet (kan ook voor TikTok).
 Alles gratis; 15 minuten bewaard in data/views_cache.json zodat de dashboard-timer de API's niet steeds aanroept.
 Mislukt een bron, dan staat er eerlijk waarom, en blijft het dashboard gewoon werken."""
 from __future__ import annotations
@@ -102,8 +102,19 @@ def collect(db_path: Path) -> list[dict]:
         print(f"Instagram-views niet opgehaald: {e}", file=sys.stderr)
         rows.append(_row("Clipping", "Instagram", None, ig_n, "clips", _short_err(e)))
 
-    rows.append(_row("Clipping", "TikTok", None, tt_n, "concepten",
-                     "nog niet doorgegeven · stuur /weergaven tiktok <aantal> in Telegram"))
+    try:
+        from ops.integrations import tiktok
+        from ops.workflows import config
+        if config.mock("tiktok"):
+            raise RuntimeError("nog niet gekoppeld")
+        tt = tiktok.video_views()
+        rows.append(_row("Clipping", "TikTok", tt["views"], tt["videos"], "video's"))
+    except PermissionError:
+        rows.append(_row("Clipping", "TikTok", None, tt_n, "concepten",
+                         "mag nog niet meelezen: zet 'video.list' aan bij je TikTok-app en stuur /koppeltiktok"))
+    except Exception as e:
+        print(f"TikTok-views niet opgehaald: {e}", file=sys.stderr)
+        rows.append(_row("Clipping", "TikTok", None, tt_n, "concepten", _short_err(e)))
     return rows
 
 

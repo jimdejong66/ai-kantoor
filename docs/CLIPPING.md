@@ -74,6 +74,8 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 - Koppelen (eenmalig, via Telegram):
   - Instagram: `/koppelinsta <token>` (token uit het Meta-ontwikkelaarsdashboard, zie stappenplan in de chat).
   - TikTok: `/tiktokapp <client key> <client secret>`, dan `/koppeltiktok` en het adres van de lege pagina terugplakken.
+  - TikTok-weergaven op het dashboard (14 dec): zet in het TikTok-ontwikkelaarsportaal bij je app onder Scopes ook `video.list` aan
+    (Display API), sla op, en stuur daarna opnieuw `/koppeltiktok`. Instagram-weergaven geef je zelf door met `/weergaven instagram <aantal>`.
 - Instagram haalt de video op van de server via de map `/pub/` van de dashboardpagina (zonder wachtwoord, willekeurige
   bestandsnamen, direct weer verwijderd). Die map zet `deploy/caddy_public.sh` vanzelf aan bij de automatische update.
 

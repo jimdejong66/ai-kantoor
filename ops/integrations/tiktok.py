@@ -16,7 +16,7 @@ from ops.workflows import config
 
 AUTH = "https://www.tiktok.com/v2/auth/authorize/"
 API = "https://open.tiktokapis.com/v2"
-SCOPES = "user.info.basic,video.upload"
+SCOPES = "user.info.basic,video.upload,video.list"  # video.list: views of the posted clips (dashboard)
 STATE = "tiktok_oauth.json"
 
 
@@ -84,6 +84,30 @@ def _access() -> str:
     if time.time() > tok.get("expires_at", 0):
         tok = _token_call(grant_type="refresh_token", refresh_token=tok["refresh_token"])
     return tok["access_token"]
+
+
+def video_views(max_pages: int = 10) -> dict:
+    """Total views of the public TikTok posts on the clip account (scope video.list). {'views', 'videos'}."""
+    total, count, cursor = 0, 0, None
+    for _ in range(max_pages):
+        body = {"max_count": 20} | ({"cursor": cursor} if cursor else {})
+        r = requests.post(f"{API}/video/list/", params={"fields": "id,view_count"}, json=body, timeout=30,
+                          headers={"Authorization": f"Bearer {_access()}", "Content-Type": "application/json"})
+        res = r.json() if r.content else {}
+        err = res.get("error") or {}
+        if r.status_code >= 400 or err.get("code", "ok") != "ok":
+            code = err.get("code") or r.status_code
+            if "scope" in str(code).lower() or "scope" in str(err.get("message", "")).lower():
+                raise PermissionError("geen leesrecht (video.list)")
+            raise RuntimeError(f"TikTok: {err.get('message') or code}")
+        data = res.get("data") or {}
+        for v in data.get("videos") or []:
+            total += int(v.get("view_count") or 0)
+            count += 1
+        if not data.get("has_more"):
+            break
+        cursor = data.get("cursor")
+    return {"views": total, "videos": count}
 
 
 CHUNK = 10 * 1024 * 1024  # TikTok: chunks of 5-64 MB; files up to 64 MB may go in one piece
