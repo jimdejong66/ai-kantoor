@@ -164,6 +164,11 @@ def tick() -> None:
             thumb_test.run()
         except Exception as e:
             print("thumbnailtest mislukt:", e)
+        try:  # Claude API-tegoed: één waarschuwing als het binnen 7 dagen op is
+            from ops.workflows import apicredit
+            apicredit.check_warn()
+        except Exception as e:
+            print("tegoedwaarschuwing mislukt:", e)
         refresh_dashboard()
         try:
             from ops.workflows import pinned

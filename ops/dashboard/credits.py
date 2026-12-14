@@ -112,8 +112,18 @@ def load(costs: list[dict], month_total: float = 0, stop: float = 0) -> list[dic
     if el is not None:
         out.append({"name": "ElevenLabs stem", "left": el[0], "of": el[1], "unit": "credits",
                     "note": f"over van {el[1]:,} deze maand · elk uur bijgewerkt".replace(",", ".")})
+    try:
+        from ops.workflows import apicredit
+        st = apicredit.status(costs)
+    except Exception as e:
+        print(f"Claude-tegoed niet berekend: {e}", file=sys.stderr)
+        st = None
+    if st and st["usd"] is not None:
+        out.append({"name": "Claude API", "left": st["usd"], "of": st.get("of"), "unit": "$", "days": st["days"],
+                    "note": apicredit.summary(st)})
+        return out
     used = sum(c["cost_eur_incl_vat"] for c in costs
                if c.get("service") == "anthropic" and str(c.get("at", "")).startswith(month))
     out.append({"name": "Claude API", "left": round(used / USD_TO_EUR, 2), "unit": "$", "used": True,
-                "note": "verbruikt deze maand · saldo geeft Anthropic niet door"})
+                "note": "verbruikt deze maand · stuur /tegoed <saldo> in Telegram, dan zie je hoelang het nog meegaat"})
     return out

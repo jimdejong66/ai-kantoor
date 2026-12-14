@@ -43,6 +43,15 @@ def items() -> list[str]:
     empty = _rows("SELECT at FROM events WHERE lower(message) LIKE '%credit balance is too low%' ORDER BY at DESC LIMIT 1")
     if empty and not _rows("SELECT 1 FROM costs WHERE service = 'anthropic' AND at > ? LIMIT 1", (empty[0]["at"],)):
         out.append("💳 Claude API-tegoed is op · opwaarderen: https://console.anthropic.com/settings/billing")
+    else:
+        try:
+            from ops.workflows import apicredit
+            st = apicredit.status()
+            if apicredit.low(st):
+                out.append(f"💳 Claude API-tegoed bijna op: ± ${st['usd']:.2f}, {apicredit.summary(st)} · "
+                           f"opwaarderen: {apicredit.BILLING_URL} en daarna /tegoed <saldo>")
+        except Exception:
+            pass
     return out
 
 

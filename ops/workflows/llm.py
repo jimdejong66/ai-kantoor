@@ -8,7 +8,9 @@ from . import mocks
 # Server tools (names from the Claude API pricing docs, 2026-12-09)
 WEB_TOOLS = [
     {"type": "web_search_20260209", "name": "web_search", "max_uses": 8},
-    {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 12},
+    # max_content_tokens: a fetched page counts as input on every later step of the same turn; long pages
+    # (whole reports, forums) were the biggest input cost. 12k tokens keeps the article body, drops the tail.
+    {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 12, "max_content_tokens": 12000},
 ]
 
 
@@ -37,19 +39,26 @@ def ask(role: str, step: str, user: str, *, model: str | None = None, video_id: 
         kwargs["betas"] = ["server-side-fallback-2026-07-01"]
         kwargs["fallbacks"] = "default"
     text, usd, searches = "", 0.0, 0
+    tok = {"in": 0, "cr": 0, "cw": 0}
     for _ in range(4):  # pause_turn: a long web-search turn can need a continuation
         with client.beta.messages.stream(**kwargs) as stream:
             resp = stream.get_final_message()
         usd += costs.llm_cost_usd(model, resp.usage)
+        for k, name in (("in", "input_tokens"), ("cr", "cache_read_input_tokens"), ("cw", "cache_creation_input_tokens")):
+            tok[k] += getattr(resp.usage, name, 0) or 0
         searches += getattr(getattr(resp.usage, "server_tool_use", None), "web_search_requests", 0) or 0
         text += "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
         if resp.stop_reason != "pause_turn":
             break
         kwargs["messages"] = kwargs["messages"] + [{"role": "assistant", "content": resp.content}]
+        # Continuation resends the whole turn so far (search results included): cache it, so the next
+        # continuation reads it at 5% of the input price instead of paying full price again.
+        # (extra_body: also works on older SDK versions without a cache_control argument)
+        kwargs["extra_body"] = {"cache_control": {"type": "ephemeral"}}
     usd += searches * config.WEB_SEARCH_USD
     eur = costs.usd_to_eur_incl_vat(usd)
-    costs.record(service, eur, f"{role} {model} out={resp.usage.output_tokens} searches={searches} "
-                 f"stop={resp.stop_reason}", video_id)
+    costs.record(service, eur, f"{role} {model} out={resp.usage.output_tokens} in={tok['in']} cr={tok['cr']} "
+                 f"cw={tok['cw']} searches={searches} stop={resp.stop_reason}", video_id)
     db.event(role, f"klaar ({model}, €{eur:.3f}, stop={resp.stop_reason})", video_id)
     if resp.stop_reason == "refusal":
         cat = getattr(getattr(resp, "stop_details", None), "category", None)
