@@ -281,25 +281,33 @@ def retry_instagram(text: str = "") -> str:
     return "\n".join(x for x in _instagram_lines(rows[0]["id"], path, social_caption(rows[0]["id"])) if x)
 
 
-def post_social(item_id: int) -> str:
-    """After the YouTube upload: Reel + story on Instagram, draft in the TikTok app. Empty when neither is linked."""
+def post_social(item_id: int, send=None) -> str:
+    """After the YouTube upload: draft in the TikTok app, then Reel + story on Instagram. Empty when neither is linked.
+    With send (e.g. telegram.send) the TikTok part goes out right away instead of waiting for Instagram."""
     from ops.integrations import tiktok
     rows = _q("SELECT path, whop_url FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
               "WHERE i.id = ? AND i.status IN ('posted', 'submitted')", (item_id,))
     if not rows or not (linked("instagram") or linked("tiktok")):
         return ""
     path, caption, lines = Path(rows[0]["path"]), social_caption(item_id), []
-    if linked("instagram"):
-        lines += _instagram_lines(item_id, path, caption)
     if linked("tiktok"):
         try:
             pid = tiktok.send_draft(path)
             _x("UPDATE clip_items SET tt_publish_id = ? WHERE id = ?", (pid, item_id))
-            lines.append("🎵 TikTok: de clip staat als concept in je TikTok-app (meldingen → inbox). "
-                         "Plak deze tekst erbij, zet ook een story met de QR-code, en plaats hem:")
+            problem = tiktok.draft_status(pid)
+            if problem:
+                lines.append(f"⚠️ TikTok: {problem[:200]}")
+            lines.append("🎵 TikTok: open de TikTok-app → Inbox → meldingen (niet Concepten) en tik op de melding "
+                         "'je video is klaar'. Plak deze tekst erbij, zet ook een story met de QR-code, en plaats hem:")
             lines.append(caption)
         except Exception as e:
             lines.append(f"⚠️ TikTok lukte niet: {str(e)[:160]}")
+    # Instagram last: it can take minutes (Reel + story processing); the TikTok upload is quick.
+    if send and lines and linked("instagram"):
+        send("\n".join(x for x in lines if x))
+        lines = []
+    if linked("instagram"):
+        lines += _instagram_lines(item_id, path, caption)
     lines.append(f"\nDien ook deze links in bij de campagne: {rows[0]['whop_url'] or ''}")
     return "\n".join(x for x in lines if x)
 
