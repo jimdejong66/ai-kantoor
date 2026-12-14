@@ -79,6 +79,22 @@ def test_clip_campaign_and_moments():
     assert abs(clipping.eur_from_views(10000, 1.0) - 10 * 0.9 * config.USD_TO_EUR) < 1e-9
 
 
+def test_tiktok_check_reports_and_resends():
+    from ops.workflows import clipping
+    clipping.ensure_schema()
+    assert "Geen geplaatste clip" in clipping.tiktok_check("") or "klaar" in clipping.tiktok_check("")
+    camp = clipping._q("SELECT id FROM clip_campaigns ORDER BY id DESC LIMIT 1")
+    if camp:
+        vid = config.DATA / "tt_test.mp4"
+        vid.write_bytes(b"x")
+        clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (camp[0][0],))
+        src = clipping._q("SELECT id FROM clip_sources ORDER BY id DESC LIMIT 1")[0][0]
+        clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, path, tt_publish_id, posted_at) "
+                    "VALUES (?, ?, 0, 30, 'posted', ?, 'MOCK', '2099-01-01')", (src, camp[0][0], str(vid)))
+        assert "staat klaar" in clipping.tiktok_check("")
+        assert "opnieuw naar TikTok" in clipping.tiktok_check(" opnieuw")
+
+
 def test_clip_cap_blocks_only_clipping():
     costs.record("clipping", config.CLIP_MONTHLY_CAP_EUR, "x")
     try:
