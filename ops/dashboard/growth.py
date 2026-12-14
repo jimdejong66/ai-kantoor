@@ -89,8 +89,10 @@ def collect(view_rows: list[dict], today: dt.date) -> dict:
             print(f"Views per dag {name} niet opgehaald: {e}", file=sys.stderr)
             notes.append(f"{name}: nu niet op te halen ({type(e).__name__})")
     hist = snapshot(view_rows, today)
-    if any(r["where"] == "Instagram" for r in view_rows):
-        series.append({"name": "Instagram", "values": deltas(hist, "Clipping|Instagram", dates), "lag": False})
+    for where in ("Instagram", "TikTok"):
+        vals = deltas(hist, f"Clipping|{where}", dates)
+        if any(r["where"] == where and r.get("views") is not None for r in view_rows):
+            series.append({"name": where, "values": vals, "lag": False})
     if not config.mock("youtube"):
         try:
             s = youtube.ypp_stats()
@@ -134,7 +136,7 @@ def load(view_rows: list[dict]) -> dict:
         new["ypp"] = {**old["ypp"], "stale_at": old.get("at")}
     have = {s["name"] for s in new["series"]}
     for s in old.get("series", []):  # bron tijdelijk stuk: laatste stand houden
-        if s["name"] not in have and s["name"] != "Instagram":
+        if s["name"] not in have and s["name"] not in ("Instagram", "TikTok"):
             by_date = dict(zip(old.get("dates", []), s["values"]))
             new["series"].append({**s, "values": [by_date.get(d) for d in new["dates"]], "stale_at": old.get("at")})
     new["at"] = time.time()

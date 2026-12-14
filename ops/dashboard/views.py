@@ -2,7 +2,8 @@
 - Made or Broke op YouTube: lange video's en shorts apart (ids uit data/<video>/final/youtube.json).
 - Clipping op YouTube: live opgehaald; lukt dat niet, dan de stand die de Clip-teller elk uur in clip_items zet.
 - Clipping op Instagram: views van de Reels via de Instagram API (insights).
-- Clipping op TikTok: de koppeling mag alleen concepten sturen (scope video.upload), dus views lezen kan niet.
+- Clipping op TikTok: de koppeling mag alleen concepten sturen (scope video.upload), dus views lezen kan niet;
+  Jim geeft het totaal door met /weergaven tiktok <aantal> (ook voor Instagram, als de API minder ziet).
 Alles gratis; 15 minuten bewaard in data/views_cache.json zodat de dashboard-timer de API's niet steeds aanroept.
 Mislukt een bron, dan staat er eerlijk waarom, en blijft het dashboard gewoon werken."""
 from __future__ import annotations
@@ -102,11 +103,69 @@ def collect(db_path: Path) -> list[dict]:
         rows.append(_row("Clipping", "Instagram", None, ig_n, "clips", _short_err(e)))
 
     rows.append(_row("Clipping", "TikTok", None, tt_n, "concepten",
-                     "views niet te lezen: de koppeling mag alleen concepten sturen"))
+                     "nog niet doorgegeven · stuur /weergaven tiktok <aantal> in Telegram"))
+    return rows
+
+
+MANUAL = "views_manual.json"
+# Wat Jim op 14 dec 19:31 (NL) in de apps zag; een latere /weergaven gaat voor.
+SEED = {"Clipping|TikTok": {"views": 298, "at": 1797273060}, "Clipping|Instagram": {"views": 158, "at": 1797273060}}
+PLACES = {"tiktok": ("Clipping", "TikTok"), "instagram": ("Clipping", "Instagram"), "insta": ("Clipping", "Instagram")}
+
+
+def set_manual(text: str) -> str:
+    """Telegram '/weergaven tiktok 298 instagram 158': totals Jim reads in the apps, for places the API can't read."""
+    import re
+    pairs = re.findall(r"(tiktok|instagram|insta)\D*?([\d.,]+)", text.lower())
+    if not pairs:
+        return ("Zo geef je weergaven door: /weergaven tiktok 298 instagram 158\n"
+                "(het totaal van alle clips samen, zoals je het in de app ziet)")
+    f = _data() / MANUAL
+    try:
+        man = json.loads(f.read_text())
+    except (OSError, ValueError):
+        man = {}
+    done = []
+    for place, num in pairs:
+        n = int(re.sub(r"[.,]", "", num))
+        name, where = PLACES[place]
+        man[f"{name}|{where}"] = {"views": n, "at": time.time()}
+        done.append(f"{where} {n:,}".replace(",", "."))
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(man))
+    (_data() / "views_cache.json").unlink(missing_ok=True)  # meteen meenemen bij de volgende verversing
+    return "👀 Genoteerd: " + ", ".join(done) + ". Staat binnen 15 minuten op het dashboard."
+
+
+def _apply_manual(rows: list[dict]) -> list[dict]:
+    """A number Jim passed on wins when the API can't read it, or reads less (e.g. missing insights rights)."""
+    try:
+        man = json.loads((_data() / MANUAL).read_text())
+    except (OSError, ValueError):
+        man = {}
+    man = {**SEED, **man}
+    for r in rows:
+        m = man.get(f"{r['name']}|{r['where']}")
+        if m and (r.get("views") is None or r.get("stale_at") or m["views"] > r["views"]):
+            import datetime as dt
+            try:
+                from zoneinfo import ZoneInfo
+                tz = ZoneInfo("Europe/Amsterdam")
+            except Exception:
+                tz = None
+            day = dt.datetime.fromtimestamp(m["at"], tz).strftime("%d-%m %H:%M")
+            r.update(views=m["views"], note=f"door jou doorgegeven ({day})", manual=True)
+            r.pop("stale_at", None)
     return rows
 
 
 def load(db_path: Path) -> dict:
+    res = _load(db_path)
+    res["rows"] = _apply_manual([dict(r) for r in res.get("rows", [])])
+    return res
+
+
+def _load(db_path: Path) -> dict:
     """{'rows': [...], 'at': unix-tijd van ophalen}. Lukt een bron niet, dan blijft de laatst bekende stand staan."""
     cache = _data() / "views_cache.json"
     old = {}
