@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -68,7 +69,7 @@ def fal_balance() -> float | None:
         with urllib.request.urlopen(req, timeout=8) as r:
             bal = float(json.load(r)["credits"]["current_balance"])
     except Exception as e:  # sleutel zonder billing-recht of geen netwerk: laatste bekende waarde
-        print(f"fal.ai-saldo niet opgehaald: {e}")
+        print(f"fal.ai-saldo niet opgehaald: {e}", file=sys.stderr)
         return c["fal"] if c else None
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"at": time.time(), "fal": bal}))
@@ -94,7 +95,7 @@ def elevenlabs_left() -> tuple[int, int] | None:
         of = int(sub["character_limit"])
         left = max(0, of - int(sub["character_count"]))
     except Exception as e:  # sleutel zonder user_read-recht of geen netwerk
-        print(f"ElevenLabs-credits niet opgehaald: {e}")
+        print(f"ElevenLabs-credits niet opgehaald: {e}", file=sys.stderr)
         return (c["left"], c["of"]) if c else None
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"at": time.time(), "left": left, "of": of}))
