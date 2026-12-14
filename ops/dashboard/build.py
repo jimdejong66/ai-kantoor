@@ -249,7 +249,7 @@ def db_rows(con: sqlite3.Connection, sql: str) -> list[dict]:
 def from_db(path: Path) -> dict:
     if not path.exists():
         return {"videos": [], "costs": [], "decisions": [], "approvals": [], "clips": [], "events": [], "topics": [],
-                "clip_campaigns": [], "clip_items": [], "clip_sources": []}
+                "clip_campaigns": [], "clip_items": [], "clip_sources": [], "renders": []}
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     data = {
         "videos": db_rows(con, "SELECT * FROM videos"),
@@ -258,6 +258,8 @@ def from_db(path: Path) -> dict:
         "approvals": db_rows(con, "SELECT video_id, decision, note, decided_at FROM approvals"),
         "clips": db_rows(con, "SELECT video_id FROM clips"),
         "events": db_rows(con, "SELECT at, agent, video_id, message FROM events ORDER BY at DESC, id DESC LIMIT 300"),
+        "renders": db_rows(con, "SELECT at, video_id FROM events WHERE agent = 'editor' AND message LIKE 'hoofdvideo klaar%' "
+                                "AND at >= datetime('now', '-8 days')"),
         "topics": db_rows(con, "SELECT title FROM topics WHERE used = 0"),
         "clip_campaigns": db_rows(con, "SELECT * FROM clip_campaigns ORDER BY id"),
         "clip_items": db_rows(con, "SELECT id, campaign_id, status, hook, title, views, posted_at, rendered_at "
@@ -391,17 +393,19 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
             by_service[k] = v
     month_total = sum(by_service.values())
 
-    # Weekdoelen, berekend uit de echte gegevens
-    week_start = (now - dt.timedelta(days=now.weekday())).strftime("%Y-%m-%d")
-    long_week = sum(1 for v in vlist if v["status"] in DONE_RENDER
-                    and (v["updated"] or "") >= week_start)
-    shorts_week = sum(v["clips"] for v in vlist if (v["updated"] or "") >= week_start)
+    # Weekdoelen, berekend uit wat er deze week echt gebeurde (maandag 00:00 Nederlandse tijd).
+    # Niet uit de huidige status van een video: die verandert later (gepubliceerd, mislukt, opnieuw gemaakt).
+    week_start = week_start_utc(now)
+    rendered_week = {e["video_id"] for e in db.get("renders", []) if e.get("video_id") and norm_db(e["at"]) >= week_start}
+    long_week = len(rendered_week)
+    shorts_week = sum(clip_count.get(v, 0) for v in rendered_week)
+    gate2_week = len({d["video_id"] for d in db["decisions"] if str(d.get("gate")) == "2"
+                      and d.get("decision") == "final" and d.get("video_id") and norm_db(d["decided_at"]) >= week_start})
     goals = [
         {"text": f"{WEEK_TARGET['long']} long-form video's gemonteerd", "have": long_week, "need": WEEK_TARGET["long"]},
         {"text": f"{WEEK_TARGET['shorts']} shorts geknipt", "have": shorts_week, "need": WEEK_TARGET["shorts"]},
         {"text": "3 scripts door het AI-overleg (Gate 2)",
-         "have": sum(1 for v in vlist if v["status"] in ("script_final", "assets_done", *DONE_RENDER)
-                     and (v["updated"] or "") >= week_start), "need": WEEK_TARGET["long"]},
+         "have": gate2_week, "need": WEEK_TARGET["long"]},
         {"text": f"Kosten deze maand onder €{HARD_STOP:.0f}", "have": int(month_total < HARD_STOP), "need": 1},
     ]
 
@@ -515,6 +519,22 @@ def credit_items(costs: list[dict], month_total: float, stop: float) -> list[dic
     except Exception as e:  # tegoed mag het dashboard nooit breken
         print(f"Tegoed niet geladen: {e}", file=sys.stderr)
         return []
+
+
+def week_start_utc(now: dt.datetime) -> str:
+    """Maandag 00:00 in Nederland, als UTC-tekst zoals SQLite tijden opslaat ('YYYY-MM-DD HH:MM:SS')."""
+    try:
+        from zoneinfo import ZoneInfo
+        nl = now.astimezone(ZoneInfo("Europe/Amsterdam"))
+    except Exception:
+        nl = now.astimezone(dt.timezone(dt.timedelta(hours=1)))
+    monday = (nl - dt.timedelta(days=nl.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return monday.astimezone(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def norm_db(s) -> str:
+    """SQLite-tijd of ISO-tijd -> 'YYYY-MM-DD HH:MM:SS' (UTC) om te vergelijken."""
+    return str(s or "").replace("T", " ")[:19]
 
 
 def view_items(db_path: Path) -> dict:

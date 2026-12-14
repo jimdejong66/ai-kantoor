@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -59,7 +60,7 @@ def collect(db_path: Path) -> list[dict]:
         rows.append(_row("Made or Broke", "YouTube · video's", sum(counts.get(i, 0) for i in mains), len(mains)))
         rows.append(_row("Made or Broke", "YouTube · shorts", sum(counts.get(i, 0) for i in shorts), len(shorts), "shorts"))
     except Exception as e:
-        print(f"YouTube-views niet opgehaald: {e}")
+        print(f"YouTube-views niet opgehaald: {e}", file=sys.stderr)
         rows.append(_row("Made or Broke", "YouTube · video's", None, len(mains), note=_short_err(e)))
         rows.append(_row("Made or Broke", "YouTube · shorts", None, len(shorts), "shorts", note=_short_err(e)))
 
@@ -84,7 +85,7 @@ def collect(db_path: Path) -> list[dict]:
         if live:
             v = sum(live.values())
     except Exception as e:
-        print(f"Clip-views niet live opgehaald: {type(e).__name__}: {e}")
+        print(f"Clip-views niet live opgehaald: {type(e).__name__}: {e}", file=sys.stderr)
         note = f"stand van de Clip-teller · live mislukt: {type(e).__name__}: {str(e)[:80]}"
     rows.append(_row("Clipping", "YouTube", v, n, "clips", note if n else ""))
 
@@ -97,7 +98,7 @@ def collect(db_path: Path) -> list[dict]:
             ig = instagram.reel_views()
             rows.append(_row("Clipping", "Instagram", ig.get("views", 0), ig.get("reels", ig_n), "reels"))
     except Exception as e:
-        print(f"Instagram-views niet opgehaald: {e}")
+        print(f"Instagram-views niet opgehaald: {e}", file=sys.stderr)
         rows.append(_row("Clipping", "Instagram", None, ig_n, "clips", _short_err(e)))
 
     rows.append(_row("Clipping", "TikTok", None, tt_n, "concepten",
@@ -129,5 +130,5 @@ def load(db_path: Path) -> dict:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps({"at": now, "rows": rows}))
     except OSError as e:
-        print(f"Weergaven-cache niet bewaard: {e}")
+        print(f"Weergaven-cache niet bewaard: {e}", file=sys.stderr)
     return {"rows": rows, "at": now}
