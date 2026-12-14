@@ -316,5 +316,40 @@ def clip_views(ids: list[str]) -> dict[str, int]:
     return out
 
 
+def daily_views(days: int = 28, token_file: str | None = None) -> dict[str, int]:
+    """Views per day for the whole channel (YouTube Analytics; runs ~2 days behind). Free, 1 query."""
+    from googleapiclient.discovery import build
+    yta = build("youtubeAnalytics", "v2", credentials=_creds(token_file))
+    end = dt.date.today()
+    res = yta.reports().query(ids="channel==MINE", startDate=(end - dt.timedelta(days=days - 1)).isoformat(),
+                              endDate=end.isoformat(), metrics="views", dimensions="day", sort="day").execute()
+    return {r[0]: int(r[1]) for r in res.get("rows") or []}
+
+
+def ypp_stats() -> dict:
+    """Subscribers and long-form watch hours (shorts do not count for YPP), plus the pace of the last 28 days."""
+    from googleapiclient.discovery import build
+    yta = build("youtubeAnalytics", "v2", credentials=_creds())
+    end = dt.date.today()
+
+    def hours(days: int) -> tuple[float, bool]:
+        q = dict(ids="channel==MINE", startDate=(end - dt.timedelta(days=days)).isoformat(), endDate=end.isoformat(),
+                 metrics="estimatedMinutesWatched")
+        try:  # zonder shorts; lukt het filter niet, dan het totaal (iets te gunstig)
+            res = yta.reports().query(dimensions="creatorContentType", **q).execute()
+            return sum(r[1] for r in res.get("rows") or [] if "short" not in str(r[0]).lower()) / 60, True
+        except Exception:
+            res = yta.reports().query(**q).execute()
+            return ((res.get("rows") or [[0]])[0][0]) / 60, False
+
+    h365, exact = hours(365)
+    h28, _ = hours(28)
+    g = yta.reports().query(ids="channel==MINE", startDate=(end - dt.timedelta(days=28)).isoformat(),
+                            endDate=end.isoformat(), metrics="subscribersGained,subscribersLost").execute()
+    gained, lost = ((g.get("rows") or [[0, 0]])[0] + [0, 0])[:2]
+    return {"subs": yt_subs(), "hours": round(h365, 1), "hours_exact": exact,
+            "subs_28d": int(gained) - int(lost), "hours_28d": round(h28, 1)}
+
+
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "auth":
     auth()
