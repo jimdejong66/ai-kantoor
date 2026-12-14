@@ -54,8 +54,10 @@ def run(video_id: str) -> None:
         # Shorts follow the video's style (robot / cartoon). Cartoon shorts reuse the video's cartoon images.
         a, b = int(spec["from_scene"]) - 1, int(spec["to_scene"]) - 1
         cartoon = [p for p, k in zip(stills[max(0, a):b + 1], kinds[max(0, a):b + 1]) if k == "image" and p.exists()]
+        # Since 14 Dec (Jim): clip style by default (SHORT_STYLE=clip); otherwise the video's own short style.
+        own = "story" if look == "cartoon" and cartoon else "v2"
         clip = render.short(main, timings, spec, final / f"short_{i}.mp4", stills=stills, kinds=kinds,
-                            style="story" if look == "cartoon" and cartoon else "v2", story_images=cartoon or None)
+                            style="clip" if config.SHORT_STYLE == "clip" else own, story_images=cartoon or None)
         with db.connect() as con:
             con.execute("INSERT INTO clips(video_id, start_s, end_s, hook, platform_status) VALUES (?,?,?,?,?)",
                         (video_id, timings[int(spec["from_scene"]) - 1]["start"],
