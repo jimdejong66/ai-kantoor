@@ -35,6 +35,9 @@ def ensure_schema() -> None:
         for col in ("mentions", "ig_url", "tt_publish_id", "tags", "extras"):
             if col not in item_cols:
                 con.execute(f"ALTER TABLE clip_items ADD COLUMN {col} TEXT")
+        src_cols = [r[1] for r in con.execute("PRAGMA table_info(clip_sources)")]
+        if "from_s" not in src_cols:
+            con.execute("ALTER TABLE clip_sources ADD COLUMN from_s REAL")
         if "tt_views" not in item_cols:
             con.execute("ALTER TABLE clip_items ADD COLUMN tt_views INTEGER DEFAULT 0")
 
@@ -46,6 +49,26 @@ def split_rules(rules: str) -> tuple[list[str], list[str]]:
     head, cast = parts[0], (parts[1] if len(parts) > 1 else "")
     find = lambda t: list(dict.fromkeys(re.findall(r"(?<![\w@])@[\w.]*\w", t)))
     return find(head), find(cast)
+
+
+FROM_RE = re.compile(r"(?i)\b(?:vanaf|from)\s+((?:\d{1,2}:)?\d{1,2}:\d{2})\b")
+
+
+def parse_from(text: str) -> tuple[str, float | None]:
+    """'vanaf 2:46:29' (or 'from 2:46:29') in a /campagne or /bron message: only that part of the source counts
+    for the campaign. Returns the text without it, and the start in seconds (None when not given)."""
+    m = FROM_RE.search(text or "")
+    if not m:
+        return text, None
+    secs = 0.0
+    for part in m.group(1).split(":"):
+        secs = secs * 60 + int(part)
+    return text[:m.start()] + " " + text[m.end():], secs
+
+
+def hms(secs: float) -> str:
+    s = int(secs)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
 def cta_for(cta: str, item_id: int) -> str:
@@ -101,7 +124,8 @@ def _now() -> str:
 
 # ---------- Jim's commands (called by the bot) ----------
 def add_campaign(text: str) -> str:
-    """'/campagne <whop-link> <source-link> [more source links] [$ per 1000] [name]'."""
+    """'/campagne <whop-link> <source-link> [more source links] [vanaf h:mm:ss] [$ per 1000] [name]'."""
+    text, from_s = parse_from(text)
     urls = re.findall(r"https?://\S+", text)
     rest = re.sub(r"https?://\S+", " ", text)
     m = re.search(r"\$?\s*(\d+(?:[.,]\d+)?)\s*\$?", rest)
@@ -123,7 +147,7 @@ def add_campaign(text: str) -> str:
     ensure_schema()
     cid = _x("INSERT INTO clip_campaigns(name, whop_url, cpm_usd) VALUES (?,?,?)", (name, whop, cpm))
     for u in sources:
-        _x("INSERT INTO clip_sources(campaign_id, url) VALUES (?,?)", (cid, u))
+        _x("INSERT INTO clip_sources(campaign_id, url, from_s) VALUES (?,?,?)", (cid, u, from_s))
     db.event(AGENT["scout"], f"nieuwe campagne '{name}' (${cpm:.2f}/1000 views, {len(sources)} bron(nen))")
     warn = "" if whop else "\n⚠️ Ik zag geen campagnelink (contentrewards.com of whop.com); stuur die later met /campagnelink " + str(cid) + " <link>."
     channel = "" if not config.mock("youtube_clips") or config.FORCE_MOCK else \
@@ -131,20 +155,23 @@ def add_campaign(text: str) -> str:
     low = "" if cpm >= config.CLIP_GOOD_CPM_USD else (
         f"\n💡 Deze campagne betaalt minder dan ${config.CLIP_GOOD_CPM_USD:.2f} per 1000 views. Hij doet gewoon mee, maar "
         "campagnes die beter betalen gaan voor. Tip: kies liever podcasts of streamers vanaf $1 per 1000 views.")
-    return (f"✂️ Campagne {cid} '{name}' staat erin (${cpm:.2f} per 1000 views, {len(sources)} video('s)). "
+    part = f" Alleen het stuk vanaf {hms(from_s)} wordt gebruikt." if from_s else ""
+    return (f"✂️ Campagne {cid} '{name}' staat erin (${cpm:.2f} per 1000 views, {len(sources)} video('s)).{part} "
             f"Het team kiest de beste momenten; je krijgt de eerste clips binnen ± 1 uur.{warn}{channel}{low}")
 
 
 def add_source(text: str) -> str:
-    """'/bron <campaign-nr> <link>'."""
+    """'/bron <campaign-nr> <link> [vanaf h:mm:ss]'."""
+    text, from_s = parse_from(text)
     m = re.match(r"\s*(\d+)\s+(https?://\S+)", text)
     if not m:
         return "Gebruik: /bron <campagnenummer> <link naar de video>. Nummers zie je met /clips."
     cid, url = int(m.group(1)), m.group(2)
     if not _q("SELECT id FROM clip_campaigns WHERE id = ?", (cid,)):
         return f"Campagne {cid} bestaat niet. Bekijk de nummers met /clips."
-    _x("INSERT INTO clip_sources(campaign_id, url) VALUES (?,?)", (cid, url))
-    return f"➕ Video toegevoegd aan campagne {cid}."
+    ensure_schema()
+    _x("INSERT INTO clip_sources(campaign_id, url, from_s) VALUES (?,?,?)", (cid, url, from_s))
+    return f"➕ Video toegevoegd aan campagne {cid}." + (f" Alleen het stuk vanaf {hms(from_s)} wordt gebruikt." if from_s else "")
 
 
 def set_whop_link(text: str) -> str:
@@ -648,7 +675,7 @@ def prepare_next_source() -> bool:
     folder = config.DATA / FOLDER / f"source_{src['id']}"
     try:
         db.event(AGENT["editor"], f"bronvideo ophalen ({src['campaign']})")
-        video = clipsource.download(src["url"], folder)
+        video = clipsource.download(src["url"], folder, from_s=src["from_s"] or 0)
         db.event(AGENT["subs"], "uitschrijven wat er gezegd wordt")
         words = clipsource.transcribe(video, folder, progress=lambda done, total: db.event(
             AGENT["subs"], f"uitschrijven: {done} van {total} min klaar"))
