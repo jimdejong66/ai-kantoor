@@ -62,6 +62,8 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .addmenu{position:absolute;right:0;top:44px;z-index:15;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;min-width:240px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
 .addmenu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:inherit;font-size:14px;padding:8px 10px;border-radius:8px;cursor:pointer}.addmenu button:hover{background:#13242c}
 header>.chips{position:relative}
+.alert{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:12px 16px;border-radius:14px;background:#2a1414;border:1px solid #dc3c3d;font-size:14.5px}
+.alert b{color:#ff8a80}.alert a{color:var(--warm);font-weight:600}
 .kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .kpi .n{font:700 clamp(22px,2.2vw,30px)/1.1 Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -141,6 +143,7 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
     <div class="chips"><div class="chips" id="chips"></div><button class="chip lay" id="addBtn" type="button" hidden>＋ Blok toevoegen</button><button class="chip lay" id="layBtn" type="button">⠿ Indeling aanpassen</button>
       <div class="addmenu" id="addMenu" hidden></div></div>
   </header>
+  <div id="alerts"></div>
   <section class="kpis" id="kpis" aria-label="In één oogopslag"></section>
   <section class="scene" aria-label="Het kantoor"><div class="scroll"><svg id="office" viewBox="0 0 1600 880" role="img" aria-label="Kantoor met AI-medewerkers per afdeling"></svg></div></section>
   <div class="laybar">Sleep de blokken naar waar je ze wilt hebben. Met ✕ haal je een blok weg, met ＋ Blok toevoegen zet je het terug. Dit browservenster onthoudt het.<button type="button" id="layReset">Standaardindeling</button><button type="button" id="layDone">Klaar</button></div>
@@ -515,6 +518,10 @@ $('waiting').innerHTML = (K.waiting ? `<div class="wait"><b>✂️ ${K.waiting} 
 
 const svc = Object.entries(C.by_service), max = Math.max(1, ...svc.map(([, v]) => v));
 const names = {claude_pro: 'Claude Pro', anthropic: 'Claude API', elevenlabs: 'ElevenLabs (extra)', elevenlabs_creator: 'ElevenLabs', fal: 'fal.ai beelden', hetzner: 'Server', hetzner_cpx12: 'Server (Hetzner)', youtube: 'YouTube'};
+const AL = D.alerts || [];
+$('alerts').innerHTML = AL.map(a => `<div class="alert" role="alert"><span>⚠️</span><span><b>${esc(a.text)}</b> ${esc(a.action)}</span>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">Opwaarderen ›</a>` : ''}</div>`).join('');
+const apiEmpty = AL.some(a => a.kind === 'anthropic_empty');
+(D.credits || []).forEach(c => { if (apiEmpty && c.name === 'Claude API') { c.note = 'OP · opwaarderen in console.anthropic.com'; c.used = false; c.left = 0; } });
 const daily = C.daily || [], mdays = new Date(gen.getFullYear(), gen.getMonth() + 1, 0).getDate();
 const left = Math.max(0, C.stop - C.month);
 $('costs').innerHTML = `<div class="vtot"><b>${eur(left)}</b><span>over tot de stop van ${eur(C.stop)}</span></div>

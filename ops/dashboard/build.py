@@ -459,6 +459,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         "agenda": agenda_items(),
         "clipping": clip_summary(db, now),
         "credits": credit_items(db["costs"], month_total, HARD_STOP),
+        "alerts": alerts(db),
         "views": views,
         "growth": growth_items(views.get("rows", [])),
         "pipeline": pipeline(vlist, now),
@@ -563,6 +564,20 @@ def pipeline(vlist: list[dict], now: dt.datetime) -> dict:
     return {"stages": [{"name": n, "titles": stages[n], "jim": n == "Wacht op jou"} for n, _ in PIPE_STAGES],
             "failed": [v["title"] for v in vlist if v["status"] == "failed"],
             "stock": len(stages["Ingepland"])}
+
+
+def alerts(db: dict) -> list[dict]:
+    """Dingen die Jim meteen moet zien. Nu: Claude API-tegoed op (fout van Anthropic, daarna geen gelukte API-call meer)."""
+    out = []
+    empty = [e for e in db["events"] if "credit balance is too low" in str(e.get("message", "")).lower()]
+    if empty:
+        last = max(norm_db(e["at"]) for e in empty)
+        paid_after = any(c["service"] == "anthropic" and norm_db(c["at"]) > last for c in db["costs"])
+        if not paid_after:
+            out.append({"kind": "anthropic_empty", "text": "Claude API-tegoed is op: video's lopen vast.",
+                        "action": "Waardeer op via console.anthropic.com/settings/billing en stuur daarna /opnieuw in Telegram.",
+                        "url": "https://console.anthropic.com/settings/billing", "since": last})
+    return out
 
 
 def daily_costs(costs: list[dict], now: dt.datetime) -> list[float]:
