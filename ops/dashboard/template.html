@@ -81,7 +81,7 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .cr small{display:block;color:var(--mute);font-size:12px}.cr b{font-variant-numeric:tabular-nums;white-space:nowrap}.cr b.low{color:var(--warm)}.cr .meter{height:5px}
 .vtot{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}.vtot b{font-size:30px;font-variant-numeric:tabular-nums}.vtot span{color:var(--mute);font-size:13px}
 .vr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:6px 0;font-size:13.5px;border-bottom:1px solid #15272e}.vr:last-of-type{border:0}
-.vr small{display:block;color:var(--mute);font-size:12px}.vr b{font-variant-numeric:tabular-nums}.vr .meter{grid-column:1/-1;height:5px}
+.vr .stale{color:var(--warm)}.vr small{display:block;color:var(--mute);font-size:12px}.vr b{font-variant-numeric:tabular-nums}.vr .meter{grid-column:1/-1;height:5px}
 .psub{margin:14px 0 4px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:600}.psub:first-child{margin-top:0}
 .pdone{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;padding:5px 0;font-size:13.5px}.pdone small{display:block;color:var(--mute);font-size:12px}.pi{color:var(--teal);font-weight:700}
 .wait{padding:10px;border-radius:10px;background:#1d1a12;border:1px solid #5b4626;margin-bottom:8px;font-size:14px}
@@ -393,16 +393,19 @@ $('projects').innerHTML = '<h4 class="psub">In productie</h4>' +
   (D.topics && D.topics.length ? `<p class="note"><b>Op de plank:</b> ${D.topics.map(esc).join(' · ')}</p>` : '');
 
 const agMeta = a => [a.when ? a.label : '', a.who && a.who !== 'Jim' ? a.who : ''].filter(Boolean).join(' · ');
-const VW = D.views || [];
+const VWD = Array.isArray(D.views) ? {rows: D.views} : (D.views || {rows: []});
+const VW = VWD.rows || [];
+const hhmm = ts => ts ? new Date(ts * 1000).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}) : '';
 const vInt = n => Number(n || 0).toLocaleString('nl-NL');
 const vMax = Math.max(1, ...VW.map(v => v.views || 0));
 const vTotal = VW.reduce((a, v) => a + (v.views || 0), 0);
 $('views').innerHTML = VW.length ? `<div class="vtot"><b>${vInt(vTotal)}</b><span>weergaven in totaal</span></div>` +
   ['Made or Broke', 'Clipping'].map(g => `<h4 class="psub">${g}</h4>` + VW.filter(v => v.name === g).map(v => `<div class="vr">
-    <span>${esc(v.where)}<small>${v.items ? `${vInt(v.items)} ${esc(v.unit)}` : `nog geen ${esc(v.unit)}`}${v.note ? ' · ' + esc(v.note) : ''}</small></span>
+    <span>${esc(v.where)}<small>${v.items ? `${vInt(v.items)} ${esc(v.unit)}` : `nog geen ${esc(v.unit)}`}${v.note ? ' · ' + esc(v.note) : ''}${v.stale_at ? ` · <span class="stale">laatste stand van ${esc(hhmm(v.stale_at))}</span>` : ''}</small></span>
     <b>${v.views == null ? '–' : vInt(v.views)}</b>
     ${v.views == null ? '' : `<div class="meter"><i style="width:${v.views ? Math.max(2, 100 * v.views / vMax) : 0}%"></i></div>`}</div>`).join('')).join('') +
-  '<p class="note">Totaal per plek sinds plaatsing; elk uur bijgewerkt.</p>' : '<p class="empty">Nog geen cijfers.</p>';
+  `<p class="note">Totaal per plek sinds plaatsing · opgehaald om ${esc(hhmm(VWD.at))}, elk kwartier opnieuw. YouTube Studio loopt soms iets voor.</p>`
+  : `<p class="empty">Nog geen cijfers.${VWD.error ? ' (' + esc(VWD.error) + ')' : ''}</p>`;
 
 $('agenda').innerHTML = (D.agenda && D.agenda.length ? D.agenda.slice(0, 10).map(a => `<div class="ag${a.overdue ? ' late' : ''}"><span class="box"></span>
   <span>${esc(a.what)}${agMeta(a) ? `<br><small>${esc(agMeta(a))}</small>` : ''}</span></div>`).join('')
