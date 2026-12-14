@@ -72,6 +72,57 @@ def in_progress() -> list:
     return [v for s in STEPS for v in db.videos(s)]
 
 
+MAX_TEMP_RETRIES = 3  # tijdelijke storing (overbelast, verbinding weg): zo vaak vanzelf opnieuw bij de volgende ronde
+BILLING = "https://console.anthropic.com/settings/billing"
+LIMITS = "https://console.anthropic.com/settings/limits"
+
+
+def explain(e: Exception) -> tuple[str, str]:
+    """Plain-Dutch reason for a failed step, and its kind: 'temporary' (retry by itself), 'model' (the test model
+    is not available for this API key), or 'stop' (Jim has to do something, or a real error)."""
+    name, text = type(e).__name__, str(e).lower()
+    if "credit balance is too low" in text:
+        return (f"het Claude API-tegoed is op. Opwaarderen: {BILLING} (daarna /tegoed <saldo> en /opnieuw)", "stop")
+    if "usage limit" in text or "spend limit" in text or "reached your specified" in text:
+        return (f"de maandlimiet voor uitgaven in de Anthropic Console is bereikt ({LIMITS}). Die limiet verhogen is "
+                "jouw keuze (budget); anders gaat het de 1e van de maand vanzelf weer", "stop")
+    if name in ("NotFoundError", "PermissionDeniedError") or ("model" in text and ("not found" in text or "access" in text)):
+        return (f"het AI-model is niet beschikbaar voor deze API-sleutel ({str(e)[:120]})", "model")
+    if name in ("RateLimitError", "InternalServerError", "APIConnectionError", "APITimeoutError", "OverloadedError") \
+            or "overloaded" in text or "529" in text or "peer closed" in text or "incomplete chunked read" in text:
+        return ("tijdelijke storing bij Claude (druk of verbinding weg)", "temporary")
+    return (f"{name}: {str(e)[:200]}", "stop")
+
+
+def handle_error(vid, e: Exception) -> None:
+    """A step failed. Temporary trouble: try again next round by itself (max 3x). Test model unavailable: go on
+    with the normal model. Otherwise: status 'failed' and one clear message with what to do."""
+    reason, kind = explain(e)
+    vid_id = vid["id"] if vid else None
+    db.event("general-manager", f"fout: {reason}", vid_id)
+    if not vid:
+        telegram.send(f"❗ Er ging iets mis: {reason}.")
+        return
+    folder = config.DATA / vid_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "last_error.txt").write_text(reason)
+    if kind == "model" and wf2_script.writer_model(vid_id) != config.MODEL_WRITER:
+        (folder / "writer_model.txt").unlink(missing_ok=True)
+        telegram.send(f"ℹ️ '{vid['title']}': het testmodel {config.TEST_WRITER_MODEL} werkt niet met de API-sleutel "
+                      f"({reason}). De video gaat vanzelf verder met het gewone model; je hoeft niets te doen.")
+        return
+    tries_f = folder / "temp_errors"
+    tries = int(tries_f.read_text() or 0) if tries_f.exists() else 0
+    if kind == "temporary" and tries < MAX_TEMP_RETRIES:
+        tries_f.write_text(str(tries + 1))
+        print(f"{vid_id}: tijdelijke storing ({tries + 1}/{MAX_TEMP_RETRIES}), volgende ronde opnieuw")
+        return
+    tries_f.unlink(missing_ok=True)
+    db.set_status(vid_id, "failed")
+    telegram.send(f"❗ '{vid['title']}' is vastgelopen: {reason}.\nStuur /opnieuw als dat opgelost is; "
+                  "wat al klaar was, wordt hergebruikt.")
+
+
 def take_lock():
     """One heavy job at a time on the small server (tick, /nu and the clipping branch share this lock).
     Returns the open lock file, or None when another job is running."""
@@ -140,6 +191,7 @@ def tick() -> None:
                 continue
             STEPS[status](v["id"])
             new = db.video(v["id"])["status"]
+            (config.DATA / v["id"] / "temp_errors").unlink(missing_ok=True)  # stap gelukt: teller tijdelijke storingen op 0
             print(f"{v['id']}: {status} -> {new}")
             if new == "escalated":
                 telegram.send(f"⚠️ Script '{v['title']}' overgeslagen: {skip_reason(v['id'])} "
@@ -148,12 +200,8 @@ def tick() -> None:
         telegram.send(f"⛔ Gepauzeerd om binnen budget te blijven: {e}")
         db.event("general-manager", f"budgetstop: {e}")
     except Exception as e:
-        vid = (in_progress() or [None])[0]
-        if vid:
-            db.set_status(vid["id"], "failed")
-        db.event("general-manager", f"fout: {e}", vid["id"] if vid else None)
-        telegram.send(f"❗ Er ging iets mis ({type(e).__name__}: {str(e)[:200]}). De video staat op 'failed'. Stuur /opnieuw om hem opnieuw te proberen.")
         traceback.print_exc()
+        handle_error((in_progress() or [None])[0], e)
     finally:
         try:
             wf5_gate3.retry_pending_shorts()
@@ -195,7 +243,10 @@ def retry() -> str:
         status = "topic_selected"
     db.set_status(v["id"], status)
     db.event("general-manager", f"opnieuw geprobeerd vanaf {status}", v["id"])
-    return f"🔁 '{v['title']}' gaat opnieuw verder vanaf stap '{status}' bij de volgende ronde (binnen 30 min)."
+    last = (folder / "last_error.txt").read_text().strip() if (folder / "last_error.txt").exists() else ""
+    (folder / "temp_errors").unlink(missing_ok=True)
+    why = f"\nVorige keer liep hij vast op: {last}." if last else ""
+    return f"🔁 '{v['title']}' gaat opnieuw verder vanaf stap '{status}' bij de volgende ronde (binnen 30 min).{why}"
 
 
 def remake(keep_voice: bool = False) -> str:

@@ -829,7 +829,7 @@ def update_views(force: bool = False) -> None:
             _x("UPDATE clip_items SET views = ?, views_at = ? WHERE id = ?", (views[r["youtube_id"]], _now(), r["id"]))
     _save_state(views_at=dt.datetime.now().isoformat(timespec="seconds"))
     if views:
-        db.event(AGENT["counter"], f"views bijgewerkt: {nl_int(sum(views.values()))} in totaal")
+        db.event(AGENT["counter"], f"YouTube-views clips bijgewerkt: {nl_int(sum(views.values()))}")
     try:
         update_tiktok_views()
     except Exception as e:

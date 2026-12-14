@@ -36,10 +36,12 @@ def items() -> list[str]:
     if m:
         out.append(f"⏱️ {m} clip{'s' if m != 1 else ''} nog indienen bij de campagne (✅ Ingediend bij de clip)")
     recent = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
-    f = (_rows("SELECT title FROM videos WHERE status = 'failed' AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1",
+    f = (_rows("SELECT id, title FROM videos WHERE status = 'failed' AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1",
                (recent,)) or [None])[0]
     if f:
-        out.append(f"❗ Vastgelopen: {f['title']} · stuur /opnieuw")
+        why = config.DATA / f["id"] / "last_error.txt"
+        why = f" ({why.read_text().strip()[:160]})" if why.exists() else ""
+        out.append(f"❗ Vastgelopen: {f['title']}{why} · stuur /opnieuw")
     empty = _rows("SELECT at FROM events WHERE lower(message) LIKE '%credit balance is too low%' ORDER BY at DESC LIMIT 1")
     if empty and not _rows("SELECT 1 FROM costs WHERE service = 'anthropic' AND at > ? LIMIT 1", (empty[0]["at"],)):
         out.append("💳 Claude API-tegoed is op · opwaarderen: https://console.anthropic.com/settings/billing")

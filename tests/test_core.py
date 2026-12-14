@@ -296,6 +296,39 @@ def test_api_credit_days_left_and_warning():
     assert apicredit.saved()["usd"] == 25.5 and not apicredit.saved()["warned"]
 
 
+def test_failed_step_explains_and_retries_temporary_trouble():
+    from ops import run
+
+    class OverloadedError(Exception):
+        pass
+    assert run.explain(Exception("Your credit balance is too low to access the Anthropic API"))[1] == "stop"
+    assert "maandlimiet" in run.explain(Exception("You have reached your specified API usage limits"))[0]
+    db.create_video("err1", "Error test")
+    (config.DATA / "err1").mkdir(parents=True, exist_ok=True)
+    v = db.video("err1")
+    for _ in range(run.MAX_TEMP_RETRIES):
+        run.handle_error(v, OverloadedError("overloaded"))
+        assert db.video("err1")["status"] != "failed"
+    run.handle_error(v, OverloadedError("overloaded"))
+    assert db.video("err1")["status"] == "failed"
+    assert "tijdelijke storing" in (config.DATA / "err1" / "last_error.txt").read_text()
+    assert "Vorige keer" in run.retry()
+
+
+def test_views_chart_is_cumulative_and_matches_blocks():
+    import datetime as dt
+    import json
+    from ops.dashboard import growth
+    (config.DATA / "views_daily.json").write_text(json.dumps({"2026-12-13": {"Clipping|YouTube": 300}}))
+    rows = [{"name": "Made or Broke", "where": "YouTube · video's", "views": 3},
+            {"name": "Made or Broke", "where": "YouTube · shorts", "views": 35},
+            {"name": "Clipping", "where": "YouTube", "views": 793}, {"name": "Clipping", "where": "TikTok", "views": 713}]
+    g = growth.collect(rows, dt.date(2026, 12, 14), {"daily": {"Made or Broke": {"2026-12-12": 2}}, "notes": []})
+    ends = {se["name"]: se["values"][-1] for se in g["series"]}
+    assert ends == {"Made or Broke": 38, "Clips YouTube": 793, "TikTok": 713}
+    assert len(g["dates"]) == growth.MIN_DAYS and g["last7"] == 38 + 793 + 713
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
