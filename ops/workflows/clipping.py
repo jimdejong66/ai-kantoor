@@ -252,6 +252,7 @@ def _instagram_lines(item_id: int, path: Path, caption: str) -> list[str]:
     try:
         res = instagram.post_clip(path, caption, story=config.INSTAGRAM_STORY)
         _x("UPDATE clip_items SET ig_url = ? WHERE id = ?", (res["reel"], item_id))
+        card_set(item_id, ig={"s": "ok", "url": res["reel"], "story": bool(res.get("story"))})
         db.event(AGENT["counter"], "clip op Instagram geplaatst")
         lines.append(f"📸 Instagram Reel: {res['reel']}")
         if config.INSTAGRAM_STORY:
@@ -261,6 +262,7 @@ def _instagram_lines(item_id: int, path: Path, caption: str) -> list[str]:
                          "streamhouse" in caption.lower() else "")
     except Exception as e:
         lines.append(f"⚠️ Instagram lukte niet: {str(e)[:220]}\n   Opnieuw proberen: stuur /insta")
+        card_set(item_id, ig={"s": "err", "t": str(e)[:120]})
     return lines
 
 
@@ -281,35 +283,219 @@ def retry_instagram(text: str = "") -> str:
     return "\n".join(x for x in _instagram_lines(rows[0]["id"], path, social_caption(rows[0]["id"])) if x)
 
 
-def post_social(item_id: int, send=None) -> str:
+def tiktok_check(text: str = "") -> str:
+    """'/tiktok [opnieuw] [nr]': where is the latest clip on TikTok? Resends it when TikTok failed or with 'opnieuw'."""
+    from ops.integrations import tiktok
+    ensure_schema()
+    if not linked("tiktok"):
+        return "TikTok is nog niet gekoppeld (/koppeltiktok)."
+    words = text.lower().split()
+    again = "opnieuw" in words
+    nr = next((w.lstrip("#") for w in words if w.lstrip("#").isdigit()), "")
+    rows = _q("SELECT i.id, i.path, i.tt_publish_id FROM clip_items i WHERE i.status IN ('posted', 'submitted')"
+              + (" AND i.id = ?" if nr else "") + " ORDER BY i.posted_at DESC LIMIT 1", (int(nr),) if nr else ())
+    if not rows:
+        return "Geen geplaatste clip gevonden."
+    item, pid = rows[0]["id"], rows[0]["tt_publish_id"]
+    caption = social_caption(item)
+    how = ("Open de TikTok-app → Inbox → Systeemmeldingen (of het belletje) en tik op 'je video is klaar'. "
+           "Plak deze tekst erbij en plaats hem:\n" + caption)
+    if pid and not again:
+        status, reason = tiktok.status(pid)
+        if status in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
+            return f"✅ Clip {item} staat klaar in je TikTok. " + how
+        if status == "PROCESSING_UPLOAD" or status == "PROCESSING_DOWNLOAD":
+            return f"⏳ TikTok is clip {item} nog aan het verwerken. Probeer /tiktok over 10 minuten nog eens."
+        if status != "FAILED":
+            return f"TikTok geeft voor clip {item} status '{status or 'onbekend'}' ({reason}). Stuur /tiktok opnieuw om hem nog eens te sturen."
+    path = Path(rows[0]["path"])
+    if not path.exists():
+        return "Het videobestand van die clip is al opgeruimd; deze kan niet meer naar TikTok."
+    try:
+        new_pid = tiktok.send_draft(path)
+    except Exception as e:
+        return f"⚠️ TikTok lukte niet: {str(e)[:200]}"
+    _x("UPDATE clip_items SET tt_publish_id = ? WHERE id = ?", (new_pid, item))
+    problem = tiktok.draft_status(new_pid, wait_s=150)
+    return (f"🎵 Clip {item} opnieuw naar TikTok gestuurd. " + (f"⚠️ {problem}\n" if problem else "") + how)
+
+
+def post_social(item_id: int, send=None, on_change=None) -> str:
     """After the YouTube upload: draft in the TikTok app, then Reel + story on Instagram. Empty when neither is linked.
+    Every outcome is also written on the clip card; on_change() is called after each step so the card can be redrawn.
     With send (e.g. telegram.send) the TikTok part goes out right away instead of waiting for Instagram."""
     from ops.integrations import tiktok
     rows = _q("SELECT path, whop_url FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
               "WHERE i.id = ? AND i.status IN ('posted', 'submitted')", (item_id,))
     if not rows or not (linked("instagram") or linked("tiktok")):
         return ""
+    changed = on_change or (lambda: None)
     path, caption, lines = Path(rows[0]["path"]), social_caption(item_id), []
     if linked("tiktok"):
+        card_set(item_id, tt={"s": "busy"})
+        changed()
         try:
             pid = tiktok.send_draft(path)
             _x("UPDATE clip_items SET tt_publish_id = ? WHERE id = ?", (pid, item_id))
-            problem = tiktok.draft_status(pid)
+            problem = tiktok.draft_status(pid, wait_s=30 if on_change else 90)
             if problem:
                 lines.append(f"⚠️ TikTok: {problem[:200]}")
+            card_set(item_id, tt={"s": "wait" if "bezig" in problem else "err", "t": problem[:120]} if problem
+                     else {"s": "ok"})
             lines.append("🎵 TikTok: open de TikTok-app → Inbox → meldingen (niet Concepten) en tik op de melding "
                          "'je video is klaar'. Plak deze tekst erbij, zet ook een story met de QR-code, en plaats hem:")
             lines.append(caption)
         except Exception as e:
             lines.append(f"⚠️ TikTok lukte niet: {str(e)[:160]}")
+            card_set(item_id, tt={"s": "err", "t": str(e)[:120]})
+        changed()
     # Instagram last: it can take minutes (Reel + story processing); the TikTok upload is quick.
     if send and lines and linked("instagram"):
         send("\n".join(x for x in lines if x))
         lines = []
     if linked("instagram"):
+        card_set(item_id, ig={"s": "busy"})
+        changed()
         lines += _instagram_lines(item_id, path, caption)
+        changed()
     lines.append(f"\nDien ook deze links in bij de campagne: {rows[0]['whop_url'] or ''}")
     return "\n".join(x for x in lines if x)
+
+
+# ---------- the clip card: one Telegram message per clip that keeps itself up to date ----------
+def _card_file(item_id: int) -> Path:
+    return config.DATA / FOLDER / "cards" / f"{item_id}.json"
+
+
+def card(item_id: int) -> dict:
+    try:
+        return json.loads(_card_file(item_id).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def card_set(item_id: int, **kv) -> dict:
+    c = {**card(item_id), **kv}
+    f = _card_file(item_id)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(c))
+    return c
+
+
+def _nl_time(utc: str, plus_min: int = 0) -> str:
+    try:
+        from zoneinfo import ZoneInfo
+        t = dt.datetime.strptime(utc, "%Y-%m-%d %H:%M:%S").replace(tzinfo=dt.timezone.utc) + dt.timedelta(minutes=plus_min)
+        return t.astimezone(ZoneInfo("Europe/Amsterdam")).strftime("%H:%M")
+    except Exception:
+        return ""
+
+
+def card_text(item_id: int) -> str:
+    """HTML for the clip card. Short on purpose: what happened where, and what Jim still has to do."""
+    from ops.integrations.telegram import esc
+    rows = _q("SELECT i.*, c.name AS campaign, c.whop_url, c.cpm_usd FROM clip_items i "
+              "JOIN clip_campaigns c ON c.id = i.campaign_id WHERE i.id = ?", (item_id,))
+    if not rows:
+        return f"Clip {item_id}"
+    it, c = rows[0], card(item_id)
+    secs = round((it["end_s"] or 0) - (it["start_s"] or 0))
+    head = f"✂️ <b>Clip {item_id}</b> · {esc(it['campaign'])} · {secs} s"
+    title = esc((it["title"] or it["hook"] or "").strip())
+    st = it["status"]
+    if st == "awaiting_jim":
+        lines = [head, f"<b>{title}</b>", f"Hook: {esc(it['hook'] or '')}"]
+        if it["mentions"]:
+            lines.append(f"Getagd: {esc(it['mentions'])}")
+        if c.get("note"):
+            lines.append(f"⚠️ {esc(c['note'])}")
+        lines.append(f"Plaatsen op het clipkanaal? (${it['cpm_usd']:.2f} per 1000 views)")
+        return "\n".join(lines)
+    if st == "skipped":
+        return f"{head}\n<s>{title}</s>\n❌ Overgeslagen"
+    if st in ("planned", "failed"):
+        return f"{head}\n<b>{title}</b>\n{esc(c.get('note') or st)}"
+    lines = [head, f"<b>{title}</b>", ""]
+    if it["youtube_id"]:
+        lines.append(f'✅ <a href="https://youtube.com/shorts/{it["youtube_id"]}">YouTube</a>')
+    ig, tt = c.get("ig") or {}, c.get("tt") or {}
+    if ig.get("s") == "ok":
+        lines.append(f'✅ <a href="{esc(ig["url"])}">Instagram</a>' + (" · story staat erop" if ig.get("story") else ""))
+    elif ig.get("s") == "busy":
+        lines.append("⏳ Instagram: bezig…")
+    elif ig.get("s") == "err":
+        lines.append(f"⚠️ Instagram lukte niet ({esc(ig.get('t', ''))[:80]}) · stuur /insta {item_id}")
+    if tt.get("s") == "ok":
+        lines.append("✅ TikTok: klaar in je TikTok-meldingen · plak de tekst hieronder en plaats hem")
+    elif tt.get("s") in ("busy", "wait"):
+        lines.append("⏳ TikTok: wordt verwerkt (ik kijk elke 20 min en werk dit bij)")
+    elif tt.get("s") == "err":
+        lines.append(f"⚠️ TikTok: {esc(tt.get('t', ''))[:90]} · stuur /tiktok opnieuw {item_id}")
+    if st == "submitted":
+        lines.append(f"✅ Ingediend{(' om ' + _nl_time(it['submitted_at'])) if it['submitted_at'] else ''}")
+    elif it["whop_url"]:
+        by = _nl_time(it["posted_at"], 30) if it["posted_at"] else ""
+        lines.append(f'⏱️ <a href="{esc(it["whop_url"])}">Indienen bij de campagne</a>{" vóór " + by if by else ""}, '
+                     "druk daarna op ✅ Ingediend")
+    if c.get("note"):
+        lines.append(f"⚠️ {esc(c['note'])}")
+    if linked("tiktok") or linked("instagram"):
+        story = ("\n\nLink-sticker voor de Instagram-story:\nhttps://www.cwenetwork.com/buy?campaign=motionclipping"
+                 if "stream house" in (it["campaign"] or "").lower() else "")
+        paste = social_caption(item_id) + story
+        room = 1010 - _visible("\n".join(lines)) - 30  # a video caption holds 1024 visible characters
+        if len(paste) > room:
+            paste = paste[:max(0, room - 1)].rstrip() + "…"
+        lines.append(f"<blockquote expandable>📋 Plaktekst voor TikTok:\n{esc(paste)}</blockquote>")
+    return "\n".join(lines)
+
+
+def _visible(html_text: str) -> int:
+    import html
+    return len(html.unescape(re.sub(r"<[^>]+>", "", html_text)))
+
+
+def card_buttons(item_id: int):
+    st = (_q("SELECT status FROM clip_items WHERE id = ?", (item_id,)) or [[None]])[0][0]
+    if st == "awaiting_jim":
+        return [[("🚀 Plaatsen", f"cl:ok:{item_id}"), ("❌ Overslaan", f"cl:no:{item_id}")]]
+    if st == "posted":
+        return [[("✅ Ingediend", f"cl:sub:{item_id}")]]
+    return []
+
+
+def refresh_card(item_id: int) -> bool:
+    """Redraw the card in Telegram (an edit: no new message, no beep)."""
+    c = card(item_id)
+    if not c.get("msg"):
+        return False
+    return telegram.edit(c["msg"], card_text(item_id), card_buttons(item_id), caption=c.get("media", True))
+
+
+def check_tiktok_cards() -> None:
+    """Each clip run: ask TikTok how the uploads of the last day are doing, and update their cards."""
+    from ops.integrations import tiktok
+    if not linked("tiktok"):
+        return
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+    for r in _q("SELECT id, tt_publish_id, posted_at FROM clip_items WHERE tt_publish_id IS NOT NULL AND posted_at >= ?", (since,)):
+        tt = card(r["id"]).get("tt") or {}
+        if tt.get("s") not in ("busy", "wait"):
+            continue
+        try:
+            status, reason = tiktok.status(r["tt_publish_id"])
+        except Exception as e:
+            print(f"TikTok-status clip {r['id']} niet opgehaald: {e}")
+            continue
+        if status in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
+            card_set(r["id"], tt={"s": "ok"})
+        elif status == "FAILED":
+            card_set(r["id"], tt={"s": "err", "t": f"TikTok kon hem niet verwerken ({reason or 'geen reden'})"})
+        elif r["posted_at"] < (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S"):
+            card_set(r["id"], tt={"s": "err", "t": f"blijft hangen op {status or 'onbekend'}"})
+        else:
+            continue
+        refresh_card(r["id"])
 
 
 def skip(item_id: int) -> str:
@@ -335,6 +521,10 @@ def run() -> None:
             instagram.refresh()  # 60-day tokens; renewed weekly
         except Exception as e:
             db.event(AGENT["counter"], f"Instagram-sleutel verversen mislukt: {str(e)[:100]}")
+    try:
+        check_tiktok_cards()
+    except Exception as e:
+        print("TikTok-kaartjes bijwerken mislukt:", e)
     if test_over_check():
         return
     if _state().get("paused"):
@@ -344,6 +534,9 @@ def run() -> None:
     except costs.BudgetStop as e:
         telegram.send(f"⛔ Clip-afdeling gepauzeerd om binnen budget te blijven: {e}")
         db.event(AGENT["scout"], f"budgetstop: {e}")
+    finally:
+        from ops.workflows import pinned
+        pinned.refresh()
 
 
 def offered_today() -> int:
@@ -479,14 +672,9 @@ def render_and_send(item) -> None:
         return
     _x("UPDATE clip_items SET status = 'awaiting_jim', path = ?, rendered_at = ? WHERE id = ?",
        (str(out), _now(), item["id"]))
-    camp = _q("SELECT name, cpm_usd FROM clip_campaigns WHERE id = ?", (item["campaign_id"],))[0]
     db.event(AGENT["editor"], f"clip klaar: {item['hook'] or item['title']}")
-    secs = round(item["end_s"] - item["start_s"])
-    tagged = _q("SELECT mentions FROM clip_items WHERE id = ?", (item["id"],))[0][0] or ""
-    telegram.send_video(out, f"✂️ {camp['name']} · {secs} s\nHook: {item['hook']}\nTitel: {item['title']}"
-                        + (f"\nGetagd: {tagged}" if tagged else ""))
-    telegram.send(f"Clip {item['id']} plaatsen op het clipkanaal? (${camp['cpm_usd']:.2f} per 1000 views)",
-                  buttons=[[("🚀 Plaatsen", f"cl:ok:{item['id']}"), ("❌ Overslaan", f"cl:no:{item['id']}")]])
+    msg = telegram.send_video(out, card_text(item["id"]), buttons=card_buttons(item["id"]), html=True)
+    card_set(item["id"], msg=msg, media=True)
 
 
 # ---------- counting and learning ----------

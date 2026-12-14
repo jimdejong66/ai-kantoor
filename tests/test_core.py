@@ -79,6 +79,45 @@ def test_clip_campaign_and_moments():
     assert abs(clipping.eur_from_views(10000, 1.0) - 10 * 0.9 * config.USD_TO_EUR) < 1e-9
 
 
+def test_tiktok_check_reports_and_resends():
+    from ops.workflows import clipping
+    clipping.ensure_schema()
+    assert "Geen geplaatste clip" in clipping.tiktok_check("") or "klaar" in clipping.tiktok_check("")
+    camp = clipping._q("SELECT id FROM clip_campaigns ORDER BY id DESC LIMIT 1")
+    if camp:
+        vid = config.DATA / "tt_test.mp4"
+        vid.write_bytes(b"x")
+        clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (camp[0][0],))
+        src = clipping._q("SELECT id FROM clip_sources ORDER BY id DESC LIMIT 1")[0][0]
+        clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, path, tt_publish_id, posted_at) "
+                    "VALUES (?, ?, 0, 30, 'posted', ?, 'MOCK', '2099-01-01')", (src, camp[0][0], str(vid)))
+        assert "staat klaar" in clipping.tiktok_check("")
+        assert "opnieuw naar TikTok" in clipping.tiktok_check(" opnieuw")
+
+
+def test_clip_card_fold_and_pinned():
+    from ops.workflows import clipping, pinned
+    from ops.integrations import telegram
+    clipping.add_campaign(" https://whop.com/card/ https://example.com/v.mp4 1")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, status, path) "
+                "VALUES (?,?,0,31,'h & <b>','T','awaiting_jim','/tmp/none.mp4')", (sid, cid))
+    iid = clipping._q("SELECT MAX(id) FROM clip_items")[0][0]
+    t = clipping.card_text(iid)
+    assert "Plaatsen op het clipkanaal" in t and "&lt;b&gt;" in t and clipping.card_buttons(iid)[0][0][1] == f"cl:ok:{iid}"
+    clipping._x("UPDATE clip_items SET status = 'posted', youtube_id = 'abc', posted_at = '2026-12-14 18:00:00' WHERE id = ?", (iid,))
+    clipping.card_set(iid, tt={"s": "wait"}, ig={"s": "ok", "url": "https://instagram.com/reel/x", "story": True})
+    t = clipping.card_text(iid)
+    assert "youtube.com/shorts/abc" in t and "TikTok: wordt verwerkt" in t and "vóór 19:30" in t
+    assert clipping._visible(t) <= 1024 and clipping.card_buttons(iid) == [[("✅ Ingediend", f"cl:sub:{iid}")]]
+    long = "📊 Weekrapport\n\n" + "\n".join(f"- regel {i} met wat tekst <x>" for i in range(80))
+    f = telegram.fold(long)
+    assert f.startswith("📊 Weekrapport") and "<blockquote expandable>" in f and "&lt;x&gt;" in f and len(f) <= 4096
+    assert "clip" in pinned.text() or "Niets" in pinned.text()
+
+
 def test_clip_cap_blocks_only_clipping():
     costs.record("clipping", config.CLIP_MONTHLY_CAP_EUR, "x")
     try:

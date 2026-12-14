@@ -107,6 +107,19 @@ def send_draft(path: Path) -> str:
     return data["publish_id"]
 
 
+def status(publish_id: str) -> tuple[str, str]:
+    """One status lookup: (status, reason). Status is e.g. SEND_TO_USER_INBOX, PROCESSING_UPLOAD or FAILED."""
+    if config.mock("tiktok") or publish_id == "MOCK":
+        return "SEND_TO_USER_INBOX", ""
+    r = requests.post(f"{API}/post/publish/status/fetch/", timeout=30, json={"publish_id": publish_id},
+                      headers={"Authorization": f"Bearer {_access()}", "Content-Type": "application/json; charset=UTF-8"})
+    body = r.json() if r.content else {}
+    data = body.get("data") or {}
+    if r.status_code >= 400:
+        return "", (body.get("error") or {}).get("message") or str(r.status_code)
+    return data.get("status", ""), data.get("fail_reason") or ""
+
+
 def draft_status(publish_id: str, wait_s: int = 90) -> str:
     """Wait until TikTok has processed the upload. Returns '' when it is in Jim's inbox, otherwise the reason."""
     if config.mock("tiktok") or publish_id == "MOCK":
