@@ -135,3 +135,13 @@ def is_owner(update: dict) -> bool:
     """In a private chat the chat id equals Jim's user id; accept only updates sent by that user."""
     item = update.get("message") or update.get("callback_query") or {}
     return str(item.get("from", {}).get("id")) == str(config.TELEGRAM_OWNER_CHAT_ID)
+
+
+def download_file(file_id: str, dest: Path) -> Path:
+    """Save a file Jim sent to the bot (Bot API limit: 20 MB)."""
+    info = _call("getFile", file_id=file_id)["result"]
+    r = requests.get(f"https://api.telegram.org/file/bot{config.TELEGRAM_BOT_TOKEN}/{info['file_path']}", timeout=120)
+    r.raise_for_status()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(r.content)
+    return dest

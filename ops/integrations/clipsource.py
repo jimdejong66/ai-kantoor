@@ -43,6 +43,9 @@ def download(url: str, folder: Path, from_s: float = 0) -> Path:
         "retries": 3,
         "max_filesize": config.CLIP_MAX_SOURCE_GB * 1024 ** 3,  # the server disk is small
     }
+    cookies = Path(config.YOUTUBE_COOKIES_FILE)
+    if cookies.exists():  # YouTube asks servers in data centres to sign in; Jim's exported cookies do that
+        opts["cookiefile"] = str(cookies)
     if from_s:  # only the allowed part; long streams (12 h) are fine then
         opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [(from_s, from_s + config.CLIP_MAX_SOURCE_MIN * 60)])
         opts["match_filter"] = yt_dlp.utils.match_filter_func("!is_live")
@@ -56,8 +59,12 @@ def download(url: str, folder: Path, from_s: float = 0) -> Path:
     except Exception as e:
         msg = str(e)
         if "Sign in to confirm" in msg or "bot" in msg.lower():
-            raise SourceError("YouTube blokkeert downloads vanaf de server. Stuur liever een Google Drive- of "
-                              "Dropbox-link van de campagne, of stuur het videobestand in Telegram") from e
+            if cookies.exists():
+                raise SourceError("YouTube blokkeert de server, ook met je cookies. Waarschijnlijk zijn ze verlopen: "
+                                  "exporteer ze opnieuw en stuur het bestand met /ytcookies (zie docs/CLIPPING.md)") from e
+            raise SourceError("YouTube blokkeert downloads vanaf de server. Stuur één keer je YouTube-cookies: "
+                              "exporteer cookies.txt en stuur het bestand naar de bot met als bijschrift /ytcookies "
+                              "(stappen: docs/CLIPPING.md). Of stuur een Google Drive- of Dropbox-link") from e
         raise SourceError(f"downloaden lukte niet ({msg[:160]})") from e
     files = [p for p in sorted(folder.glob("source.*")) if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
     if not files:

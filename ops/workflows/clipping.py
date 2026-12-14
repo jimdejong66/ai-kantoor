@@ -238,6 +238,25 @@ def set_frame(text: str) -> str:
     return f"Nu: {now}.\nGebruik: /clipbeeld vol of /clipbeeld breed"
 
 
+def save_youtube_cookies(raw: bytes) -> str:
+    """'/ytcookies' with a cookies.txt file: lets the server download from YouTube (it is blocked as a data centre).
+    Sources that failed on that block get another turn."""
+    text = raw.decode("utf-8", "replace")
+    if "youtube.com" not in text or "\t" not in text:
+        return ("Dit lijkt geen cookies.txt van YouTube. Exporteer op youtube.com met 'Get cookies.txt LOCALLY' "
+                "(Export) en stuur dat bestand met als bijschrift /ytcookies.")
+    f = Path(config.YOUTUBE_COOKIES_FILE)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+    f.chmod(0o600)
+    ensure_schema()
+    n = _q("SELECT COUNT(*) FROM clip_sources WHERE status = 'failed' AND error LIKE '%YouTube blokkeert%'")[0][0]
+    _x("UPDATE clip_sources SET status = 'queued', error = NULL WHERE status = 'failed' AND error LIKE '%YouTube blokkeert%'")
+    return ("🍪 YouTube-cookies opgeslagen (alleen op de server). " +
+            (f"{n} geblokkeerde video('s) gaan opnieuw in de rij; binnen 20 min begint het downloaden." if n else
+             "Nieuwe YouTube-bronnen gebruiken ze vanaf nu."))
+
+
 def waiting_ids() -> list[int]:
     return [r[0] for r in _q("SELECT id FROM clip_items WHERE status = 'awaiting_jim' ORDER BY id")]
 
