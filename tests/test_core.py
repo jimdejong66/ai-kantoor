@@ -70,11 +70,11 @@ def test_clip_campaign_and_moments():
     words = [{"w": "word", "start": i * 0.5, "end": i * 0.5 + 0.4} for i in range(400)]
     raw = [{"start": 10, "end": 40, "hook": "one two three four five six seven eight nine", "title": "a", "score": 9},
            {"start": 20, "end": 50, "hook": "overlaps", "title": "b"},          # overlaps the first: dropped
-           {"start": 100, "end": 105, "hook": "too short", "title": "c"},       # under 20 s: dropped
+           {"start": 100, "end": 105, "hook": "too short", "title": "c"},       # under 15 s: dropped
            {"start": 120, "end": 300, "hook": "too long", "title": "d"}]        # cut to max length
     out = clipping.clean_moments(raw, words)
     assert [m["title"] for m in out] == ["a", "d"]
-    assert len(out[0]["hook"].split()) <= 8
+    assert len(out[0]["hook"].split()) <= 16
     assert all(m["end"] - m["start"] <= config.CLIP_MAX_S + 0.3 for m in out)
     assert abs(clipping.eur_from_views(10000, 1.0) - 10 * 0.9 * config.USD_TO_EUR) < 1e-9
 
@@ -165,9 +165,55 @@ def test_only_jim_can_post_clip():
         (youtube_branding.BRAND_CLIPS / "description.txt").read_text()
     from ops.media_engine import clip as clipper
     import pathlib
-    ass = clipper.captions([{"w": "hi", "start": 0.5, "end": 0.9}], "hook", 0, 25, pathlib.Path(config.DATA) / "t.ass",
-                           "Watch full episodes")
-    assert "Cta,,0,0,0,,Watch full episodes" in ass.read_text()
+    words = [{"w": "No,", "start": 0.5, "end": 0.9}, {"w": "what?", "start": 1.0, "end": 1.4},
+             {"w": "really.", "start": 1.5, "end": 2.0}]
+    ass = clipper.captions(words, 0, 25, pathlib.Path(config.DATA) / "t.ass", emphasis=["really"],
+                           labels=[{"at": 3.0, "text": "laughs"}, {"at": 99, "text": "outside"}]).read_text()
+    lines = [x for x in ass.splitlines() if x.startswith("Dialogue: 0")]
+    assert [x.rsplit("}", 1)[1] for x in lines] == ["NO", "WHAT?", "REALLY"]  # one word at a time
+    assert r"\fscx125" in lines[1] and r"\fscx125" in lines[2] and r"\fscx125" not in lines[0]  # punch words bigger
+    assert "*LAUGHS*" in ass and "OUTSIDE" not in ass and "fontsdir" not in ass
+    assert clipper.split_emoji("no way he SAID that 😭") == ("no way he SAID that", "😭")
+
+
+def test_clip_growth_plan():
+    from ops.workflows import clipping
+    words = [{"w": "x", "start": float(i), "end": i + 0.5} for i in range(60)]
+    m = clipping.clean_moments([{"start": 2, "end": 30, "hook": "no way she SAID that 😭", "title": "t",
+                                 "tags": ["#Kai Cenat", "roast"], "emphasis": ["WHAT"],
+                                 "labels": [{"at": 10, "text": "*receives a call*"}, {"at": 50, "text": "late"}]}], words)[0]
+    assert m["tags"] == ["kaicenat", "roast"] and m["labels"] == [{"at": 10.0, "text": "receives a call"}]
+    assert m["hook"].endswith("😭") and m["emphasis"] == ["WHAT"]
+    clipping.add_campaign(" https://contentrewards.com/growth https://example.com/g.mp4 1 Growth")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping.set_rules(f"{cid} Use #streamhousela")
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, status, tags) "
+                "VALUES (?,?,0,20,'h','Kai gets roasted live #kai','posted','kaicenat roast funny moment clips stream')",
+                (sid, cid))
+    iid = clipping._q("SELECT MAX(id) FROM clip_items")[0][0]
+    tt, ig = clipping.social_caption(iid, "tiktok"), clipping.social_caption(iid, "instagram")
+    assert tt.startswith("Kai gets roasted live\n") and "#fyp" in tt and tt.split()[-10:][0].startswith("#")
+    assert tt.index("#streamhousela") < tt.index("#kaicenat") and len([w for w in tt.split() if w.startswith("#")]) == 10
+    assert "#fyp" not in ig and len([w for w in ig.split() if w.startswith("#")]) == 5
+    # TikTok views per clip: matched on the title at the start of the caption Jim pasted
+    hits = clipping.match_tiktok([{"video_description": "Kai gets roasted live\n\n#fyp", "view_count": 1234},
+                                  {"video_description": "something else", "view_count": 9}],
+                                 [{"id": iid, "title": "Kai gets roasted live #kai", "hook": "h"}])
+    assert hits == {iid: 1234}
+    assert clipping.set_frame("breed").startswith("🖼️") and clipping.frame_mode() == "fit"
+    clipping.set_frame("vol")
+    assert clipping.frame_mode() == "fill" and config.CLIPS_PER_DAY == 5
+    from ops.workflows import pinned
+    clipping._x("UPDATE clip_items SET status = 'skipped' WHERE status = 'awaiting_jim'")
+    assert pinned.buttons() == []
+    for _ in range(2):
+        clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status) VALUES (?,?,0,20,'awaiting_jim')",
+                    (sid, cid))
+    assert pinned.buttons() == [[("🚀 Alles plaatsen (2)", "cl:all:0")]]
+    assert clipping.waiting_ids()[-2:] == sorted(clipping.waiting_ids())[-2:]
+    clipping._x("UPDATE clip_items SET status = 'skipped' WHERE status = 'awaiting_jim'")
 
 
 def test_growth_plan_packaging_and_thumbnail_test():

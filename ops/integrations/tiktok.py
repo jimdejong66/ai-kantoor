@@ -86,12 +86,13 @@ def _access() -> str:
     return tok["access_token"]
 
 
-def video_views(max_pages: int = 10) -> dict:
-    """Total views of the public TikTok posts on the clip account (scope video.list). {'views', 'videos'}."""
-    total, count, cursor = 0, 0, None
+def video_list(max_pages: int = 10) -> list[dict]:
+    """Public TikTok posts on the clip account (scope video.list): id, view_count, title, video_description."""
+    out, cursor = [], None
     for _ in range(max_pages):
         body = {"max_count": 20} | ({"cursor": cursor} if cursor else {})
-        r = requests.post(f"{API}/video/list/", params={"fields": "id,view_count"}, json=body, timeout=30,
+        r = requests.post(f"{API}/video/list/", params={"fields": "id,view_count,title,video_description,create_time"},
+                          json=body, timeout=30,
                           headers={"Authorization": f"Bearer {_access()}", "Content-Type": "application/json"})
         res = r.json() if r.content else {}
         err = res.get("error") or {}
@@ -101,13 +102,17 @@ def video_views(max_pages: int = 10) -> dict:
                 raise PermissionError("geen leesrecht (video.list)")
             raise RuntimeError(f"TikTok: {err.get('message') or code}")
         data = res.get("data") or {}
-        for v in data.get("videos") or []:
-            total += int(v.get("view_count") or 0)
-            count += 1
+        out += data.get("videos") or []
         if not data.get("has_more"):
             break
         cursor = data.get("cursor")
-    return {"views": total, "videos": count}
+    return out
+
+
+def video_views(max_pages: int = 10) -> dict:
+    """Total views of the public TikTok posts on the clip account (scope video.list). {'views', 'videos'}."""
+    videos = video_list(max_pages)
+    return {"views": sum(int(v.get("view_count") or 0) for v in videos), "videos": len(videos)}
 
 
 CHUNK = 10 * 1024 * 1024  # TikTok: chunks of 5-64 MB; files up to 64 MB may go in one piece

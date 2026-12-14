@@ -3,5 +3,6 @@ ffmpeg
 fonts-dejavu
 fonts-inter
 fonts-liberation
+fonts-noto-color-emoji
 sqlite3
 nodejs

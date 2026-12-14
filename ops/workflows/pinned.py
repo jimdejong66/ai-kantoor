@@ -58,6 +58,12 @@ def text() -> str:
     return f"{head}\n{body}\n<i>bijgewerkt {now} · dashboard: /kantoor</i>"
 
 
+def buttons() -> list:
+    """'🚀 Alles plaatsen' when two or more clips wait for Jim (one tap instead of one per clip)."""
+    n = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'awaiting_jim'") or [[0]])[0][0]
+    return [[(f"🚀 Alles plaatsen ({n})", "cl:all:0")]] if n >= 2 else []
+
+
 def refresh() -> None:
     """Edit the pinned message; send and pin a new one if there is none yet (or it was deleted)."""
     if config.mock("telegram") and not config.FORCE_MOCK:
@@ -72,8 +78,8 @@ def refresh() -> None:
     if state.get("msg") and state.get("core") == core:
         return
     try:
-        if not (state.get("msg") and telegram.edit(state["msg"], new)):
-            state["msg"] = telegram.send(new, html=True, silent=True)
+        if not (state.get("msg") and telegram.edit(state["msg"], new, buttons())):
+            state["msg"] = telegram.send(new, buttons=buttons(), html=True, silent=True)
             if state["msg"]:
                 telegram.pin(state["msg"])
         state["core"] = core

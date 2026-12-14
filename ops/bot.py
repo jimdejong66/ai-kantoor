@@ -22,7 +22,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n"
         "\nClip-afdeling (apart clipkanaal):\n/campagne <campagnelink> <video-link> <$ per 1000> – nieuwe campagne\n"
         "/bron <nr> <link> – extra video voor een campagne\n/regels <nr> <tekst> – regels van de campagne (hashtags e.d.)\n/cta <nr> <tekst> – oproep in beeld aan het eind van elke clip (meerdere: zet | ertussen)\n/clips – stand van de clips\n"
-        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/koppelinsta <token> – Instagram-clipaccount koppelen\n/insta – laatste clip opnieuw naar Instagram\n/weergaven tiktok <aantal> instagram <aantal> – totaal weergaven doorgeven voor het dashboard\n/tiktok – waar is de laatste clip op TikTok? (/tiktok alles = alle clips van de laatste 3 dagen nalopen en zo nodig opnieuw sturen)\n/tiktokapp <key> <secret> en /koppeltiktok – TikTok koppelen\n/clipsdoor – doorgaan na de test\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard (alleen-lezen sleutel)\n\n"
+        "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/koppelinsta <token> – Instagram-clipaccount koppelen\n/insta – laatste clip opnieuw naar Instagram\n/weergaven tiktok <aantal> instagram <aantal> – totaal weergaven doorgeven voor het dashboard\n/tiktok – waar is de laatste clip op TikTok? (/tiktok alles = alle clips van de laatste 3 dagen nalopen en zo nodig opnieuw sturen)\n/tiktokapp <key> <secret> en /koppeltiktok – TikTok koppelen\n/plaatsalles – alle wachtende clips in één keer plaatsen\n/clipbeeld vol|breed – clips vullen het scherm of tonen het hele beeld\n/clipsdoor – doorgaan na de test\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard (alleen-lezen sleutel)\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
 PENDING_NOTE = config.DATA / "pending_note.json"
 
@@ -221,6 +221,38 @@ def link_clips_finish(pasted: str) -> str:
     return f"✅ Clipkanaal '{name}' is gekoppeld. Clips die je met 🚀 goedkeurt komen daarop."
 
 
+def post_clip(item: int) -> bool:
+    """Jim's 🚀 for one clip: YouTube, then TikTok draft and Instagram; the clip card shows the outcome."""
+    from ops.workflows import clipping
+    clipping.card_set(item, note="")
+    msg = clipping.post(item)
+    if not msg.startswith("🚀"):
+        clipping.card_set(item, note=msg[:200])
+        if not clipping.refresh_card(item):
+            telegram.send(msg)
+        return False
+    on_card = clipping.refresh_card(item)
+    extra = clipping.post_social(item, on_change=lambda: clipping.refresh_card(item))
+    if not on_card:  # no card to edit (e.g. test or very old message): send the old way
+        telegram.send(msg, buttons=[[("✅ Ingediend", f"cl:sub:{item}")]])
+        if extra:
+            telegram.send(extra)
+    return True
+
+
+def post_all_clips() -> str:
+    """'🚀 Alles plaatsen' (pinned message) or /plaatsalles: every clip that waits for Jim, one after the other."""
+    from ops.workflows import clipping
+    ids = clipping.waiting_ids()
+    if not ids:
+        return "Er wachten geen clips op jou."
+    ok = sum(1 for i in ids if post_clip(i))
+    pinned.refresh()
+    if ok == len(ids):
+        return f"🚀 {ok} clips geplaatst. Bij elke clip staat de plaktekst voor TikTok en de link om in te dienen."
+    return f"🚀 {ok} van {len(ids)} clips geplaatst; bij de andere staat op het kaartje wat er misging."
+
+
 def handle(update: dict) -> None:
     if not telegram.is_owner(update):
         return  # strangers get no answer at all
@@ -244,23 +276,14 @@ def handle(update: dict) -> None:
             from ops.workflows import clipping
             item = int(video_id or 0)
             m = q.get("message") or {}
-            if m.get("message_id"):  # the message with the button becomes this clip's card (also for older clips)
+            if m.get("message_id") and decision != "all":  # the message with the button becomes this clip's card
                 clipping.card_set(item, msg=m["message_id"], media=bool(m.get("video") or m.get("photo")))
             if decision == "ok":
                 telegram.answer_callback(q["id"], "Bezig met plaatsen…")
-                clipping.card_set(item, note="")
-                msg = clipping.post(item)
-                if not msg.startswith("🚀"):
-                    clipping.card_set(item, note=msg[:200])
-                    if not clipping.refresh_card(item):
-                        telegram.send(msg)
-                else:
-                    on_card = clipping.refresh_card(item)
-                    extra = clipping.post_social(item, on_change=lambda: clipping.refresh_card(item))
-                    if not on_card:  # no card to edit (e.g. test or very old message): send the old way
-                        telegram.send(msg, buttons=[[("✅ Ingediend", f"cl:sub:{item}")]])
-                        if extra:
-                            telegram.send(extra)
+                post_clip(item)
+            elif decision == "all":
+                telegram.answer_callback(q["id"], "Bezig met alles plaatsen…")
+                telegram.send(post_all_clips())
             else:
                 msg = clipping.skip(item) if decision == "no" else clipping.submitted(item) if decision == "sub" else "?"
                 telegram.answer_callback(q["id"], msg[:190])
@@ -323,6 +346,11 @@ def handle(update: dict) -> None:
     elif text.startswith("/bron"):
         from ops.workflows import clipping
         telegram.send(clipping.add_source(text[len("/bron"):]))
+    elif text.startswith("/plaatsalles"):
+        telegram.send(post_all_clips())
+    elif text.startswith("/clipbeeld"):
+        from ops.workflows import clipping
+        telegram.send(clipping.set_frame(text[len("/clipbeeld"):]))
     elif text.startswith("/clipsdoor"):
         from ops.workflows import clipping
         telegram.send(clipping.resume())
