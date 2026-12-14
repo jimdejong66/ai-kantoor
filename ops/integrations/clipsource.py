@@ -32,6 +32,8 @@ def download(url: str, folder: Path, from_s: float = 0) -> Path:
                         "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(out)], check=True)
         return out
     try:
+        if "youtu" in url:
+            update_ytdlp()
         import yt_dlp
     except ImportError as e:
         raise SourceError("de downloader (yt-dlp) is nog niet geïnstalleerd op de server") from e
@@ -54,11 +56,10 @@ def download(url: str, folder: Path, from_s: float = 0) -> Path:
     if free_gb < config.CLIP_MAX_SOURCE_GB + 3:
         raise SourceError(f"er is te weinig ruimte op de server ({free_gb:.0f} GB vrij)")
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            ydl.download([url])
+        _download_with_fallbacks(yt_dlp, opts, url)
     except Exception as e:
         msg = str(e)
-        if "Sign in to confirm" in msg or "bot" in msg.lower():
+        if blocked(msg):
             if cookies.exists():
                 raise SourceError("YouTube blokkeert de server, ook met je cookies. Waarschijnlijk zijn ze verlopen: "
                                   "exporteer ze opnieuw en stuur het bestand met /ytcookies (zie docs/CLIPPING.md)") from e
@@ -71,6 +72,47 @@ def download(url: str, folder: Path, from_s: float = 0) -> Path:
         raise SourceError(f"er kwam geen videobestand binnen (is de link openbaar, en is het bestand kleiner dan "
                           f"{config.CLIP_MAX_SOURCE_GB} GB?)")
     return files[0]
+
+
+def blocked(msg: str) -> bool:
+    """YouTube refuses the server (data centre) or the cookies: these are worth another try with new cookies."""
+    m = msg.lower()
+    return any(k in m for k in ("sign in to confirm", "not a bot", "page needs to be reloaded", "login required",
+                                "cookies are no longer valid", "http error 403"))
+
+
+# Tried in this order: YouTube keeps changing what servers may do; when one way is refused the next one often works.
+PLAYER_CLIENTS = [None, ["tv"], ["web_safari"], ["mweb"], ["tv_simply"]]
+
+
+def update_ytdlp(force: bool = False) -> None:
+    """yt-dlp must be the newest version to keep up with YouTube. At most once a day (or forced after a refusal)."""
+    import sys
+    import time
+    stamp = config.DATA / "ytdlp_updated"
+    if not force and stamp.exists() and time.time() - stamp.stat().st_mtime < 86400:
+        return
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "yt-dlp[default]"], timeout=300,
+                   capture_output=True)
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.touch()
+
+
+def _download_with_fallbacks(yt_dlp, opts: dict, url: str) -> None:
+    last = None
+    for i, client in enumerate(PLAYER_CLIENTS):
+        o = dict(opts)
+        if client:
+            o["extractor_args"] = {"youtube": {"player_client": client}}
+        try:
+            with yt_dlp.YoutubeDL(o) as ydl:
+                ydl.download([url])
+            return
+        except Exception as e:
+            last = e
+            if not blocked(str(e)) or "youtu" not in url:
+                raise
+    raise last
 
 
 CHUNK_S = 600  # transcribe 10 minutes at a time
