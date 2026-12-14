@@ -255,7 +255,8 @@ def test_growth_plan_packaging_and_thumbnail_test():
 
 def test_writer_model_test_picks_only_the_next_video():
     from ops.workflows import wf2_script
-    old = config.TEST_WRITER_UNTIL
+    old, old_n = config.TEST_WRITER_UNTIL, config.TEST_WRITER_VIDEOS
+    config.TEST_WRITER_VIDEOS = 1
     try:
         for i, until in enumerate(["2000-01-01", "2999-01-01", "2999-01-01"]):
             config.TEST_WRITER_UNTIL = until
@@ -267,8 +268,10 @@ def test_writer_model_test_picks_only_the_next_video():
         assert wf2_script.writer_model("wm1") == "claude-fable-5-2"  # first video in the window
         assert wf2_script.writer_model("wm2") == config.MODEL_WRITER  # only one test video
         assert config.PRICES["claude-fable-5-2"][1] == 40.00
+        config.TEST_WRITER_VIDEOS = 0
+        assert wf2_script.writer_model("wm1") == config.MODEL_WRITER  # test off: back to the normal model
     finally:
-        config.TEST_WRITER_UNTIL = old
+        config.TEST_WRITER_UNTIL, config.TEST_WRITER_VIDEOS = old, old_n
 
 
 def test_api_credit_days_left_and_warning():

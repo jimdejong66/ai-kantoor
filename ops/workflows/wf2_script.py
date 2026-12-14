@@ -27,7 +27,9 @@ def write_markdown(folder, script: dict, status: str) -> None:
 def writer_model(video_id: str) -> str:
     """The model for the writing roles of this video: the test model if the video was picked for the test."""
     f = config.DATA / video_id / "writer_model.txt"
-    return f.read_text().strip() if f.exists() else config.MODEL_WRITER
+    if config.TEST_WRITER_VIDEOS <= 0 or not f.exists():  # test off: marked videos also finish on the normal model
+        return config.MODEL_WRITER
+    return f.read_text().strip()
 
 
 def test_videos() -> list:
