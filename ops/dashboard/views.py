@@ -1,6 +1,6 @@
 """Weergaven-overzicht voor het dashboard, per plek waar video's staan:
 - Made or Broke op YouTube: lange video's en shorts apart (ids uit data/<video>/final/youtube.json).
-- Clipping op YouTube: views die de Clip-teller al elke 6 uur in clip_items zet (geen extra call).
+- Clipping op YouTube: live opgehaald; lukt dat niet, dan de stand die de Clip-teller elk uur in clip_items zet.
 - Clipping op Instagram: views van de Reels via de Instagram API (insights).
 - Clipping op TikTok: de koppeling mag alleen concepten sturen (scope video.upload), dus views lezen kan niet.
 Alles gratis; 15 minuten bewaard in data/views_cache.json zodat de dashboard-timer de API's niet steeds aanroept.
@@ -75,7 +75,7 @@ def collect(db_path: Path) -> list[dict]:
     except sqlite3.Error:
         n = v = ig_n = tt_n = 0
     note = ""
-    try:  # liever de actuele stand dan de telling van de Clip-teller (die telt maar elke 6 uur)
+    try:  # liever de actuele stand dan de telling van de Clip-teller (die telt elk uur)
         from ops.integrations import youtube
         con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
         clip_ids = [r[0] for r in con.execute("SELECT youtube_id FROM clip_items WHERE youtube_id IS NOT NULL")]
@@ -84,8 +84,8 @@ def collect(db_path: Path) -> list[dict]:
         if live:
             v = sum(live.values())
     except Exception as e:
-        print(f"Clip-views niet live opgehaald: {e}")
-        note = "stand van de Clip-teller (elke 6 uur)"
+        print(f"Clip-views niet live opgehaald: {type(e).__name__}: {e}")
+        note = f"stand van de Clip-teller · live mislukt: {type(e).__name__}: {str(e)[:80]}"
     rows.append(_row("Clipping", "YouTube", v, n, "clips", note if n else ""))
 
     try:
