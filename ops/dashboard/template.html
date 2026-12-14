@@ -439,14 +439,14 @@ const vTotals = VW.length ? `<div class="vtot"><b>${vInt(vTotal)}</b><span>weerg
   : `<p class="empty">Nog geen cijfers.${VWD.error ? ' (' + esc(VWD.error) + ')' : ''}</p>`;
 
 const G = D.growth || {dates: [], series: [], notes: []};
-const SCOL = {'Made or Broke': '#338ced', 'Clips YouTube': '#e76624', 'Instagram': '#00a888'};
+const SCOL = {'Made or Broke': '#338ced', 'Clips YouTube': '#e76624', 'Instagram': '#00a888', 'TikTok': '#d28e05'};
 const hasDaily = G.series.some(se => se.values.some(v => v != null));
 const dLabel = d => new Date(d + 'T12:00:00Z').toLocaleDateString('nl-NL', {day: 'numeric', month: 'short'});
 $('views').innerHTML = `<div class="vgrid"><div>
   <h4 class="psub">Per dag, laatste ${G.dates.length || 28} dagen</h4>
   ${hasDaily ? `<div class="lg">${G.series.map(se => `<span><i style="background:${SCOL[se.name] || '#8ea4aa'}"></i>${esc(se.name)}</span>`).join('')}</div>
     <svg class="chart" id="vchart" viewBox="0 0 640 230" role="img" aria-label="Weergaven per dag per platform"></svg>
-    <p class="note">YouTube-cijfers lopen ± 2 dagen achter. Instagram telt vanaf de dag dat het dashboard dit bijhoudt.${(G.notes || []).length ? ' ' + G.notes.map(esc).join(' · ') : ''}</p>`
+    <p class="note">YouTube-cijfers lopen ± 2 dagen achter. Instagram en TikTok tellen vanaf de dag dat het dashboard dit bijhoudt.${(G.notes || []).length ? ' ' + G.notes.map(esc).join(' · ') : ''}</p>`
   : `<p class="empty">De grafiek vult zich zodra er dagcijfers zijn.${(G.notes || []).length ? '<br><small>' + G.notes.map(esc).join(' · ') + '</small>' : ''}</p>`}
   </div><div>${vTotals}</div></div>`;
 
