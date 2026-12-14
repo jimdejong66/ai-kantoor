@@ -517,14 +517,14 @@ def credit_items(costs: list[dict], month_total: float, stop: float) -> list[dic
         return []
 
 
-def view_items(db_path: Path) -> list[dict]:
+def view_items(db_path: Path) -> dict:
     try:
         sys.path.insert(0, str(HERE))
         import views
         return views.load(db_path)
     except Exception as e:  # weergaven mogen het dashboard nooit breken
         print(f"Weergaven niet geladen: {e}", file=sys.stderr)
-        return []
+        return {"rows": [], "at": None, "error": str(e)[:150]}
 
 
 def agenda_items() -> list[dict]:

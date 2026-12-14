@@ -3,7 +3,7 @@
 - Clipping op YouTube: views die de Clip-teller al elke 6 uur in clip_items zet (geen extra call).
 - Clipping op Instagram: views van de Reels via de Instagram API (insights).
 - Clipping op TikTok: de koppeling mag alleen concepten sturen (scope video.upload), dus views lezen kan niet.
-Alles gratis; een uur bewaard in data/views_cache.json zodat de dashboard-timer de API's niet steeds aanroept.
+Alles gratis; 15 minuten bewaard in data/views_cache.json zodat de dashboard-timer de API's niet steeds aanroept.
 Mislukt een bron, dan staat er eerlijk waarom, en blijft het dashboard gewoon werken."""
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CACHE_SECONDS = 3600
+CACHE_SECONDS = 15 * 60  # zelfde ritme als de dashboard-timer
 
 
 def _data() -> Path:
@@ -74,7 +74,19 @@ def collect(db_path: Path) -> list[dict]:
         con.close()
     except sqlite3.Error:
         n = v = ig_n = tt_n = 0
-    rows.append(_row("Clipping", "YouTube", v, n, "clips", "elke 6 uur geteld" if n else ""))
+    note = ""
+    try:  # liever de actuele stand dan de telling van de Clip-teller (die telt maar elke 6 uur)
+        from ops.integrations import youtube
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        clip_ids = [r[0] for r in con.execute("SELECT youtube_id FROM clip_items WHERE youtube_id IS NOT NULL")]
+        con.close()
+        live = youtube.clip_views(clip_ids) if clip_ids else {}
+        if live:
+            v = sum(live.values())
+    except Exception as e:
+        print(f"Clip-views niet live opgehaald: {e}")
+        note = "stand van de Clip-teller (elke 6 uur)"
+    rows.append(_row("Clipping", "YouTube", v, n, "clips", note if n else ""))
 
     try:
         from ops.integrations import instagram
@@ -93,18 +105,29 @@ def collect(db_path: Path) -> list[dict]:
     return rows
 
 
-def load(db_path: Path) -> list[dict]:
+def load(db_path: Path) -> dict:
+    """{'rows': [...], 'at': unix-tijd van ophalen}. Lukt een bron niet, dan blijft de laatst bekende stand staan."""
     cache = _data() / "views_cache.json"
+    old = {}
     try:
-        c = json.loads(cache.read_text())
-        if time.time() - c["at"] < CACHE_SECONDS:
-            return c["rows"]
+        old = json.loads(cache.read_text())
+        if time.time() - old["at"] < CACHE_SECONDS:
+            return {"rows": old["rows"], "at": old["at"]}
     except (OSError, ValueError, KeyError):
         pass
     rows = collect(db_path)
+    prev = {(r["name"], r["where"]): r for r in old.get("rows", [])}
+    for r in rows:
+        p = prev.get((r["name"], r["where"]))
+        if r["views"] is None and p and p.get("views") is not None:
+            r["views"] = p["views"]
+            r["stale_at"] = p.get("fresh_at") or old.get("at")
+        elif r["views"] is not None:
+            r["fresh_at"] = time.time()
+    now = time.time()
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"at": time.time(), "rows": rows}))
-    except OSError:
-        pass
-    return rows
+        cache.write_text(json.dumps({"at": now, "rows": rows}))
+    except OSError as e:
+        print(f"Weergaven-cache niet bewaard: {e}")
+    return {"rows": rows, "at": now}
