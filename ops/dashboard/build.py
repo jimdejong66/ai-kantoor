@@ -443,6 +443,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
 
     waiting = [v for v in vlist if v["status"] == "awaiting_gate3"]  # escalated = team slaat het over, niets voor Jim
     rm = roadmap()
+    views = view_items(db_path)
     return {
         "generated": now.isoformat(),
         "has_db": db_path.exists(),
@@ -452,12 +453,16 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         "waiting": waiting,
         "costs": {"today": round(var_today, 2), "month": round(month_total, 2), "variable_month": round(var_month, 2),
                   "by_service": {k: round(v, 2) for k, v in sorted(by_service.items(), key=lambda x: -x[1])},
-                  "limit": MONTH_LIMIT, "stop": HARD_STOP, "measured": bool(db["costs"])},
+                  "limit": MONTH_LIMIT, "stop": HARD_STOP, "measured": bool(db["costs"]),
+                  "fixed": round(sum(FIXED_MONTHLY.values()), 2), "daily": daily_costs(db["costs"], now)},
         "goals": goals,
         "agenda": agenda_items(),
         "clipping": clip_summary(db, now),
         "credits": credit_items(db["costs"], month_total, HARD_STOP),
-        "views": view_items(db_path),
+        "alerts": alerts(db),
+        "views": views,
+        "growth": growth_items(views.get("rows", [])),
+        "pipeline": pipeline(vlist, now),
         "topics": [t["title"] for t in db["topics"]][:5],
         "activity": act[:14],
         "roadmap": rm,
@@ -537,6 +542,72 @@ def norm_db(s) -> str:
     return str(s or "").replace("T", " ")[:19]
 
 
+# Productielijn: welke stap, in gewone woorden (zelfde volgorde als STATUSES)
+PIPE_STAGES = [("Onderwerp", ("topic_selected", "script_draft")), ("Script", ("script_final",)),
+               ("Beelden + stem", ("assets_done",)), ("Gemonteerd", ("rendered",)),
+               ("Wacht op jou", ("awaiting_gate3",)), ("Ingepland", ()), ("Online", ())]
+
+
+def pipeline(vlist: list[dict], now: dt.datetime) -> dict:
+    """Aantal video's per stap van de productielijn, met titels; 'Ingepland' = goedgekeurd maar nog niet openbaar."""
+    stages = {name: [] for name, _ in PIPE_STAGES}
+    nowiso = now.isoformat()
+    for v in vlist:
+        st = v["status"]
+        if st in ("video_approved", "published"):
+            pub = norm_time(v.get("publish_at"))
+            stages["Ingepland" if st == "video_approved" or (pub and pub > nowiso) else "Online"].append(v["title"])
+            continue
+        for name, sts in PIPE_STAGES:
+            if st in sts:
+                stages[name].append(v["title"])
+    return {"stages": [{"name": n, "titles": stages[n], "jim": n == "Wacht op jou"} for n, _ in PIPE_STAGES],
+            "failed": [v["title"] for v in vlist if v["status"] == "failed"],
+            "stock": len(stages["Ingepland"])}
+
+
+def alerts(db: dict) -> list[dict]:
+    """Dingen die Jim meteen moet zien. Nu: Claude API-tegoed op (fout van Anthropic, daarna geen gelukte API-call meer)."""
+    out = []
+    empty = [e for e in db["events"] if "credit balance is too low" in str(e.get("message", "")).lower()]
+    if empty:
+        last = max(norm_db(e["at"]) for e in empty)
+        paid_after = any(c["service"] == "anthropic" and norm_db(c["at"]) > last for c in db["costs"])
+        if not paid_after:
+            out.append({"kind": "anthropic_empty", "text": "Claude API-tegoed is op: video's lopen vast.",
+                        "action": "Waardeer op via console.anthropic.com/settings/billing en stuur daarna /opnieuw in Telegram.",
+                        "url": "https://console.anthropic.com/settings/billing", "since": last})
+    return out
+
+
+def daily_costs(costs: list[dict], now: dt.datetime) -> list[float]:
+    """Wat er deze maand t/m elke dag is uitgegeven: vaste kosten op dag 1, daarna het gemeten gebruik erbij."""
+    month = now.strftime("%Y-%m")
+    per_day = [0.0] * now.day
+    for c in costs:
+        at = str(c["at"])
+        if at.startswith(month):
+            try:
+                per_day[min(now.day, int(at[8:10])) - 1] += c["cost_eur_incl_vat"]
+            except ValueError:
+                pass
+    out, total = [], sum(FIXED_MONTHLY.values())
+    for v in per_day:
+        total += v
+        out.append(round(total, 2))
+    return out
+
+
+def growth_items(view_rows: list[dict]) -> dict:
+    try:
+        sys.path.insert(0, str(HERE))
+        import growth
+        return growth.load(view_rows)
+    except Exception as e:  # groeicijfers mogen het dashboard nooit breken
+        print(f"Groeicijfers niet geladen: {e}", file=sys.stderr)
+        return {"dates": [], "series": [], "ypp": None, "notes": [], "error": str(e)[:150]}
+
+
 def view_items(db_path: Path) -> dict:
     try:
         sys.path.insert(0, str(HERE))
@@ -591,7 +662,7 @@ def screenshot(html: Path, png: Path, width: int = 1600, static: Path | None = N
             page = browser.new_page(viewport={"width": width, "height": 1000}, device_scale_factor=1)
             page.goto(html.resolve().as_uri())
             page.wait_for_timeout(1500)  # lettertypen laden
-            page.evaluate("document.getElementById('layBtn')?.remove()")  # slepen kan niet in een foto/kopie
+            page.evaluate("document.querySelectorAll('#layBtn,#addBtn,#addMenu,.cx').forEach(e => e.remove())")  # slepen/weghalen kan niet in een foto/kopie
             png.parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(png), full_page=True)
             if static:
