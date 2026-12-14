@@ -1,0 +1,83 @@
+"""Eén vastgepind Telegram-bericht met wat er nu op Jim wacht. De bot werkt het stil bij (bewerken = geen piepje).
+Wordt bijgewerkt na elke productieronde, elke clipronde en na elke knop die Jim indrukt."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sqlite3
+
+from ops.integrations import telegram
+from ops.workflows import config
+
+FILE = "pinned.json"
+
+
+def _rows(sql: str, args=()) -> list:
+    try:
+        con = sqlite3.connect(config.DB_PATH)
+        con.row_factory = sqlite3.Row
+        try:
+            return con.execute(sql, args).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+
+
+def items() -> list[str]:
+    out = []
+    for v in _rows("SELECT title FROM videos WHERE status = 'awaiting_gate3' ORDER BY updated_at"):
+        out.append(f"🎬 Video beoordelen: {v['title']} (knoppen bij de video)")
+    n = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'awaiting_jim'") or [[0]])[0][0]
+    if n:
+        out.append(f"✂️ {n} clip{'s' if n != 1 else ''} wacht{'en' if n != 1 else ''} op 🚀 of ❌")
+    late = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    m = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'posted' AND posted_at >= ?", (late,)) or [[0]])[0][0]
+    if m:
+        out.append(f"⏱️ {m} clip{'s' if m != 1 else ''} nog indienen bij de campagne (✅ Ingediend bij de clip)")
+    recent = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
+    f = (_rows("SELECT title FROM videos WHERE status = 'failed' AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1",
+               (recent,)) or [None])[0]
+    if f:
+        out.append(f"❗ Vastgelopen: {f['title']} · stuur /opnieuw")
+    empty = _rows("SELECT at FROM events WHERE lower(message) LIKE '%credit balance is too low%' ORDER BY at DESC LIMIT 1")
+    if empty and not _rows("SELECT 1 FROM costs WHERE service = 'anthropic' AND at > ? LIMIT 1", (empty[0]["at"],)):
+        out.append("💳 Claude API-tegoed is op · opwaarderen: https://console.anthropic.com/settings/billing")
+    return out
+
+
+def text() -> str:
+    it = items()
+    try:
+        from zoneinfo import ZoneInfo
+        now = dt.datetime.now(ZoneInfo("Europe/Amsterdam")).strftime("%H:%M")
+    except Exception:
+        now = ""
+    head = "📌 <b>Wacht op jou</b>"
+    body = "\n".join(telegram.esc(x) for x in it) if it else "Niets. Het team werkt door ✅"
+    return f"{head}\n{body}\n<i>bijgewerkt {now} · dashboard: /kantoor</i>"
+
+
+def refresh() -> None:
+    """Edit the pinned message; send and pin a new one if there is none yet (or it was deleted)."""
+    if config.mock("telegram") and not config.FORCE_MOCK:
+        return
+    f = config.DATA / FILE
+    try:
+        state = json.loads(f.read_text())
+    except (OSError, ValueError):
+        state = {}
+    new = text()
+    core = new.rsplit("\n", 1)[0]  # without the time: only edit when something really changed
+    if state.get("msg") and state.get("core") == core:
+        return
+    try:
+        if not (state.get("msg") and telegram.edit(state["msg"], new)):
+            state["msg"] = telegram.send(new, html=True, silent=True)
+            if state["msg"]:
+                telegram.pin(state["msg"])
+        state["core"] = core
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(state))
+    except Exception as e:  # never break a run over the pinned message
+        print("Vastgepind bericht bijwerken mislukt:", e)

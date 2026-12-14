@@ -165,6 +165,11 @@ def tick() -> None:
         except Exception as e:
             print("thumbnailtest mislukt:", e)
         refresh_dashboard()
+        try:
+            from ops.workflows import pinned
+            pinned.refresh()
+        except Exception as e:
+            print("vastgepind bericht mislukt:", e)
 
 
 def retry() -> str:
