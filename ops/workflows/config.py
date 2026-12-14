@@ -57,7 +57,16 @@ LLM_EFFORT = os.environ.get("LLM_EFFORT", "medium")  # low|medium|high: more eff
 PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),  # prompts up to 100k tokens
+    "claude-fable-5-2": (8.00, 40.00, 10.00, 0.20),  # 4x Sonnet; only for the quality test below
 }
+# Quality test (Jim, 14 Dec 2026): the next video(s) the team starts get Claude Fable 5.2 for the writing roles
+# (researcher, scriptwriter, critic) instead of Sonnet, so Jim can compare. Fact-check and SEO stay on Haiku.
+# Only videos started up to and including TEST_WRITER_UNTIL; at most TEST_WRITER_VIDEOS finished scripts and
+# TEST_WRITER_TRIES attempts (a skipped script may be retried once). Set TEST_WRITER_VIDEOS=0 to switch the test off.
+TEST_WRITER_MODEL = os.environ.get("TEST_WRITER_MODEL", "claude-fable-5-2")
+TEST_WRITER_UNTIL = os.environ.get("TEST_WRITER_UNTIL", "2026-12-16")
+TEST_WRITER_VIDEOS = int(os.environ.get("TEST_WRITER_VIDEOS", "1"))
+TEST_WRITER_TRIES = int(os.environ.get("TEST_WRITER_TRIES", "2"))
 WEB_SEARCH_USD = 0.01  # $10 per 1,000 searches
 FAL_USD_PER_MP = float(os.environ.get("FAL_USD_PER_MP", "0.025"))  # FLUX dev, rounded up per megapixel
 

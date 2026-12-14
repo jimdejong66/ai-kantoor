@@ -32,7 +32,7 @@ def ask(role: str, step: str, user: str, *, model: str | None = None, video_id: 
                   messages=[{"role": "user", "content": user}], output_config={"effort": config.LLM_EFFORT})
     if web:
         kwargs["tools"] = WEB_TOOLS
-    if model.startswith("claude-sonnet-5-5"):
+    if model.startswith(("claude-sonnet-5-5", "claude-fable-5-2")):
         # If a safety classifier declines, the API retries on a fallback model inside the same call.
         kwargs["betas"] = ["server-side-fallback-2026-07-01"]
         kwargs["fallbacks"] = "default"

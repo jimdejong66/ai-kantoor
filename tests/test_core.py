@@ -167,6 +167,24 @@ def test_growth_plan_packaging_and_thumbnail_test():
     assert render._outro({}) == "FULL STORY ON THE CHANNEL"
 
 
+def test_writer_model_test_picks_only_the_next_video():
+    from ops.workflows import wf2_script
+    old = config.TEST_WRITER_UNTIL
+    try:
+        for i, until in enumerate(["2000-01-01", "2999-01-01", "2999-01-01"]):
+            config.TEST_WRITER_UNTIL = until
+            vid = f"wm{i}"
+            db.create_video(vid, "t")
+            (config.DATA / vid).mkdir(parents=True, exist_ok=True)
+            wf2_script.pick_for_test(vid)
+        assert wf2_script.writer_model("wm0") == config.MODEL_WRITER  # test window closed
+        assert wf2_script.writer_model("wm1") == "claude-fable-5-2"  # first video in the window
+        assert wf2_script.writer_model("wm2") == config.MODEL_WRITER  # only one test video
+        assert config.PRICES["claude-fable-5-2"][1] == 40.00
+    finally:
+        config.TEST_WRITER_UNTIL = old
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
