@@ -296,3 +296,16 @@ def test_training_round_gives_each_employee_its_own_lessons():
     books = build.lesson_books(training.LESSONS_DIR)
     assert books["scriptwriter"]["lessons"][0]["nl"] == "Begin met een verrassend getal."
     assert training.run() == ""  # nothing new the second time: no Telegram message
+
+
+def test_clip_source_from_time():
+    from ops.workflows import clipping
+    assert clipping.parse_from("x vanaf 2:46:29 1")[1] == 2 * 3600 + 46 * 60 + 29
+    msg = clipping.add_campaign(" https://contentrewards.com/c/campaigns/abc https://www.youtube.com/watch?v=s "
+                                "vanaf 2:46:29 1 Speed Expedia")
+    assert "vanaf 2:46:29" in msg and "$1.00" in msg
+    src = clipping._q("SELECT * FROM clip_sources ORDER BY id DESC LIMIT 1")[0]
+    camp = clipping._q("SELECT * FROM clip_campaigns ORDER BY id DESC LIMIT 1")[0]
+    assert src["from_s"] == 9989 and camp["cpm_usd"] == 1.0 and camp["name"] == "Speed Expedia"
+    assert "vanaf 0:10:00" in clipping.add_source(f" {camp['id']} https://youtu.be/y from 10:00")
+    clipping.stop_campaign(str(camp["id"]))

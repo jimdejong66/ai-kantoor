@@ -17,7 +17,9 @@ class SourceError(Exception):
     """The source could not be downloaded or read; Jim gets a plain-Dutch message."""
 
 
-def download(url: str, folder: Path) -> Path:
+def download(url: str, folder: Path, from_s: float = 0) -> Path:
+    """The source video as one file. With from_s (a campaign that only allows a later part of a long stream) only
+    CLIP_MAX_SOURCE_MIN minutes from that point are downloaded, so the file starts there."""
     folder.mkdir(parents=True, exist_ok=True)
     done = sorted(folder.glob("source.*"))
     done = [p for p in done if p.suffix in (".mp4", ".mkv", ".webm", ".mov")]
@@ -41,6 +43,9 @@ def download(url: str, folder: Path) -> Path:
         "retries": 3,
         "max_filesize": config.CLIP_MAX_SOURCE_GB * 1024 ** 3,  # the server disk is small
     }
+    if from_s:  # only the allowed part; long streams (12 h) are fine then
+        opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [(from_s, from_s + config.CLIP_MAX_SOURCE_MIN * 60)])
+        opts["match_filter"] = yt_dlp.utils.match_filter_func("!is_live")
     import shutil
     free_gb = shutil.disk_usage(folder).free / 1024 ** 3
     if free_gb < config.CLIP_MAX_SOURCE_GB + 3:
