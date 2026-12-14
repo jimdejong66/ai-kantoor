@@ -283,41 +283,65 @@ def retry_instagram(text: str = "") -> str:
     return "\n".join(x for x in _instagram_lines(rows[0]["id"], path, social_caption(rows[0]["id"])) if x)
 
 
+def _tiktok_resend(item: int, path: Path) -> str:
+    """Upload one clip to TikTok again; returns a one-line outcome and updates the card."""
+    from ops.integrations import tiktok
+    if not path.exists():
+        return f"Clip {item}: videobestand is al opgeruimd, kan niet meer naar TikTok."
+    try:
+        new_pid = tiktok.send_draft(path)
+    except Exception as e:
+        card_set(item, tt={"s": "err", "t": str(e)[:120]})
+        refresh_card(item)
+        return f"⚠️ Clip {item}: {str(e)[:160]}"
+    _x("UPDATE clip_items SET tt_publish_id = ? WHERE id = ?", (new_pid, item))
+    problem = tiktok.draft_status(new_pid, wait_s=60)
+    card_set(item, tt={"s": "wait" if "bezig" in problem else "err", "t": problem[:120]} if problem else {"s": "ok"},
+             tt_sent=_now())
+    refresh_card(item)
+    return f"🎵 Clip {item} opnieuw gestuurd: " + ("staat klaar in je TikTok-meldingen ✅" if not problem else problem[:140])
+
+
 def tiktok_check(text: str = "") -> str:
-    """'/tiktok [opnieuw] [nr]': where is the latest clip on TikTok? Resends it when TikTok failed or with 'opnieuw'."""
+    """'/tiktok [opnieuw|alles] [nr]': where are the clips on TikTok? A clip that failed, or still hangs on
+    'uploading' after 15 minutes, is sent again. 'alles' = every clip of the last 3 days that is not in Jim's TikTok yet."""
     from ops.integrations import tiktok
     ensure_schema()
     if not linked("tiktok"):
         return "TikTok is nog niet gekoppeld (/koppeltiktok)."
     words = text.lower().split()
-    again = "opnieuw" in words
+    again, everything = "opnieuw" in words, "alles" in words
     nr = next((w.lstrip("#") for w in words if w.lstrip("#").isdigit()), "")
-    rows = _q("SELECT i.id, i.path, i.tt_publish_id FROM clip_items i WHERE i.status IN ('posted', 'submitted')"
-              + (" AND i.id = ?" if nr else "") + " ORDER BY i.posted_at DESC LIMIT 1", (int(nr),) if nr else ())
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")
+    if nr:
+        rows = _q("SELECT id, path, tt_publish_id, posted_at FROM clip_items WHERE id = ? AND status IN ('posted', 'submitted')", (int(nr),))
+    elif everything:
+        rows = _q("SELECT id, path, tt_publish_id, posted_at FROM clip_items WHERE status IN ('posted', 'submitted') "
+                  "AND posted_at >= ? ORDER BY posted_at", (since,))
+    else:
+        rows = _q("SELECT id, path, tt_publish_id, posted_at FROM clip_items WHERE status IN ('posted', 'submitted') "
+                  "ORDER BY posted_at DESC LIMIT 1")
     if not rows:
         return "Geen geplaatste clip gevonden."
-    item, pid = rows[0]["id"], rows[0]["tt_publish_id"]
-    caption = social_caption(item)
-    how = ("Open de TikTok-app → Inbox → Systeemmeldingen (of het belletje) en tik op 'je video is klaar'. "
-           "Plak deze tekst erbij en plaats hem:\n" + caption)
-    if pid and not again:
-        status, reason = tiktok.status(pid)
-        if status in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
-            return f"✅ Clip {item} staat klaar in je TikTok. " + how
-        if status == "PROCESSING_UPLOAD" or status == "PROCESSING_DOWNLOAD":
-            return f"⏳ TikTok is clip {item} nog aan het verwerken. Probeer /tiktok over 10 minuten nog eens."
-        if status != "FAILED":
-            return f"TikTok geeft voor clip {item} status '{status or 'onbekend'}' ({reason}). Stuur /tiktok opnieuw om hem nog eens te sturen."
-    path = Path(rows[0]["path"])
-    if not path.exists():
-        return "Het videobestand van die clip is al opgeruimd; deze kan niet meer naar TikTok."
-    try:
-        new_pid = tiktok.send_draft(path)
-    except Exception as e:
-        return f"⚠️ TikTok lukte niet: {str(e)[:200]}"
-    _x("UPDATE clip_items SET tt_publish_id = ? WHERE id = ?", (new_pid, item))
-    problem = tiktok.draft_status(new_pid, wait_s=150)
-    return (f"🎵 Clip {item} opnieuw naar TikTok gestuurd. " + (f"⚠️ {problem}\n" if problem else "") + how)
+    stale = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+    out = []
+    for r in rows:
+        item, pid = r["id"], r["tt_publish_id"]
+        if pid and not again:
+            status, reason = tiktok.status(pid)
+            if status in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
+                card_set(item, tt={"s": "ok"})
+                refresh_card(item)
+                out.append(f"✅ Clip {item} staat klaar in je TikTok-meldingen.")
+                continue
+            sent = card(item).get("tt_sent") or r["posted_at"] or ""
+            if status.startswith("PROCESSING") and sent > stale:
+                out.append(f"⏳ Clip {item}: TikTok is nog bezig{' (' + reason + ')' if reason else ''}. Kijk over 10 minuten nog eens.")
+                continue
+            out.append(f"Clip {item} hing op {status or 'onbekend'}{' (' + reason + ')' if reason else ''}; ik stuur hem opnieuw.")
+        out.append(_tiktok_resend(item, Path(r["path"])))
+    out.append("\nIn de TikTok-app: Inbox → Systeemmeldingen → tik op 'je video is klaar'. De plaktekst staat ingeklapt bij elke clip.")
+    return "\n".join(out)
 
 
 def post_social(item_id: int, send=None, on_change=None) -> str:
@@ -491,8 +515,15 @@ def check_tiktok_cards() -> None:
             card_set(r["id"], tt={"s": "ok"})
         elif status == "FAILED":
             card_set(r["id"], tt={"s": "err", "t": f"TikTok kon hem niet verwerken ({reason or 'geen reden'})"})
-        elif r["posted_at"] < (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S"):
-            card_set(r["id"], tt={"s": "err", "t": f"blijft hangen op {status or 'onbekend'}"})
+        elif (card(r["id"]).get("tt_sent") or r["posted_at"]) < (dt.datetime.now(dt.timezone.utc)
+                                                                  - dt.timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S"):
+            if not card(r["id"]).get("tt_retried"):  # one automatic retry, then it is up to Jim (/tiktok)
+                card_set(r["id"], tt_retried=True)
+                path = _q("SELECT path FROM clip_items WHERE id = ?", (r["id"],))[0][0]
+                db.event(AGENT["counter"], f"TikTok-clip {r['id']} hing op {status} ({reason}); opnieuw gestuurd")
+                _tiktok_resend(r["id"], Path(path))
+                continue
+            card_set(r["id"], tt={"s": "err", "t": f"blijft hangen op {status or 'onbekend'} {reason}".strip()})
         else:
             continue
         refresh_card(r["id"])
