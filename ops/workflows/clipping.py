@@ -281,6 +281,43 @@ def retry_instagram(text: str = "") -> str:
     return "\n".join(x for x in _instagram_lines(rows[0]["id"], path, social_caption(rows[0]["id"])) if x)
 
 
+def tiktok_check(text: str = "") -> str:
+    """'/tiktok [opnieuw] [nr]': where is the latest clip on TikTok? Resends it when TikTok failed or with 'opnieuw'."""
+    from ops.integrations import tiktok
+    ensure_schema()
+    if not linked("tiktok"):
+        return "TikTok is nog niet gekoppeld (/koppeltiktok)."
+    words = text.lower().split()
+    again = "opnieuw" in words
+    nr = next((w.lstrip("#") for w in words if w.lstrip("#").isdigit()), "")
+    rows = _q("SELECT i.id, i.path, i.tt_publish_id FROM clip_items i WHERE i.status IN ('posted', 'submitted')"
+              + (" AND i.id = ?" if nr else "") + " ORDER BY i.posted_at DESC LIMIT 1", (int(nr),) if nr else ())
+    if not rows:
+        return "Geen geplaatste clip gevonden."
+    item, pid = rows[0]["id"], rows[0]["tt_publish_id"]
+    caption = social_caption(item)
+    how = ("Open de TikTok-app → Inbox → Systeemmeldingen (of het belletje) en tik op 'je video is klaar'. "
+           "Plak deze tekst erbij en plaats hem:\n" + caption)
+    if pid and not again:
+        status, reason = tiktok.status(pid)
+        if status in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
+            return f"✅ Clip {item} staat klaar in je TikTok. " + how
+        if status == "PROCESSING_UPLOAD" or status == "PROCESSING_DOWNLOAD":
+            return f"⏳ TikTok is clip {item} nog aan het verwerken. Probeer /tiktok over 10 minuten nog eens."
+        if status != "FAILED":
+            return f"TikTok geeft voor clip {item} status '{status or 'onbekend'}' ({reason}). Stuur /tiktok opnieuw om hem nog eens te sturen."
+    path = Path(rows[0]["path"])
+    if not path.exists():
+        return "Het videobestand van die clip is al opgeruimd; deze kan niet meer naar TikTok."
+    try:
+        new_pid = tiktok.send_draft(path)
+    except Exception as e:
+        return f"⚠️ TikTok lukte niet: {str(e)[:200]}"
+    _x("UPDATE clip_items SET tt_publish_id = ? WHERE id = ?", (new_pid, item))
+    problem = tiktok.draft_status(new_pid, wait_s=150)
+    return (f"🎵 Clip {item} opnieuw naar TikTok gestuurd. " + (f"⚠️ {problem}\n" if problem else "") + how)
+
+
 def post_social(item_id: int, send=None) -> str:
     """After the YouTube upload: draft in the TikTok app, then Reel + story on Instagram. Empty when neither is linked.
     With send (e.g. telegram.send) the TikTok part goes out right away instead of waiting for Instagram."""
