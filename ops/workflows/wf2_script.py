@@ -81,6 +81,19 @@ def run(video_id: str) -> str:
         (folder / "sources.md").write_text(sources)
         db.event("researcher", "bronnen verzameld", video_id)
 
+    # A script skipped earlier over a few unsupported lines (/opnieuw): cut those lines, no new writing costs.
+    old = folder / "deliberation.json"
+    if (folder / "script.json").exists() and old.exists():
+        last = (json.loads(old.read_text()) or [{}])[-1]
+        cut = deliberation.trim(json.loads((folder / "script.json").read_text()), last.get("fact_check", {}).get("missing") or []) \
+            if last.get("outcome") == "escalate" and deliberation.can_trim(last.get("fact_check", {}), last.get("critic", {})) else None
+        if cut:
+            script, removed = cut
+            log = json.loads(old.read_text())
+            log.append({"round": "trim", "removed": removed, "outcome": "final"})
+            db.event("fact-checker", f"{len(removed)} onbewezen zin(nen) geschrapt; script gaat door", video_id)
+            return _finish(video_id, folder, brief, script, sources, log, "final")
+
     script = llm.ask_json("scriptwriter", "script",
                           prompt("script", title=brief["title"], angle=brief["angle"], affiliate=brief.get("affiliate", ""),
                                  titles=json.dumps(brief.get("titles", [])[:10], ensure_ascii=False),
@@ -107,13 +120,26 @@ def run(video_id: str) -> str:
                               model=writer, video_id=video_id, max_tokens=16000,
                               estimate_eur=0.40 if writer == config.MODEL_WRITER else 1.60)
 
+    if outcome == "escalate" and deliberation.can_trim(log[-1]["fact_check"], log[-1]["critic"]):
+        # Only a few unsupported lines left after all rounds: cut them instead of skipping the whole script.
+        cut = deliberation.trim(script, log[-1]["fact_check"].get("missing") or [])
+        if cut:
+            script, removed = cut
+            outcome = "final"
+            log.append({"round": "trim", "removed": removed, "outcome": outcome})
+            db.event("fact-checker", f"{len(removed)} onbewezen zin(nen) geschrapt; script gaat door", video_id)
+    return _finish(video_id, folder, brief, script, sources, log, outcome)
+
+
+def _finish(video_id: str, folder, brief: dict, script: dict, sources: str, log: list, outcome: str) -> str:
+    checked = next(r for r in reversed(log) if "critic" in r)  # last real check round (not the trim step)
     (folder / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False))
     (folder / "deliberation.json").write_text(json.dumps(log, indent=2, ensure_ascii=False))
     db.log_decision("2", outcome, f"{len(log)} ronde(s), {words(script)} woorden", "script.json",
-                    critic=log[-1]["critic"], fact_check=log[-1]["fact_check"], video_id=video_id)
+                    critic=checked["critic"], fact_check=checked["fact_check"], video_id=video_id)
     if outcome == "final":
-        if log[-1]["critic"].get("shorts"):
-            script["shorts"] = log[-1]["critic"]["shorts"][:3]
+        if checked["critic"].get("shorts"):
+            script["shorts"] = checked["critic"]["shorts"][:3]
         meta = llm.ask_json("seo", "script", prompt("metadata", script=json.dumps(script, ensure_ascii=False),
                                                      sources=sources, chapters="{chapters}",
                                                      titles=json.dumps(brief.get("titles", [])[:10], ensure_ascii=False),

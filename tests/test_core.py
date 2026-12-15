@@ -405,3 +405,17 @@ def test_clip_moments_not_the_same():
     rows = clipping._q("SELECT * FROM clip_items WHERE source_id = ? AND status = 'planned' ORDER BY start_s", (sid,))
     assert clipping.is_duplicate(rows[0]) and not clipping.is_duplicate(rows[1])
     clipping.stop_campaign(str(cid))
+
+
+def test_trim_cuts_only_the_unsupported_sentence():
+    script = {"scenes": [{"n": 1, "narration": "Yahoo said no. The first was Microsoft’s value at announcement. Then it fell."},
+                         {"n": 2, "narration": "Eight years later Verizon bought it for 4.5 billion dollars."}]}
+    fact = {"verdict": "fail", "missing": [{"scene": 1, "quote": "The first was Microsoft's value at announcement"}], "policy": "ok"}
+    assert deliberation.can_trim(fact, {"verdict": "revise"})
+    out, removed = deliberation.trim(script, fact["missing"])
+    assert out["scenes"][0]["narration"] == "Yahoo said no. Then it fell."
+    assert len(removed) == 1 and script["scenes"][0]["narration"].count(".") == 3  # original untouched
+    assert deliberation.trim(script, [{"scene": 1, "quote": "something never said"}]) is None
+    assert not deliberation.can_trim({**fact, "policy": "sounds like financial advice"}, {})
+    assert not deliberation.can_trim(fact, {"verdict": "escalate"})
+    assert not deliberation.can_trim({"missing": [{"quote": "x"}] * 4, "policy": "ok"}, {})
