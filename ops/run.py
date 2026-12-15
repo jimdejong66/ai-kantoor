@@ -225,13 +225,24 @@ def tick() -> None:
             print("vastgepind bericht mislukt:", e)
 
 
+def trimmable(video_id: str) -> bool:
+    """A skipped script with only a few unsupported lines: /opnieuw cuts those lines (no new writing costs)."""
+    import json
+    from ops.workflows import deliberation
+    f = config.DATA / video_id / "deliberation.json"
+    if not f.exists() or not (config.DATA / video_id / "script.json").exists():
+        return False
+    last = (json.loads(f.read_text()) or [{}])[-1]
+    return last.get("outcome") == "escalate" and deliberation.can_trim(last.get("fact_check", {}), last.get("critic", {}))
+
+
 def retry() -> str:
     """Put the newest failed video back at the step where it stopped; files already made are reused."""
     db.init()
-    failed = db.videos("failed")
+    failed = db.videos("failed") or [v for v in db.videos("escalated") if trimmable(v["id"])]
     if not failed:
         return "Er staat geen mislukte video klaar om opnieuw te proberen."
-    v = failed[-1]
+    v = sorted(failed, key=lambda r: r["updated_at"])[-1]
     folder = config.DATA / v["id"]
     if (folder / "final" / "main.mp4").exists():
         status = "rendered"
