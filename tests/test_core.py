@@ -71,7 +71,7 @@ def test_clip_campaign_and_moments():
     raw = [{"start": 10, "end": 40, "hook": "one two three four five six seven eight nine", "title": "a", "score": 9},
            {"start": 20, "end": 50, "hook": "overlaps", "title": "b"},          # overlaps the first: dropped
            {"start": 100, "end": 105, "hook": "too short", "title": "c"},       # under 15 s: dropped
-           {"start": 120, "end": 300, "hook": "too long", "title": "d"}]        # cut to max length
+           {"start": 180, "end": 360, "hook": "too long", "title": "d"}]        # cut to max length
     out = clipping.clean_moments(raw, words)
     assert [m["title"] for m in out] == ["a", "d"]
     assert len(out[0]["hook"].split()) <= 16
@@ -385,3 +385,23 @@ def test_youtube_cookies_requeue():
     assert clipping._q("SELECT status FROM clip_sources WHERE id = ?", (sid,))[0][0] == "queued"
     assert oct(pathlib.Path(config.YOUTUBE_COOKIES_FILE).stat().st_mode)[-3:] == "600"
     clipping._x("UPDATE clip_sources SET status = 'done' WHERE id = ?", (sid,))
+
+
+def test_clip_moments_not_the_same():
+    from ops.workflows import clipping
+    words = [{"w": "x", "start": float(i), "end": i + 0.5} for i in range(900)]
+    raw = [{"start": 100, "end": 130, "hook": "Speed gives a fan a trip to Japan", "title": "a"},
+           {"start": 140, "end": 170, "hook": "totally different moment", "title": "b"},   # 10 s later: too close
+           {"start": 400, "end": 430, "hook": "Speed gives fan trip to Japan!", "title": "c"},  # same story
+           {"start": 600, "end": 630, "hook": "Speed races a jet ski", "title": "d"}]
+    assert [m["title"] for m in clipping.clean_moments(raw, words)] == ["a", "d"]
+    clipping.add_campaign(" https://contentrewards.com/dup https://example.com/d.mp4 1 Dup")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    for st, s0, hook in (("posted", 100, "Speed jet ski race"), ("planned", 150, "other"), ("planned", 900, "new thing")):
+        clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, status) "
+                    "VALUES (?,?,?,?,?,?,?)", (sid, cid, s0, s0 + 30, hook, hook, st))
+    rows = clipping._q("SELECT * FROM clip_items WHERE source_id = ? AND status = 'planned' ORDER BY start_s", (sid,))
+    assert clipping.is_duplicate(rows[0]) and not clipping.is_duplicate(rows[1])
+    clipping.stop_campaign(str(cid))

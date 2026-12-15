@@ -668,6 +668,10 @@ def offer_clips() -> None:
             if not prepare_next_source():
                 return
             continue
+        if is_duplicate(item):
+            _x("UPDATE clip_items SET status = 'skipped' WHERE id = ?", (item["id"],))
+            db.event(AGENT["editor"], f"dubbele clip overgeslagen: {(item['hook'] or '')[:60]}")
+            continue
         render_and_send(item)
 
 
@@ -748,6 +752,31 @@ def pick(words: list[dict], campaign: str, rules: str = "") -> list[dict]:
     return clean_moments(answer, words)
 
 
+CLIP_GAP_S = 120  # two clips from one source are at least 2 minutes apart
+
+
+def too_close(s1: float, e1: float, s2: float, e2: float) -> bool:
+    return s1 < e2 + CLIP_GAP_S and e1 > s2 - CLIP_GAP_S
+
+
+def _words(text: str) -> set:
+    return {w for w in re.findall(r"[a-z0-9']+", (text or "").lower()) if len(w) > 3}
+
+
+def similar(a: str, b: str) -> bool:
+    """Hooks/titles that share most of their meaningful words are the same clip told twice."""
+    wa, wb = _words(a), _words(b)
+    return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.6
+
+
+def is_duplicate(item) -> bool:
+    """A planned clip that is (almost) the same as one from this source Jim already got."""
+    done = _q("SELECT start_s, end_s, hook, title FROM clip_items WHERE source_id = ? AND id != ? "
+              "AND status NOT IN ('planned', 'failed')", (item["source_id"], item["id"]))
+    return any(too_close(item["start_s"], item["end_s"], d["start_s"], d["end_s"]) or
+               similar(f"{item['hook']} {item['title']}", f"{d['hook']} {d['title']}") for d in done)
+
+
 def clean_moments(raw: list, words: list[dict]) -> list[dict]:
     out = []
     last = words[-1]["end"] if words else 0
@@ -762,8 +791,10 @@ def clean_moments(raw: list, words: list[dict]) -> list[dict]:
         e = min(e, s + config.CLIP_MAX_S, last + 0.25)
         if e - s < config.CLIP_MIN_S - 2:
             continue
-        if any(s < o["end"] and e > o["start"] for o in out):
-            continue  # overlaps an earlier (better) clip
+        if any(too_close(s, e, o["start"], o["end"]) for o in out):
+            continue  # overlaps or sits right next to an earlier (better) clip: viewers see the same moment twice
+        if any(similar(str(m.get("hook", "")) + " " + str(m.get("title", "")), o["hook"] + " " + o["title"]) for o in out):
+            continue  # same story told twice
         hook = " ".join(str(m.get("hook", "")).split()[:16])  # tweet-like sentence, on screen the whole clip
         tags = [re.sub(r"\W", "", str(t)).lower() for t in (m.get("tags") or []) if isinstance(t, str)]
         labels = []
