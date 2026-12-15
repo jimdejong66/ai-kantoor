@@ -654,7 +654,9 @@ def run() -> None:
 
 
 def offered_today() -> int:
-    return _q("SELECT COUNT(*) FROM clip_items WHERE date(rendered_at) = date('now')")[0][0]
+    """Clips Jim got today from campaigns that still run (clips of a stopped campaign leave room for new ones)."""
+    return _q("SELECT COUNT(*) FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
+              "WHERE date(i.rendered_at) = date('now') AND c.active = 1")[0][0]
 
 
 def awaiting() -> int:
