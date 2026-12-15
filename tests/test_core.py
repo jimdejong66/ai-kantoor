@@ -419,3 +419,17 @@ def test_trim_cuts_only_the_unsupported_sentence():
     assert not deliberation.can_trim({**fact, "policy": "sounds like financial advice"}, {})
     assert not deliberation.can_trim(fact, {"verdict": "escalate"})
     assert not deliberation.can_trim({"missing": [{"quote": "x"}] * 4, "policy": "ok"}, {})
+
+
+def test_stopped_campaign_clips_leave_room_today():
+    from ops.workflows import clipping
+    clipping.add_campaign(" https://contentrewards.com/stop https://example.com/s.mp4 1 Stopped")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    before = clipping.offered_today()
+    clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, rendered_at) "
+                "VALUES (?,?,0,20,'skipped',datetime('now'))", (sid, cid))
+    assert clipping.offered_today() == before + 1
+    clipping.stop_campaign(str(cid))
+    assert clipping.offered_today() == before
