@@ -239,7 +239,11 @@ def trimmable(video_id: str) -> bool:
 def retry() -> str:
     """Put the newest failed video back at the step where it stopped; files already made are reused."""
     db.init()
-    failed = db.videos("failed") or [v for v in db.videos("escalated") if trimmable(v["id"])]
+    # Also: a video whose Gate 3 message never arrived (error after the private upload, 15 Dec 2026), and a
+    # skipped script that only had a few unsupported lines (those lines are cut).
+    unsent = [v for v in db.videos("awaiting_gate3") if (config.DATA / v["id"] / "final" / "youtube.json").exists()
+              and not (config.DATA / v["id"] / "final" / "gate3_sent").exists()]
+    failed = db.videos("failed") or unsent or [v for v in db.videos("escalated") if trimmable(v["id"])]
     if not failed:
         return "Er staat geen mislukte video klaar om opnieuw te proberen."
     v = sorted(failed, key=lambda r: r["updated_at"])[-1]
