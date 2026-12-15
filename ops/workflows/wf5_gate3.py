@@ -24,28 +24,35 @@ def run(video_id: str) -> None:
         description += "\n\nNarration uses an AI voice. Images are AI-generated illustrations; charts are made from the cited sources."
     tags = meta.get("tags", [])
 
-    if upload_wait_active():
-        return
-    try:
-        main_id = youtube.upload_private(final / "main.mp4", title, description, tags, final / "thumb_1.jpg")
-    except youtube.UploadLimit:
-        set_upload_wait(f"de video '{title}'")
-        return
-    clear_upload_wait()
+    done = json.loads((final / "youtube.json").read_text()) if (final / "youtube.json").exists() else {}
+    if done.get("main"):  # retry after the message failed: the private upload is already there, don't upload twice
+        main_id = done["main"]
+    else:
+        if upload_wait_active():
+            return
+        try:
+            main_id = youtube.upload_private(final / "main.mp4", title, description, tags, final / "thumb_1.jpg")
+        except youtube.UploadLimit:
+            set_upload_wait(f"de video '{title}'")
+            return
+        clear_upload_wait()
     short_ids = []  # uploaded after Jim's approval (bot.approve -> upload_shorts)
     (final / "youtube.json").write_text(json.dumps({"main": main_id, "shorts": short_ids, "title": title,
                                                     "tags": tags}, indent=1))
     db.set_status(video_id, "awaiting_gate3", youtube_id=main_id, title=title)
 
     delib = json.loads((folder / "deliberation.json").read_text()) if (folder / "deliberation.json").exists() else []
-    rounds = len(delib)
-    critic = (delib[-1]["critic"] if delib else {}) or {}
+    checks = [r for r in delib if "critic" in r]  # the "trim" step (unsupported lines cut) is no check round
+    rounds = len(checks)
+    critic = (checks[-1]["critic"] if checks else {}) or {}
+    cut = [x for r in delib for x in (r.get("removed") or [])]
+    cut_note = (f"\nGeschrapt omdat de bronnen het niet onderbouwen: " + " | ".join(f"\"{c[:120]}\"" for c in cut)) if cut else ""
     text = (f"🎬 Klaar voor jouw beoordeling (Gate 3)\n\n"
             f"Titel: {title}\n"
             f"Video (privé): https://youtu.be/{main_id}\n"
             + "De 3 shorts staan hierboven als filmpje; ze gaan pas na jouw goedkeuring naar YouTube.\n" +
             f"\nAI-overleg: script na {rounds} ronde(s) goedgekeurd door fact-checker en critic."
-            f"{(' Critic: ' + str(critic.get('summary', ''))[:300]) if critic.get('summary') else ''}\n"
+            f"{(' Critic: ' + str(critic.get('summary', ''))[:300]) if critic.get('summary') else ''}{cut_note}\n"
             f"Kosten dit pakket: €{costs.package_eur(video_id):.2f} (grens €{config.PACKAGE_CAP_EUR:.2f}). "
             f"Deze maand totaal: €{costs.month_total_eur():.2f} van €{config.MONTHLY_HARD_STOP_EUR:.0f}.\n\n"
             + model_test_note(video_id) +
@@ -60,6 +67,7 @@ def run(video_id: str) -> None:
         telegram.send_photo(final / "overview.jpg", "Alle beelden in de video")
     telegram.send(text, buttons=[[("✅ Goedkeuren", f"g3:ok:{video_id}"), ("❌ Afkeuren", f"g3:no:{video_id}")],
                                  [("🚀 Goedkeuren en binnen ± 1 uur live", f"g3:today:{video_id}")]])
+    (final / "gate3_sent").write_text(dt.datetime.now(dt.timezone.utc).isoformat())
     db.event("general-manager", "Gate 3-pakket naar Jim gestuurd", video_id)
 
 
