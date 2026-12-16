@@ -10,6 +10,7 @@ Only Jim's 🚀 click (ops/bot.py) puts a clip online. Submitting the link on Wh
 import datetime as dt
 from zoneinfo import ZoneInfo
 import json
+import random
 import re
 from pathlib import Path
 
@@ -936,6 +937,74 @@ def clean_moments(raw: list, words: list[dict]) -> list[dict]:
     return out[:config.CLIP_MOMENTS_PER_SOURCE]
 
 
+# ---------- looks: each clip gets a variant, the bot learns which one gets more views ----------
+LOOKS = {"cap": {"word": "1 geel woord", "phrase": "3 witte woorden"},
+         "hook": {"box": "tweet-balk", "big": "grote tekst"}}
+LOOK_EXPLORE = 0.3    # 3 in 10 clips try a variant that is not the winner yet
+LOOK_MIN_CLIPS = 5    # until each variant has this many measured clips, simply alternate
+
+
+def _look_of(extras: str | None) -> dict:
+    try:
+        return json.loads(extras or "{}").get("look") or {}
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _look_rows() -> list:
+    """Clips whose views mean something (on YouTube for at least 2 days), with their look and length."""
+    rows = _q("SELECT extras, start_s, end_s, COALESCE(views, 0) + COALESCE(tt_views, 0) AS total FROM clip_items "
+              "WHERE youtube_id IS NOT NULL AND posted_at <= datetime('now', '-2 days')")
+    return [({**_look_of(r["extras"]), "len": "kort" if (r["end_s"] or 0) - (r["start_s"] or 0) <= 25 else "lang"},
+             r["total"]) for r in rows]
+
+
+def _median(xs: list) -> float:
+    xs = sorted(xs)
+    if not xs:
+        return 0.0
+    m = len(xs) // 2
+    return float(xs[m]) if len(xs) % 2 else (xs[m - 1] + xs[m]) / 2
+
+
+def look_stats() -> dict:
+    """{'cap': {'word': (n, median views), ...}, 'hook': {...}, 'len': {...}}"""
+    rows = _look_rows()
+    return {dim: {v: (len([t for lk, t in rows if lk.get(dim) == v]), _median([t for lk, t in rows if lk.get(dim) == v]))
+                  for v in variants}
+            for dim, variants in {**LOOKS, "len": {"kort": "", "lang": ""}}.items()}
+
+
+def choose_look(rand=random.random) -> dict:
+    """Per look part: alternate until each variant has LOOK_MIN_CLIPS measured clips; then 7 in 10 the variant with
+    the higher median views (YouTube + TikTok) and 3 in 10 the least-tried one, so the bot keeps learning."""
+    stats, look = look_stats(), {}
+    recent = [_look_of(r["extras"]) for r in _q("SELECT extras FROM clip_items WHERE rendered_at >= datetime('now', '-14 days')")]
+    for dim, variants in LOOKS.items():
+        counts = {v: stats[dim][v][0] for v in variants}
+        if min(counts.values()) < LOOK_MIN_CLIPS or rand() < LOOK_EXPLORE:
+            given = {v: sum(1 for lk in recent if lk.get(dim) == v) for v in variants}
+            pool = [v for v in variants if counts[v] < LOOK_MIN_CLIPS] or list(variants)
+            look[dim] = min(pool, key=lambda v: (given[v], v))
+        else:
+            look[dim] = max(variants, key=lambda v: (stats[dim][v][1], v))
+    return look
+
+
+def look_lines() -> list[str]:
+    """For /clips and the lessons: which look gets the most views so far."""
+    stats, out = look_stats(), []
+    names = {**LOOKS, "len": {"kort": "kort (≤25 s)", "lang": "lang (>25 s)"}}
+    for dim, label in (("cap", "Ondertitels"), ("hook", "Hook"), ("len", "Lengte")):
+        measured = {v: nm for v, nm in stats[dim].items() if nm[0]}
+        if not measured:
+            continue
+        parts = [f"{names[dim][v]} {nl_int(round(m))} (n={n})" for v, (n, m) in measured.items()]
+        best = max(measured, key=lambda v: measured[v][1])
+        out.append(f"{label}: " + " · ".join(parts) + (f" → beste: {names[dim][best]}" if len(measured) > 1 else ""))
+    return out
+
+
 def render_and_send(item) -> None:
     from ops.media_engine import clip as clipper
     ensure_schema()
@@ -948,9 +1017,12 @@ def render_and_send(item) -> None:
             extras = json.loads(item["extras"] or "{}")
         except (ValueError, TypeError):
             extras = {}
+        if not extras.get("look"):
+            extras["look"] = choose_look()
+            _x("UPDATE clip_items SET extras = ? WHERE id = ?", (json.dumps(extras), item["id"]))
         out = clipper.render(src[0], item["start_s"], item["end_s"], words, item["hook"] or "",
                              folder / f"clip_{item['id']}.mp4", cta, emphasis=extras.get("emphasis", []),
-                             labels=extras.get("labels", []), frame=frame_mode())
+                             labels=extras.get("labels", []), frame=frame_mode(), look=extras["look"])
     except Exception as e:
         _x("UPDATE clip_items SET status = 'failed' WHERE id = ?", (item["id"],))
         db.event(AGENT["editor"], f"knippen mislukt: {type(e).__name__}: {str(e)[:100]}")
@@ -1034,7 +1106,9 @@ def write_lessons() -> None:
             "Views = YouTube Shorts + TikTok. Repeat what the best clips have in common (kind of moment, hook wording, "
             "length, people); avoid what the weakest share.\n"
             "## Best clips\n" + "\n".join(fmt(r) for r in rows[:n]) +
-            "\n## Weakest clips\n" + "\n".join(fmt(r) for r in rows[-n:]) + "\n")
+            "\n## Weakest clips\n" + "\n".join(fmt(r) for r in rows[-n:]) + "\n" +
+            ("## Looks (median views; the bot picks the look itself)\n" + "\n".join("- " + ln for ln in look_lines())
+             + "\n" if look_lines() else ""))
     (config.DATA / "clip_lessons.md").write_text(text)
 
 
@@ -1117,6 +1191,9 @@ def status_text() -> str:
     lines = [f"{'✅' if c['active'] else '⏹️'} {c['id']}. {c['name']}: {c['clips']} clips, {nl_int(c['views'])} views"
              for c in s["campaigns"]]
     extra = source_lines()
+    looks = look_lines()
+    if looks:
+        extra.append("🎨 Welke look werkt (mediaan views):\n" + "\n".join(looks))
     if s["paused"]:
         extra.append("⏸️ Gepauzeerd na de test; /clipsdoor om door te gaan.")
     if not s["channel_linked"]:
