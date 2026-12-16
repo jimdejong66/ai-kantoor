@@ -323,6 +323,15 @@ def handle(update: dict) -> None:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         telegram.send("▶️ Ik zet nu direct de volgende stap (niet wachten op de ronde van elk half uur). "
                       "Montage duurt ± 30-45 min; je krijgt bericht zodra er iets voor je klaarstaat.")
+    elif text.startswith("/emberfall"):
+        import subprocess
+        import sys
+        arg = text.split()[1] if len(text.split()) > 1 and text.split()[1] in ("cartoon", "realistic") else "both"
+        log = open(config.DATA / "emberfall-pilot.log", "a")
+        subprocess.Popen([sys.executable, "-m", "ops.experiments.emberfall_pilot", arg], cwd=config.ROOT,
+                         start_new_session=True, stdout=log, stderr=log)
+        telegram.send("🐉 Emberfall-proef gestart (Part 1, cartoon én realistisch). Duurt ± 10-20 min; "
+                      "geschatte kosten ± €1,50. Je krijgt de video's hier.")
     elif text.startswith("/nieuweshorts"):
         from ops.run import remake
         telegram.send(remake(keep_voice=True))
