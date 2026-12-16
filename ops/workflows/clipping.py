@@ -37,6 +37,8 @@ def ensure_schema() -> None:
             if col not in item_cols:
                 con.execute(f"ALTER TABLE clip_items ADD COLUMN {col} TEXT")
         src_cols = [r[1] for r in con.execute("PRAGMA table_info(clip_sources)")]
+        if "follow" not in cols:
+            con.execute("ALTER TABLE clip_campaigns ADD COLUMN follow TEXT")
         if "from_s" not in src_cols:
             con.execute("ALTER TABLE clip_sources ADD COLUMN from_s REAL")
         if "tt_views" not in item_cols:
@@ -173,6 +175,56 @@ def add_source(text: str) -> str:
     ensure_schema()
     _x("INSERT INTO clip_sources(campaign_id, url, from_s) VALUES (?,?,?)", (cid, url, from_s))
     return f"➕ Video toegevoegd aan campagne {cid}." + (f" Alleen het stuk vanaf {hms(from_s)} wordt gebruikt." if from_s else "")
+
+
+FOLLOW_FROM_S = 3600  # skip the first hour of a followed stream (warming up, waiting screen); see /volg
+
+
+def set_follow(text: str) -> str:
+    """'/volg <campaign-nr> <channel>' (e.g. twitch.tv/lacy): when the clips of a campaign run out, the bot takes the
+    newest finished stream of that channel itself. '/volg <nr> uit' stops it."""
+    ensure_schema()
+    m = re.match(r"\s*(\d+)\s+(\S+)", text or "")
+    if not m:
+        return "Gebruik: /volg <campagnenummer> <kanaal>, bijvoorbeeld /volg 4 twitch.tv/lacy. Nummers zie je met /clips."
+    cid, chan = int(m.group(1)), m.group(2)
+    if not _q("SELECT id FROM clip_campaigns WHERE id = ?", (cid,)):
+        return f"Campagne {cid} bestaat niet. Bekijk de nummers met /clips."
+    if chan.lower() in ("uit", "stop", "off"):
+        _x("UPDATE clip_campaigns SET follow = NULL WHERE id = ?", (cid,))
+        return f"⏹️ Campagne {cid}: de bot pakt niet meer zelf nieuwe streams."
+    if not re.search(r"(twitch\.tv|youtube\.com|kick\.com)/", chan):
+        return "Stuur een kanaal van Twitch, YouTube of Kick, bijvoorbeeld twitch.tv/lacy."
+    _x("UPDATE clip_campaigns SET follow = ? WHERE id = ?", (chan, cid))
+    return (f"👀 Campagne {cid} volgt nu {chan}. Zijn de clips op, dan pakt de bot zelf de nieuwste afgelopen stream "
+            f"(vanaf {hms(FOLLOW_FROM_S)}). Stoppen: /volg {cid} uit")
+
+
+def follow_new_source() -> bool:
+    """Clips are out: queue the newest finished stream of a followed channel. True when a new source was queued.
+    Looks at most once an hour (each look reads the channel page)."""
+    hour_ago = (_utcnow() - dt.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+    if (_state().get("follow_checked") or "") > hour_ago:
+        return False
+    _save_state(follow_checked=_now())
+    for c in _q("SELECT id, name, follow FROM clip_campaigns WHERE active = 1 AND follow IS NOT NULL AND follow != '' "
+                "ORDER BY cpm_usd DESC, id DESC"):
+        try:
+            found = clipsource.latest_finished(c["follow"])
+        except Exception as e:
+            db.event(AGENT["scout"], f"nieuwste stream van {c['follow']} niet gevonden: {str(e)[:100]}")
+            continue
+        if not found:
+            continue
+        url, duration = found
+        if _q("SELECT 1 FROM clip_sources WHERE campaign_id = ? AND url = ?", (c["id"], url)):
+            continue  # already used; wait for a newer stream
+        start = FOLLOW_FROM_S if duration >= FOLLOW_FROM_S + 30 * 60 else 0
+        _x("INSERT INTO clip_sources(campaign_id, url, from_s) VALUES (?,?,?)", (c["id"], url, start or None))
+        db.event(AGENT["scout"], f"nieuwe stream gevonden voor '{c['name']}': {url}")
+        telegram.send(f"👀 Nieuwe stream voor '{c['name']}' gevonden en in de rij gezet. Over 1 à 2 uur komen er clips.")
+        return True
+    return False
 
 
 def set_whop_link(text: str) -> str:
@@ -772,6 +824,8 @@ def offer_clips() -> None:
         item = next_planned()
         if not item:
             if not prepare_next_source():
+                if follow_new_source():
+                    continue
                 tell_out_of_material()
                 return
             continue
@@ -793,7 +847,7 @@ def tell_out_of_material() -> None:
     _save_state(empty_told=today)
     nr, name = camps[0]["id"], camps[0]["name"]
     telegram.send(f"🎞️ De clips uit de video van '{name}' zijn op. Stuur een nieuwe aflevering, dan maakt het team "
-                  f"nieuwe clips:\n/bron {nr} <link naar de video>")
+                  f"nieuwe clips:\n/bron {nr} <link naar de video>\nOf laat de bot dat zelf doen: /volg {nr} twitch.tv/<kanaal>")
     db.event(AGENT["scout"], "geen nieuwe bronvideo meer; Jim gevraagd om een nieuwe link")
 
 
