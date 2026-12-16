@@ -493,7 +493,7 @@ def clip_summary(db: dict, now: dt.datetime) -> dict:
         from ops.workflows.config import (CLIP_MONTHLY_CAP_EUR, CLIP_PLATFORM_FEE, CLIP_TEST_DAYS, CLIPS_PER_DAY, DATA,
                                           USD_TO_EUR, YOUTUBE_CLIPS_TOKEN_FILE)
     except Exception:
-        CLIP_MONTHLY_CAP_EUR, CLIP_PLATFORM_FEE, CLIP_TEST_DAYS, CLIPS_PER_DAY, USD_TO_EUR = 5.0, 0.10, 14, 3, 0.86
+        CLIP_MONTHLY_CAP_EUR, CLIP_PLATFORM_FEE, CLIP_TEST_DAYS, CLIPS_PER_DAY, USD_TO_EUR = 5.0, 0.10, 34, 3, 0.86
         DATA, YOUTUBE_CLIPS_TOKEN_FILE = ROOT / "data", str(ROOT / "secrets" / "youtube_clips_token.json")
     camps, items = db["clip_campaigns"], db["clip_items"]
     cpm = {c["id"]: c["cpm_usd"] for c in camps}

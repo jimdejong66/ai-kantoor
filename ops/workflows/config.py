@@ -137,7 +137,7 @@ YOUTUBE_COOKIES_FILE = os.environ.get("YOUTUBE_COOKIES_FILE", str(ROOT / "secret
 CLIP_FRAME = os.environ.get("CLIP_FRAME", "fill")  # fill = whole screen (centre crop); fit = whole picture, blurred sides
 CLIP_MAX_SOURCE_GB = int(os.environ.get("CLIP_MAX_SOURCE_GB", "8"))  # bigger source files are refused (small disk)
 CLIP_MAX_SOURCE_MIN = int(os.environ.get("CLIP_MAX_SOURCE_MIN", "90"))  # only the first 90 min are transcribed
-CLIP_TEST_DAYS = int(os.environ.get("CLIP_TEST_DAYS", "14"))  # after the test the branch pauses until /clipsdoor
+CLIP_TEST_DAYS = int(os.environ.get("CLIP_TEST_DAYS", "34"))  # first clip 13 Dec + 34 = ±16 Jan (Jim, 16 Dec: test a month); then pause until /clipsdoor
 CLIP_DEFAULT_CPM_USD = float(os.environ.get("CLIP_DEFAULT_CPM_USD", "1.0"))
 # Jim's growth plan (13 Dec 2026): prefer campaigns paying at least $1 per 1000 views; better-paying campaigns go first.
 CLIP_GOOD_CPM_USD = float(os.environ.get("CLIP_GOOD_CPM_USD", "1.0"))
