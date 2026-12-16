@@ -30,7 +30,8 @@ def items() -> list[str]:
         out.append(f"🎬 Video beoordelen: {v['title']} (knoppen bij de video)")
     n = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'awaiting_jim'") or [[0]])[0][0]
     if n:
-        out.append(f"✂️ {n} clip{'s' if n != 1 else ''} wacht{'en' if n != 1 else ''} op 🚀 of ❌")
+        out.append(f"✂️ {n} clip{'s' if n != 1 else ''} wacht{'en' if n != 1 else ''} op 🚀 of ❌ "
+                   f"(beste moment: {config.CLIP_BEST_TIME})")
     late = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
     m = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'posted' AND posted_at >= ?", (late,)) or [[0]])[0][0]
     if m:

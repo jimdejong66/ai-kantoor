@@ -329,11 +329,32 @@ def linked(service: str) -> bool:
     return not config.mock(service) or config.FORCE_MOCK
 
 
+IG_BLOCK_WORDS = ("access blocked", "blocked user", "restricted", "has been disabled")
+IG_PROBE_HOURS = 6
+
+
+def ig_blocked() -> bool:
+    """True while Meta blocks our Instagram app (e.g. 'API access blocked'). Clips then get 'post it yourself'
+    on their card instead of an error each time; the clip run checks every few hours whether the block is gone."""
+    return bool(_state().get("ig_blocked"))
+
+
+def _ig_block_error(text: str) -> bool:
+    return any(w in text.lower() for w in IG_BLOCK_WORDS)
+
+
+def _ig_unblock() -> None:
+    if ig_blocked():
+        _save_state(ig_blocked="")
+        telegram.send("📸 Instagram werkt weer: nieuwe clips gaan weer vanzelf naar Instagram.")
+
+
 def _instagram_lines(item_id: int, path: Path, caption: str) -> list[str]:
     from ops.integrations import instagram
     lines = []
     try:
         res = instagram.post_clip(path, caption, story=config.INSTAGRAM_STORY)
+        _ig_unblock()
         _x("UPDATE clip_items SET ig_url = ? WHERE id = ?", (res["reel"], item_id))
         card_set(item_id, ig={"s": "ok", "url": res["reel"], "story": bool(res.get("story"))})
         db.event(AGENT["counter"], "clip op Instagram geplaatst")
@@ -344,6 +365,13 @@ def _instagram_lines(item_id: int, path: Path, caption: str) -> list[str]:
                          "https://www.cwenetwork.com/buy?campaign=motionclipping" if "Stream House" in caption or
                          "streamhouse" in caption.lower() else "")
     except Exception as e:
+        if _ig_block_error(str(e)):
+            if not ig_blocked():
+                _save_state(ig_blocked=_now(), ig_probe=_now())
+            card_set(item_id, ig={"s": "self"})
+            lines.append("📸 Instagram: Meta blokkeert de koppeling nu, plaats deze clip zelf. "
+                         "Ik kijk elke paar uur of het weer werkt.")
+            return lines
         lines.append(f"⚠️ Instagram lukte niet: {str(e)[:220]}\n   Opnieuw proberen: stuur /insta")
         card_set(item_id, ig={"s": "err", "t": str(e)[:120]})
     return lines
@@ -439,7 +467,7 @@ def post_social(item_id: int, send=None, on_change=None) -> str:
     changed = on_change or (lambda: None)
     path, caption, lines = Path(rows[0]["path"]), social_caption(item_id, "tiktok"), []
     if linked("tiktok"):
-        card_set(item_id, tt={"s": "busy"})
+        card_set(item_id, tt={"s": "busy"}, tt_sent=_now())
         changed()
         try:
             pid = tiktok.send_draft(path)
@@ -460,8 +488,11 @@ def post_social(item_id: int, send=None, on_change=None) -> str:
     if send and lines and linked("instagram"):
         send("\n".join(x for x in lines if x))
         lines = []
-    if linked("instagram"):
-        card_set(item_id, ig={"s": "busy"})
+    if linked("instagram") and ig_blocked():
+        card_set(item_id, ig={"s": "self"})
+        changed()
+    elif linked("instagram"):
+        card_set(item_id, ig={"s": "busy", "at": _now()})
         changed()
         lines += _instagram_lines(item_id, path, social_caption(item_id, "instagram"))
         changed()
@@ -501,7 +532,7 @@ def _nl_time(utc: str, plus_min: int = 0) -> str:
 def card_text(item_id: int) -> str:
     """HTML for the clip card. Short on purpose: what happened where, and what Jim still has to do."""
     from ops.integrations.telegram import esc
-    rows = _q("SELECT i.*, c.name AS campaign, c.whop_url, c.cpm_usd FROM clip_items i "
+    rows = _q("SELECT i.*, c.name AS campaign, c.whop_url, c.cpm_usd, c.rules FROM clip_items i "
               "JOIN clip_campaigns c ON c.id = i.campaign_id WHERE i.id = ?", (item_id,))
     if not rows:
         return f"Clip {item_id}"
@@ -516,45 +547,68 @@ def card_text(item_id: int) -> str:
             lines.append(f"Getagd: {esc(it['mentions'])}")
         if c.get("note"):
             lines.append(f"⚠️ {esc(c['note'])}")
+        lines.append(f"🕖 Beste moment om te plaatsen: {config.CLIP_BEST_TIME} (VK-avond, VS-middag)")
         lines.append(f"Plaatsen op het clipkanaal? (${it['cpm_usd']:.2f} per 1000 views)")
         return "\n".join(lines)
     if st == "skipped":
         return f"{head}\n<s>{title}</s>\n❌ Overgeslagen"
     if st in ("planned", "failed"):
         return f"{head}\n<b>{title}</b>\n{esc(c.get('note') or st)}"
+    # Posted: a short checklist. ✅ = done, ⬜ = still for Jim, ⏳ = busy, ⚠️ = went wrong (with the fix).
     lines = [head, f"<b>{title}</b>", ""]
     if it["youtube_id"]:
         lines.append(f'✅ <a href="https://youtube.com/shorts/{it["youtube_id"]}">YouTube</a>')
     ig, tt = c.get("ig") or {}, c.get("tt") or {}
-    if ig.get("s") == "ok":
-        lines.append(f'✅ <a href="{esc(ig["url"])}">Instagram</a>' + (" · story staat erop" if ig.get("story") else ""))
-    elif ig.get("s") == "busy":
-        lines.append("⏳ Instagram: bezig…")
-    elif ig.get("s") == "err":
-        lines.append(f"⚠️ Instagram lukte niet ({esc(ig.get('t', ''))[:80]}) · stuur /insta {item_id}")
     if tt.get("s") == "ok":
-        lines.append("✅ TikTok: klaar in je TikTok-meldingen · plak de tekst hieronder en plaats hem")
+        lines.append("⬜ TikTok: tik op de melding in je TikTok-inbox, plak de tekst hieronder, plaatsen")
     elif tt.get("s") in ("busy", "wait"):
         lines.append("⏳ TikTok: wordt verwerkt (ik kijk elke 20 min en werk dit bij)")
     elif tt.get("s") == "err":
         lines.append(f"⚠️ TikTok: {esc(tt.get('t', ''))[:90]} · stuur /tiktok opnieuw {item_id}")
+    if ig.get("s") == "ok":
+        lines.append(f'✅ <a href="{esc(ig["url"])}">Instagram</a>' + (" · story staat erop" if ig.get("story") else ""))
+    elif ig.get("s") == "busy":
+        lines.append("⏳ Instagram: bezig…")
+    elif ig.get("s") == "self":
+        lines.append("⬜ Instagram: zelf plaatsen (Meta blokkeert de koppeling even) · video bewaren, tekst plakken")
+    elif ig.get("s") == "err":
+        lines.append(f"⚠️ Instagram lukte niet ({esc(ig.get('t', ''))[:80]}) · stuur /insta {item_id}")
+    link = story_link(it["campaign"], it["rules"])
+    if link:
+        lines.append(f"⬜ Story's (eis campagne): Instagram met link-sticker {esc(link)} · TikTok met de QR-code")
     if st == "submitted":
         lines.append(f"✅ Ingediend{(' om ' + _nl_time(it['submitted_at'])) if it['submitted_at'] else ''}")
     elif it["whop_url"]:
         by = _nl_time(it["posted_at"], 30) if it["posted_at"] else ""
-        lines.append(f'⏱️ <a href="{esc(it["whop_url"])}">Indienen bij de campagne</a>{" vóór " + by if by else ""}, '
+        lines.append(f'⬜ <a href="{esc(it["whop_url"])}">Indienen bij de campagne</a>{" vóór " + by if by else ""}, '
                      "druk daarna op ✅ Ingediend")
     if c.get("note"):
         lines.append(f"⚠️ {esc(c['note'])}")
     if linked("tiktok") or linked("instagram"):
-        story = ("\n\nLink-sticker voor de Instagram-story:\nhttps://www.cwenetwork.com/buy?campaign=motionclipping"
-                 if "stream house" in (it["campaign"] or "").lower() else "")
-        paste = social_caption(item_id, "tiktok") + story
-        room = 1010 - _visible("\n".join(lines)) - 30  # a video caption holds 1024 visible characters
+        paste = social_caption(item_id, "tiktok")
+        room = 1010 - _visible("\n".join(lines)) - 40  # a video caption holds 1024 visible characters
         if len(paste) > room:
             paste = paste[:max(0, room - 1)].rstrip() + "…"
-        lines.append(f"<blockquote expandable>📋 Plaktekst voor TikTok:\n{esc(paste)}</blockquote>")
+        lines.append(f"<blockquote expandable>📋 Plaktekst TikTok + Instagram:\n{esc(paste)}</blockquote>")
     return "\n".join(lines)
+
+
+STORY_LINKS = {"stream house": "https://www.cwenetwork.com/buy?campaign=motionclipping"}
+
+
+def story_link(campaign: str, rules: str = "") -> str:
+    """The link a campaign wants in a story with every clip (Stream LA: Instagram link sticker + TikTok QR code).
+    Known campaigns by name; otherwise a URL on a /regels line that mentions 'story'."""
+    name = (campaign or "").lower()
+    for key, url in STORY_LINKS.items():
+        if key in name:
+            return url
+    for line in (rules or "").splitlines():
+        if "story" in line.lower():
+            m = re.search(r"https?://\S+", line)
+            if m:
+                return m.group(0)
+    return ""
 
 
 def _visible(html_text: str) -> int:
@@ -612,9 +666,50 @@ def check_tiktok_cards() -> None:
         refresh_card(r["id"])
 
 
+def recover_missing() -> None:
+    """Each clip run: a clip of the last day that is on YouTube but never reached TikTok or Instagram (e.g. the bot
+    restarted halfway) is sent there after all. While Meta blocks Instagram, check every few hours if it works again."""
+    since = (_utcnow() - dt.timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+    stale = (_utcnow() - dt.timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
+    rows = _q("SELECT id, path, posted_at, tt_publish_id, ig_url FROM clip_items WHERE status IN ('posted', 'submitted') "
+              "AND youtube_id IS NOT NULL AND posted_at >= ? AND posted_at < ? ORDER BY posted_at", (since, stale))
+    if linked("tiktok"):
+        for r in rows:
+            c = card(r["id"])
+            if r["tt_publish_id"] or (c.get("tt_sent") or "") > stale or c.get("tt_recovered"):
+                continue
+            card_set(r["id"], tt_recovered=True)  # once; after that /tiktok opnieuw is up to Jim
+            db.event(AGENT["counter"], f"clip {r['id']} stond niet op TikTok; alsnog gestuurd")
+            _tiktok_resend(r["id"], Path(r["path"]))
+    if not linked("instagram"):
+        return
+    if ig_blocked():
+        if (_state().get("ig_probe") or "") > (_utcnow() - dt.timedelta(hours=IG_PROBE_HOURS)).strftime("%Y-%m-%d %H:%M:%S"):
+            return
+        _save_state(ig_probe=_now())
+        from ops.integrations import instagram
+        try:
+            instagram.ping()
+        except Exception as e:
+            if _ig_block_error(str(e)):
+                return
+        _ig_unblock()
+    for r in rows:  # Instagram is slow (minutes per Reel): one per run
+        ig = card(r["id"]).get("ig") or {}
+        if r["ig_url"] or ig.get("s") in ("ok", "self", "err") or ig.get("recovered") or (ig.get("at") or "") > stale:
+            continue
+        if not Path(r["path"]).exists():
+            continue
+        card_set(r["id"], ig={"s": "busy", "at": _now(), "recovered": True})
+        db.event(AGENT["counter"], f"clip {r['id']} stond niet op Instagram; alsnog geplaatst")
+        _instagram_lines(r["id"], Path(r["path"]), social_caption(r["id"], "instagram"))
+        refresh_card(r["id"])
+        break
+
+
 def skip(item_id: int) -> str:
     _x("UPDATE clip_items SET status = 'skipped' WHERE id = ? AND status = 'awaiting_jim'", (item_id,))
-    return "❌ Overgeslagen. Het team kiest een volgende clip."
+    return "❌ Overgeslagen. Binnen 20 minuten krijg je een andere clip (max 3 vervangers per dag)."
 
 
 def submitted(item_id: int) -> str:
@@ -639,6 +734,10 @@ def run() -> None:
         check_tiktok_cards()
     except Exception as e:
         print("TikTok-kaartjes bijwerken mislukt:", e)
+    try:
+        recover_missing()
+    except Exception as e:
+        print("Gemiste plaatsingen herstellen mislukt:", e)
     if test_over_check():
         return
     if _state().get("paused"):
@@ -654,9 +753,13 @@ def run() -> None:
 
 
 def offered_today() -> int:
-    """Clips Jim got today from campaigns that still run (clips of a stopped campaign leave room for new ones)."""
-    return _q("SELECT COUNT(*) FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
-              "WHERE date(i.rendered_at) = date('now') AND c.active = 1")[0][0]
+    """Clips Jim got today from campaigns that still run (clips of a stopped campaign leave room for new ones).
+    A clip Jim rejected (❌) does not count either, so a stand-in follows; at most CLIP_MAX_REPLACEMENTS a day,
+    so a day full of ❌ cannot run up the costs."""
+    kept, skipped = _q("SELECT COALESCE(SUM(i.status != 'skipped'), 0), COALESCE(SUM(i.status = 'skipped'), 0) "
+                       "FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
+                       "WHERE date(i.rendered_at) = date('now') AND c.active = 1")[0]
+    return kept + max(0, skipped - config.CLIP_MAX_REPLACEMENTS)
 
 
 def awaiting() -> int:

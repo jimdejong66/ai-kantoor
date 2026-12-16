@@ -429,10 +429,54 @@ def test_stopped_campaign_clips_leave_room_today():
     sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
     before = clipping.offered_today()
     clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, rendered_at) "
-                "VALUES (?,?,0,20,'skipped',datetime('now'))", (sid, cid))
+                "VALUES (?,?,0,20,'posted',datetime('now'))", (sid, cid))
     assert clipping.offered_today() == before + 1
     clipping.stop_campaign(str(cid))
     assert clipping.offered_today() == before
+
+
+def test_rejected_clip_gets_a_stand_in_but_not_endless():
+    from ops.workflows import clipping, config
+    clipping.add_campaign(" https://contentrewards.com/rej https://example.com/r.mp4 1 Rejects")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    before = clipping.offered_today()
+    for _ in range(config.CLIP_MAX_REPLACEMENTS):
+        clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, rendered_at) "
+                    "VALUES (?,?,0,20,'skipped',datetime('now'))", (sid, cid))
+    assert clipping.offered_today() == before  # each ❌ leaves room for a stand-in
+    clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, rendered_at) "
+                "VALUES (?,?,0,20,'skipped',datetime('now'))", (sid, cid))
+    assert clipping.offered_today() == before + 1  # the 4th ❌ of the day counts again
+    clipping.stop_campaign(str(cid))
+
+
+def test_instagram_block_means_post_it_yourself():
+    from ops.workflows import clipping
+    clipping.add_campaign(" https://contentrewards.com/sh https://example.com/h.mp4 1 Stream House LA")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, title, hook, youtube_id, "
+                "path, posted_at, rendered_at) VALUES (?,?,0,20,'posted','A title','A hook','abc','x.mp4',datetime('now'),"
+                "datetime('now'))",
+                (sid, cid))
+    item = clipping._q("SELECT MAX(id) FROM clip_items")[0][0]
+    assert clipping._ig_block_error("API access blocked.")
+    clipping._save_state(ig_blocked=clipping._now(), ig_probe=clipping._now())
+    try:
+        clipping.post_social(item)
+        assert clipping.card(item)["ig"]["s"] == "self"
+        text = clipping.card_text(item)
+        assert "zelf plaatsen" in text and "cwenetwork.com" in text and "⬜" in text
+        assert clipping.story_link("Some campaign", "Story: post a story with https://x.example/go") == "https://x.example/go"
+        assert clipping.story_link("Other", "#tag") == ""
+        clipping._x("UPDATE clip_items SET posted_at = datetime('now', '-2 hours') WHERE id = ?", (item,))
+        clipping.recover_missing()  # blocked + probed just now: leaves Instagram alone, no crash
+        assert clipping.card(item)["ig"]["s"] == "self"
+    finally:
+        clipping._save_state(ig_blocked="")
 
 
 def test_dashboard_clip_money_respects_payout_threshold_and_api_breakdown():
