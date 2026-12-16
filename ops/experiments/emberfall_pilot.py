@@ -241,7 +241,7 @@ def _clean(w: str) -> str:
 
 def captions(lines: list[list[dict]], starts: list[float], total: float, out: Path) -> Path:
     """Arcadia-style: big 'PART 1' + yellow episode title at the top, captions 2 words at a time, keywords yellow,
-    'RANK: EMBER' slam and 'PART 2 TOMORROW' at the end."""
+    'RANK: EMBER' slam and 'PART 2 FRIDAY' at the end."""
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {SW}
@@ -276,7 +276,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ev.append(f"Dialogue: 1,{_ts(s, True)},{_ts(e, True)},Cap,,0,0,0,,"
                       r"{\fscx115\fscy115\t(0,90,\fscx100\fscy100)}" + txt)
     ev.append(f"Dialogue: 3,{_ts(total - 1.9, True)},{_ts(total, True)},End,,0,0,0,,"
-              r"{\fad(150,0)}PART 2\NTOMORROW")
+              r"{\fad(150,0)}PART 2\NFRIDAY")  # Jim 16 Dec: Part 1 goes live today, Part 2 on Friday
     out.write_text(head + "\n".join(ev) + "\n")
     return out
 
