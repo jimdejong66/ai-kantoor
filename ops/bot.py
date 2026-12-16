@@ -11,7 +11,7 @@ import time
 from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db, pinned
 
-HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze maand\n"
+HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"
         "/nu – volgende productiestap direct starten (niet wachten op het halfuur)\n"
@@ -126,13 +126,16 @@ def status_text() -> str:
 
 
 def costs_text() -> str:
+    where, args = costs.in_budget_month()
     with db.connect() as con:
-        per = con.execute("SELECT service, ROUND(SUM(cost_eur_incl_vat),2) FROM costs "
-                          "WHERE strftime('%Y-%m', at) = strftime('%Y-%m','now') GROUP BY service").fetchall()
+        per = con.execute(f"SELECT service, ROUND(SUM(cost_eur_incl_vat),2) FROM costs WHERE {where} GROUP BY service",
+                          args).fetchall()
+    p = config.budget_period()
     fixed = "\n".join(f"• {k}: €{v:.2f} (vast)" for k, v in config.FIXED_MONTHLY_EUR.items())
     var = "\n".join(f"• {s}: €{c:.2f}" for s, c in per) or "• nog niets"
-    return (f"Kosten deze maand (incl. btw)\n{fixed}\n{var}\n"
-            f"Totaal: €{costs.month_total_eur():.2f} van max €{config.MONTHLY_HARD_STOP_EUR:.0f}")
+    return (f"Kosten deze budgetmaand ({p['first'].day}-{p['first'].month} t/m {p['last'].day}-{p['last'].month}, incl. btw)\n{fixed}\n{var}\n"
+            f"Totaal: €{costs.month_total_eur():.2f} van max €{costs.hard_stop_eur():.2f}"
+            f" (€{config.MONTHLY_HARD_STOP_EUR:.0f} + buffer €{costs.buffer_eur()['eur']:.2f}, nooit boven €{config.MONTHLY_BUDGET_EUR:.0f})")
 
 
 def send_office() -> None:

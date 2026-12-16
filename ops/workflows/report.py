@@ -19,7 +19,7 @@ def run() -> str:
                                "AND decided_at >= datetime('now','-7 days')").fetchall()
     data = {"youtube": youtube.weekly_stats(), "videos_last_7_days": dict(made),
             "rejections": [dict(video=r[0], note=r[1]) for r in rejected],
-            "costs_month_eur": round(costs.month_total_eur(), 2), "hard_stop_eur": config.MONTHLY_HARD_STOP_EUR,
+            "costs_month_eur": round(costs.month_total_eur(), 2), "hard_stop_eur": costs.hard_stop_eur(), "buffer_eur": costs.buffer_eur()["eur"],
             "elevenlabs_credits_used": costs.elevenlabs_credits_this_month(),
             "elevenlabs_credits_limit": config.ELEVENLABS_MONTHLY_CREDITS}
     data["style_comparison"] = style_comparison()

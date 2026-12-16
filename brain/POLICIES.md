@@ -31,5 +31,5 @@ Claude Code is additionally blocked by a hook from publishing, recording Jim's a
 ## Costs
 - Every paid API call goes through `ops/workflows/costs.py` and is logged in the database.
 - Target: max €7.10 variable cost per video package (1 long-form + 3 shorts). Above that, the workflow pauses and asks Jim.
-- Hard stop: total spend in a calendar month (incl. VAT) reaches €90.
+- Hard stop: total spend in a budget month (the 21st to the 20th, incl. VAT) reaches €90 plus the buffer (what stayed under €90 in earlier budget months), never above €100.
 - Cheapest model that does the job: Haiku for checks, Sonnet for writing.

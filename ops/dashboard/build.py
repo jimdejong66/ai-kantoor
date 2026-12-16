@@ -379,19 +379,22 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                           "trained": books.get(s["agent"], {}).get("trained")})
         depts.append({"name": d["name"], "sub": d["sub"], "staff": staff})
 
-    # Kosten
-    month = now.strftime("%Y-%m")
+    # Kosten: per budgetmaand (21e t/m 20e), dezelfde regel als de €90-stop in ops/workflows/costs.py
+    period = budget_period(now)
+    in_period = lambda c: period["start"] <= norm_db(c["at"]) < period["end"]
     today = now.strftime("%Y-%m-%d")
-    var_month = sum(c["cost_eur_incl_vat"] for c in db["costs"] if str(c["at"]).startswith(month))
+    var_month = sum(c["cost_eur_incl_vat"] for c in db["costs"] if in_period(c))
     var_today = sum(c["cost_eur_incl_vat"] for c in db["costs"] if str(c["at"]).startswith(today))
     by_service = {}
     for c in db["costs"]:
-        if str(c["at"]).startswith(month):
+        if in_period(c):
             by_service[c["service"]] = by_service.get(c["service"], 0) + c["cost_eur_incl_vat"]
     for k, v in FIXED_MONTHLY.items():
         if k not in by_service:
             by_service[k] = v
     month_total = sum(by_service.values())
+    buf = buffer(db["costs"], now)
+    stop_eur = min(MONTH_LIMIT, HARD_STOP + max(0.0, buf["eur"]))  # zelfde regel als costs.hard_stop_eur
 
     # Weekdoelen: wat er deze week (vanaf maandag 00:00 Nederlandse tijd) echt online kwam of af is.
     # Eén bron per cijfer: 'online' komt uit publish_at (zelfde regel als de productielijn), 'gemonteerd' uit
@@ -463,14 +466,17 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         "waiting": waiting,
         "costs": {"today": round(var_today, 2), "month": round(month_total, 2), "variable_month": round(var_month, 2),
                   "by_service": {k: round(v, 2) for k, v in sorted(by_service.items(), key=lambda x: -x[1])},
-                  "limit": MONTH_LIMIT, "stop": HARD_STOP, "measured": bool(db["costs"]),
-                  "fixed": round(sum(FIXED_MONTHLY.values()), 2), "daily": daily_costs(db["costs"], now)},
+                  "limit": MONTH_LIMIT, "stop": stop_eur, "measured": bool(db["costs"]),
+                  "fixed": round(sum(FIXED_MONTHLY.values()), 2), "daily": daily_costs(db["costs"], now),
+                  "period": {"first": period["first"].isoformat(), "last": period["last"].isoformat(),
+                             "days": (period["last"] - period["first"]).days + 1},
+                  "buffer": buf},
         "goals": goals,
         "agenda": ag["open"],
         "agenda_done": ag["recent"],
         "clipping": clips,
         "api": api_breakdown(db["costs"], db["videos"], now),
-        "credits": credit_items(db["costs"], month_total, HARD_STOP),
+        "credits": credit_items(db["costs"], month_total, stop_eur),
         "alerts": alerts(db),
         "views": views,
         "growth": growth_items(views.get("rows", [])),
@@ -502,8 +508,9 @@ def clip_summary(db: dict, now: dt.datetime) -> dict:
     online = [i for i in items if i["status"] in ("posted", "submitted")]
     first = min((norm_time(i["posted_at"]) for i in online if i["posted_at"]), default="")
     day = (now - dt.datetime.fromisoformat(first)).days + 1 if first else 0
-    month = now.strftime("%Y-%m")
-    cost = sum(c["cost_eur_incl_vat"] for c in db["costs"] if c["service"] == "clipping" and str(c["at"]).startswith(month))
+    period = budget_period(now)  # clip-limiet per budgetmaand, net als costs.month_service_eur
+    cost = sum(c["cost_eur_incl_vat"] for c in db["costs"]
+               if c["service"] == "clipping" and period["start"] <= norm_db(c["at"]) < period["end"])
     try:
         state = json.loads((Path(DATA) / "clip_state.json").read_text())
     except (OSError, ValueError):
@@ -677,15 +684,39 @@ def alerts(db: dict) -> list[dict]:
     return out
 
 
+def budget_period(now: dt.datetime) -> dict:
+    """Budgetmaand van de 21e t/m de 20e (ops/workflows/config.budget_period)."""
+    try:
+        from ops.workflows.config import budget_period as bp
+        return bp(now)
+    except Exception:  # dashboard blijft werken zonder de pijplijn
+        d = now.date() if now.day >= 21 else (now.replace(day=1) - dt.timedelta(days=1)).date()
+        first = d.replace(day=21)
+        nxt = (first.replace(day=28) + dt.timedelta(days=4)).replace(day=21)
+        return {"start": f"{first} 00:00:00", "end": f"{nxt} 00:00:00", "first": first, "last": nxt - dt.timedelta(days=1)}
+
+
+def buffer(costs: list[dict], now: dt.datetime) -> dict:
+    try:
+        from ops.workflows.costs import buffer_eur
+        return buffer_eur(costs, now)
+    except Exception as e:
+        print(f"Buffer niet berekend: {e}", file=sys.stderr)
+        return {"eur": 0.0, "months": []}
+
+
 def daily_costs(costs: list[dict], now: dt.datetime) -> list[float]:
-    """Wat er deze maand t/m elke dag is uitgegeven: vaste kosten op dag 1, daarna het gemeten gebruik erbij."""
-    month = now.strftime("%Y-%m")
-    per_day = [0.0] * now.day
+    """Wat er deze budgetmaand t/m elke dag is uitgegeven: vaste kosten op dag 1, daarna het gemeten gebruik erbij."""
+    p = budget_period(now)
+    first = dt.datetime.fromisoformat(p["start"]).replace(tzinfo=dt.timezone.utc)
+    n = int((now - first).total_seconds() // 86400) + 1
+    per_day = [0.0] * max(1, n)
     for c in costs:
-        at = str(c["at"])
-        if at.startswith(month):
+        at = norm_db(c["at"])
+        if p["start"] <= at < p["end"]:
             try:
-                per_day[min(now.day, int(at[8:10])) - 1] += c["cost_eur_incl_vat"]
+                i = int((dt.datetime.fromisoformat(at).replace(tzinfo=dt.timezone.utc) - first).total_seconds() // 86400)
+                per_day[min(len(per_day) - 1, max(0, i))] += c["cost_eur_incl_vat"]
             except ValueError:
                 pass
     out, total = [], sum(FIXED_MONTHLY.values())
