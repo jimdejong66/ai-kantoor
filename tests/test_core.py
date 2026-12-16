@@ -579,3 +579,24 @@ def test_clip_look_captions_and_big_hook(tmp_path):
     assert ",Phr," in ass and "HE REALLY DID" in ass and ",Cap," not in ass
     png = clip.big_text_image("He really did that 😭", tmp_path / "h.png")
     assert png.exists()
+
+
+def test_follow_takes_newest_stream_when_clips_run_out(monkeypatch):
+    from ops.integrations import clipsource
+    from ops.workflows import clipping
+    sent = []
+    monkeypatch.setattr(clipping.telegram, "send", lambda text, *a, **k: sent.append(text))
+    assert clipsource.channel_listing("twitch.tv/lacy") == "https://twitch.tv/lacy/videos?filter=archives&sort=time"
+    clipping.add_campaign(" https://contentrewards.com/f https://example.com/f.mp4 1 Follow")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    assert "volgt nu" in clipping.set_follow(f" {cid} twitch.tv/lacy")
+    monkeypatch.setattr(clipsource, "latest_finished", lambda url: ("https://www.twitch.tv/videos/999", 5 * 3600))
+    clipping._save_state(follow_checked="")
+    assert clipping.follow_new_source()
+    row = clipping._q("SELECT url, from_s, status FROM clip_sources WHERE campaign_id = ? ORDER BY id DESC", (cid,))[0]
+    assert row["url"].endswith("/999") and row["from_s"] == clipping.FOLLOW_FROM_S
+    clipping._save_state(follow_checked="")
+    assert not clipping.follow_new_source()  # same stream again: nothing new
+    assert not clipping.follow_new_source()  # and not more than once an hour
+    assert "uit" in clipping.set_follow(f" {cid} uit") or "niet meer" in clipping.set_follow(f" {cid} uit")
+    clipping.stop_campaign(str(cid))

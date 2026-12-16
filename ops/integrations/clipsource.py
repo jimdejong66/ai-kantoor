@@ -74,6 +74,49 @@ def download(url: str, folder: Path, from_s: float = 0) -> Path:
     return files[0]
 
 
+def channel_listing(url: str) -> str:
+    """The page that lists a channel's finished streams: twitch.tv/lacy -> its past broadcasts, a YouTube channel ->
+    its streams tab. Any other link is used as it is."""
+    u = url.strip().rstrip("/")
+    if not u.startswith("http"):
+        u = "https://" + u
+    if "twitch.tv/" in u and "/videos" not in u:
+        return u + "/videos?filter=archives&sort=time"
+    if ("youtube.com/@" in u or "youtube.com/c/" in u or "youtube.com/channel/" in u) and not u.endswith(
+            ("/streams", "/videos")):
+        return u + "/streams"
+    return u
+
+
+def latest_finished(url: str, look: int = 3) -> tuple[str, float] | None:
+    """(link, duration in s) of the newest finished stream on a channel, or None. Free: only reads the listing."""
+    if config.FORCE_MOCK:
+        return None
+    import yt_dlp
+    base = {"quiet": True, "no_warnings": True, "skip_download": True, "js_runtimes": {"deno": {}, "node": {}}}
+    cookies = Path(config.YOUTUBE_COOKIES_FILE)
+    if cookies.exists():
+        base["cookiefile"] = str(cookies)
+    with yt_dlp.YoutubeDL({**base, "extract_flat": "in_playlist", "playlistend": look}) as ydl:
+        listing = ydl.extract_info(channel_listing(url), download=False) or {}
+    for e in (listing.get("entries") or [])[:look]:
+        link = e.get("url") or e.get("webpage_url") or ""
+        if not link:
+            continue
+        if not link.startswith("http") and e.get("id"):
+            link = f"https://www.twitch.tv/videos/{e['id'].lstrip('v')}" if "twitch" in url else \
+                f"https://www.youtube.com/watch?v={e['id']}"
+        try:
+            with yt_dlp.YoutubeDL(base) as ydl:
+                info = ydl.extract_info(link, download=False) or {}
+        except Exception:
+            continue
+        if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming", "post_live"):
+            continue  # still running: its recording is not complete yet
+        return info.get("webpage_url") or link, float(info.get("duration") or 0)
+    return None
+
+
 def blocked(msg: str) -> bool:
     """YouTube refuses the server (data centre) or the cookies: these are worth another try with new cookies."""
     m = msg.lower()
