@@ -64,7 +64,7 @@ header p{margin:2px 0 0;color:var(--mute);font-size:14px}
 header>.chips{position:relative}
 .alert{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:12px 16px;border-radius:14px;background:#2a1414;border:1px solid #dc3c3d;font-size:14.5px}
 .alert b{color:#ff8a80}.alert a{color:var(--warm);font-weight:600}
-.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .kpi .n{font:700 clamp(22px,2.2vw,30px)/1.1 Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .kpi .l{font-size:13px;margin-top:2px}.kpi small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
@@ -86,7 +86,7 @@ header>.chips{position:relative}
 .r1{grid-template-columns:1.05fr 1.25fr 1fr}
 .r2{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .ag{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #15272e;font-size:13.5px;align-items:start}.ag:last-child{border:0}
-.ag .box{width:18px;height:18px;border-radius:5px;border:2px solid var(--tealdim);margin-top:1px}.ag small{color:var(--mute)}.ag.late small{color:var(--warm)}
+.ag .box{width:18px;height:18px;border-radius:5px;border:2px solid var(--tealdim);margin-top:1px}.ag small{color:var(--mute)}.ag.late small{color:var(--warm)}.ag.done{color:var(--mute)}.ag.done .box{background:var(--teal);border-color:var(--teal);color:#06201b;font-size:12px;line-height:14px;text-align:center}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
 .card h3{font-size:17px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -395,8 +395,8 @@ $('tiles').innerHTML = [
   [ico.check, D.counts.events_today ?? 0, 'Taken vandaag'],
   [ico.euro, eur(C.today), 'AI-kosten vandaag']
 ].map(([i, n, l]) => `<div class="tile">${i}<div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('') +
-  `<div style="grid-column:1/-1"><div class="meter ${pct >= 100 ? 'stop' : pct >= 80 ? 'warn' : ''}"><i style="width:${pct}%"></i></div>
-   <p class="note">${eur(C.month)} van de ${eur(C.stop)} kostenstop deze maand · ${busyN} medewerker${busyN === 1 ? '' : 's'} aan de beurt</p></div>` ;
+  `<div style="grid-column:1/-1">
+   <p class="note">${busyN} medewerker${busyN === 1 ? '' : 's'} aan de beurt · budget staat bovenaan</p></div>` ;
 const walletsHtml = () => D.credits && D.credits.length ? `<div class="credits"><h4 class="psub">Je wallets</h4>${D.credits.map(c => {
     const val = c.left == null ? '?' : c.unit === 'credits' ? c.left.toLocaleString('nl-NL') + ' credits'
       : c.unit === '€' ? eur(c.left) : c.unit + c.left.toFixed(2);
@@ -431,7 +431,7 @@ const hhmm = ts => ts ? new Date(ts * 1000).toLocaleTimeString('nl-NL', {hour: '
 const vInt = n => Number(n || 0).toLocaleString('nl-NL');
 const vMax = Math.max(1, ...VW.map(v => v.views || 0));
 const vTotal = VW.reduce((a, v) => a + (v.views || 0), 0);
-const vTotals = VW.length ? `<div class="vtot"><b>${vInt(vTotal)}</b><span>weergaven in totaal</span></div>` +
+const vTotals = VW.length ? '' +
   ['Made or Broke', 'Clipping'].map(g => `<h4 class="psub">${g}</h4>` + VW.filter(v => v.name === g).map(v => `<div class="vr">
     <span>${esc(v.where)}<small>${v.items ? `${vInt(v.items)} ${esc(v.unit)}` : `nog geen ${esc(v.unit)}`}${v.note ? ' · ' + esc(v.note) : ''}${v.stale_at ? ` · <span class="stale">laatste stand van ${esc(hhmm(v.stale_at))}</span>` : ''}</small></span>
     <b>${v.views == null ? '–' : vInt(v.views)}</b>
@@ -496,21 +496,22 @@ if (hasDaily) {
 
 $('agenda').innerHTML = (D.agenda && D.agenda.length ? D.agenda.slice(0, 10).map(a => `<div class="ag${a.overdue ? ' late' : ''}"><span class="box"></span>
   <span>${esc(a.what)}${agMeta(a) ? `<br><small>${esc(agMeta(a))}</small>` : ''}</span></div>`).join('')
-  : '<p class="empty">Niets op je checklist.</p>') + '<p class="note">Via Telegram: /agenda &lt;punt&gt; toevoegen · /afgerond &lt;nr&gt; afvinken</p>';
+  : '<p class="empty">Niets op je checklist.</p>') +
+  (D.agenda_done && D.agenda_done.length ? '<h4 class="psub">Net afgerond</h4>' + D.agenda_done.slice(0, 5).map(a => `<div class="ag done"><span class="box">✓</span>
+  <span>${esc(a.what)}<br><small>${esc(shortDate(a.done_at))}</small></span></div>`).join('') : '') +
+  '<p class="note">Via Telegram: /agenda &lt;punt&gt; toevoegen · /afgerond &lt;nr&gt; afvinken. Sommige punten vinken zichzelf af zodra het systeem ziet dat ze klaar zijn.</p>';
 
 const K = D.clipping || {campaigns: []};
-const clipRows = (D.views && D.views.rows || []).filter(r => r.name === 'Clipping' && r.views != null);
-const clipViews = clipRows.length ? clipRows.reduce((a, r) => a + r.views, 0) : K.views;
 const nlInt = n => Number(n || 0).toLocaleString('nl-NL');
 $('clipping').innerHTML = !K.campaigns.length
   ? `<p class="empty">Nog geen campagne. Doe mee aan een campagne op Content Rewards en stuur in Telegram:<br><b>/campagne</b> campagne-link video-link $-per-1000</p>
      <p class="note">${K.channel_linked ? 'Clipkanaal gekoppeld.' : 'Clipkanaal nog niet gekoppeld: /koppelclips in Telegram.'} Max ${K.per_day ?? 3} clips per dag, test van ${K.test_days ?? 14} dagen.</p>`
   : `<p class="note" style="margin:0 0 8px">${K.paused ? '⏸️ Gepauzeerd na de test · /clipsdoor' : K.test_day ? `Testdag ${K.test_day} van ${K.test_days}` : 'Test start bij de eerste geplaatste clip'}
        · ${K.channel_linked ? 'clipkanaal gekoppeld' : '<span style="color:var(--warm)">clipkanaal nog niet gekoppeld</span>'}</p>
-     <div class="tiles">${[[K.posted, 'Clips online'], [nlInt(clipViews), 'Views (alle platforms)'], [eur(K.expected_eur), 'Verdiend (vanaf ' + nlInt(K.min_views ?? 10000) + ' views)'], [K.waiting, 'Wacht op jou']]
+     <div class="tiles">${[[K.posted, 'Clips online'], [eur(K.expected_eur), 'Verdiend (vanaf ' + nlInt(K.min_views ?? 10000) + ' views)'], [`${K.today} / ${K.per_day}`, 'Clips vandaag'], [nlInt(K.best), 'Beste clip (views)']]
        .map(([n, l]) => `<div class="tile"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('')}</div>
-     <p class="note">${K.paying ? `${K.paying} clip${K.paying === 1 ? '' : 's'} boven de ${nlInt(K.min_views)} views.` : `Uitbetaling pas vanaf ${nlInt(K.min_views ?? 10000)} views per clip per platform; beste clip nu ${nlInt(K.best)}.`}</p>
-     <p class="note">Vandaag ${K.today} van ${K.per_day} clips · ${K.planned} momenten klaar om te knippen · ingediend bij Content Rewards: ${K.submissions ?? K.submitted} (${K.submitted} clips, elk platform telt apart)</p>
+     <p class="note">${K.paying ? `${K.paying} clip${K.paying === 1 ? '' : 's'} boven de ${nlInt(K.min_views)} views.` : `Uitbetaling pas vanaf ${nlInt(K.min_views ?? 10000)} views per clip per platform.`} Views per platform: zie Weergaven.</p>
+     <p class="note">${K.planned} momenten klaar om te knippen · ingediend bij Content Rewards: ${K.submissions ?? K.submitted} (${K.submitted} clips, elk platform telt apart)</p>
      <h4 class="psub">Campagnes</h4>${K.campaigns.map(c => `<div class="camp"><span>${c.active ? '' : '⏹️ '}${esc(c.name)}<small>$${Number(c.cpm).toFixed(2)} per 1000 views${c.failed ? ` · ${c.failed} video mislukt` : ''}</small></span>
        <span>${c.clips} clip${c.clips === 1 ? "" : "s"} · ${nlInt(c.views)}</span></div>`).join('')}
      <p class="note">Views per campagne en hook: YouTube + TikTok (Instagram per clip is niet leesbaar).</p>
@@ -530,8 +531,7 @@ const apiEmpty = AL.some(a => a.kind === 'anthropic_empty');
 (D.credits || []).forEach(c => { if (apiEmpty && c.name === 'Claude API') { c.note = 'OP · opwaarderen in console.anthropic.com'; c.used = false; c.left = 0; } });
 const daily = C.daily || [], mdays = new Date(gen.getFullYear(), gen.getMonth() + 1, 0).getDate();
 const left = Math.max(0, C.stop - C.month);
-$('costs').innerHTML = `<div class="vtot"><b>${eur(left)}</b><span>over tot de stop van ${eur(C.stop)}</span></div>
-  <div class="lg"><span><i style="background:#338ced"></i>Uitgegeven</span><span><i style="background:#8ea4aa"></i>Veilig tempo</span><span><i style="background:#dc3c3d"></i>Stop ${eur(C.stop)}</span></div>
+$('costs').innerHTML = `<div class="lg"><span><i style="background:#338ced"></i>Uitgegeven</span><span><i style="background:#8ea4aa"></i>Veilig tempo</span><span><i style="background:#dc3c3d"></i>Stop ${eur(C.stop)}</span></div>
   <svg class="chart" id="cchart" viewBox="0 0 380 165" role="img" aria-label="Uitgaven deze maand tegen het budget"></svg>` +
   `<h4 class="psub">Per dienst</h4>` +
   svc.map(([k, v]) => `<div class="svc"><span>${esc(names[k] || k)}</span><span class="bar"><i style="width:${v / max * 100}%"></i></span><span>${eur(v)}</span></div>`).join('') +
@@ -559,14 +559,11 @@ const P = D.pipeline || {stages: [], failed: [], stock: 0};
 const Y = (D.growth || {}).ypp;
 const waitN = D.waiting.length + (K.waiting || 0);
 const last7 = hasDaily && G.last7 != null ? G.last7 : null;
-const goalsOk = D.goals.filter(g => g.have >= g.need).length;
+// Eén plek per cijfer: deze drie staan alleen hier. Abonnees: Partnerprogramma; weekdoelen en voorraad: het kantoor en de productielijn.
 $('kpis').innerHTML = [
-  {n: waitN, l: 'Wacht op jou', s: waitN ? 'Beslis in Telegram' : 'Niets te doen', cls: waitN ? 'hot' : 'ok'},
-  {n: last7 == null ? vInt(vTotal) : vInt(last7), l: last7 == null ? 'Weergaven totaal' : 'Weergaven, 7 dagen', s: 'Alle kanalen samen'},
-  {n: Y ? vInt(Y.subs) : '–', l: 'Abonnees', s: Y ? `doel ${vInt(Y.low.subs)} (lage instap)` : 'Made or Broke'},
-  {n: eur(left), l: 'Budget over', s: `tot de stop van ${eur(C.stop)}`, cls: left < 10 ? 'hot' : ''},
-  {n: P.stock, l: 'Op voorraad', s: "goedgekeurd, nog niet online", cls: P.stock ? 'ok' : ''},
-  {n: `${goalsOk}/${D.goals.length}`, l: 'Weekdoelen', s: 'deze week gehaald'},
+  {n: waitN, l: 'Wacht op jou', s: waitN ? 'Beslis in Telegram (lijst: Wacht op Jim)' : 'Niets te doen', cls: waitN ? 'hot' : 'ok'},
+  {n: vInt(vTotal), l: 'Weergaven totaal', s: (last7 == null ? 'alle plekken samen' : `+${vInt(last7)} in 7 dagen`) + ' · per plek: Weergaven'},
+  {n: eur(left), l: 'Budget over', s: `${eur(C.month)} uitgegeven, stop bij ${eur(C.stop)}`, cls: left < 10 ? 'hot' : ''},
 ].map(k => `<div class="kpi ${k.cls || ''}"><div class="n">${esc(k.n)}</div><div class="l">${esc(k.l)}</div><small>${esc(k.s)}</small></div>`).join('');
 
 $('pipe').innerHTML = `<div class="pipe">${P.stages.map((st, i) => (i ? '<span class="ar">›</span>' : '') +

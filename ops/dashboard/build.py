@@ -393,20 +393,27 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
             by_service[k] = v
     month_total = sum(by_service.values())
 
-    # Weekdoelen, berekend uit wat er deze week echt gebeurde (maandag 00:00 Nederlandse tijd).
-    # Niet uit de huidige status van een video: die verandert later (gepubliceerd, mislukt, opnieuw gemaakt).
+    # Weekdoelen: wat er deze week (vanaf maandag 00:00 Nederlandse tijd) echt online kwam of af is.
+    # Eén bron per cijfer: 'online' komt uit publish_at (zelfde regel als de productielijn), 'gemonteerd' uit
+    # het editor-event, shorts uit youtube.json van de video's die deze week online gaan.
     week_start = week_start_utc(now)
+    week_end = week_start_utc(now + dt.timedelta(days=7))
+    nowdb = norm_db(now.isoformat())
+    this_week = [v for v in vlist if v["status"] in ("video_approved", "published")
+                 and week_start <= norm_db(v.get("publish_at")) < week_end]
+    online_week = sum(1 for v in this_week if norm_db(v.get("publish_at")) <= nowdb)
+    shorts_week = sum(uploaded_shorts(v["id"], extra) for v in this_week)
     rendered_week = {e["video_id"] for e in db.get("renders", []) if e.get("video_id") and norm_db(e["at"]) >= week_start}
-    long_week = len(rendered_week)
-    shorts_week = sum(clip_count.get(v, 0) for v in rendered_week)
-    gate2_week = len({d["video_id"] for d in db["decisions"] if str(d.get("gate")) == "2"
-                      and d.get("decision") == "final" and d.get("video_id") and norm_db(d["decided_at"]) >= week_start})
+    stock = pipeline(vlist, now)["stock"]
     goals = [
-        {"text": f"{WEEK_TARGET['long']} long-form video's gemonteerd", "have": long_week, "need": WEEK_TARGET["long"]},
-        {"text": f"{WEEK_TARGET['shorts']} shorts geknipt", "have": shorts_week, "need": WEEK_TARGET["shorts"]},
-        {"text": "3 scripts door het AI-overleg (Gate 2)",
-         "have": gate2_week, "need": WEEK_TARGET["long"]},
-        {"text": f"Kosten deze maand onder €{HARD_STOP:.0f}", "have": int(month_total < HARD_STOP), "need": 1},
+        {"text": f"{WEEK_TARGET['long']} video's online", "have": online_week, "need": WEEK_TARGET["long"],
+         "hint": "lange video's met publicatiedatum deze week, al openbaar"},
+        {"text": f"{WEEK_TARGET['shorts']} shorts ingepland", "have": shorts_week, "need": WEEK_TARGET["shorts"],
+         "hint": "shorts op YouTube gezet bij de video's van deze week"},
+        {"text": f"{WEEK_TARGET['long']} nieuwe video's gemonteerd", "have": len(rendered_week), "need": WEEK_TARGET["long"],
+         "hint": "hoofdvideo deze week klaar gemaakt"},
+        {"text": "Altijd 1 video op voorraad", "have": min(stock, 1), "need": 1,
+         "hint": "goedgekeurd en ingepland, nog niet openbaar"},
     ]
 
     # Live activiteit
@@ -441,7 +448,10 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
     act += git_log()
     act.sort(key=lambda a: norm_time(a["at"]), reverse=True)
 
-    waiting = [v for v in vlist if v["status"] == "awaiting_gate3"]  # escalated = team slaat het over, niets voor Jim
+    waiting = [v for v in vlist if v["status"] == "awaiting_gate3"]
+    clips = clip_summary(db, now)
+    ag = agenda_items({"clipkanaal": bool(clips.get("channel_linked")), "campagne": bool(db["clip_campaigns"]),
+                       "voorraad": stock > 0, "tegoed": credit_known()})  # escalated = team slaat het over, niets voor Jim
     rm = roadmap()
     views = view_items(db_path)
     return {
@@ -456,8 +466,9 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
                   "limit": MONTH_LIMIT, "stop": HARD_STOP, "measured": bool(db["costs"]),
                   "fixed": round(sum(FIXED_MONTHLY.values()), 2), "daily": daily_costs(db["costs"], now)},
         "goals": goals,
-        "agenda": agenda_items(),
-        "clipping": clip_summary(db, now),
+        "agenda": ag["open"],
+        "agenda_done": ag["recent"],
+        "clipping": clips,
         "api": api_breakdown(db["costs"], db["videos"], now),
         "credits": credit_items(db["costs"], month_total, HARD_STOP),
         "alerts": alerts(db),
@@ -607,25 +618,25 @@ def norm_db(s) -> str:
 # Productielijn: welke stap, in gewone woorden (zelfde volgorde als STATUSES)
 PIPE_STAGES = [("Onderwerp", ("topic_selected", "script_draft")), ("Script", ("script_final",)),
                ("Beelden + stem", ("assets_done",)), ("Gemonteerd", ("rendered",)),
-               ("Wacht op jou", ("awaiting_gate3",)), ("Ingepland", ()), ("Online", ())]
+               ("Wacht op jou", ("awaiting_gate3",)), ("Op voorraad", ()), ("Online", ())]
 
 
 def pipeline(vlist: list[dict], now: dt.datetime) -> dict:
-    """Aantal video's per stap van de productielijn, met titels; 'Ingepland' = goedgekeurd maar nog niet openbaar."""
+    """Aantal video's per stap van de productielijn, met titels; 'Op voorraad' = goedgekeurd maar nog niet openbaar."""
     stages = {name: [] for name, _ in PIPE_STAGES}
     nowiso = now.isoformat()
     for v in vlist:
         st = v["status"]
         if st in ("video_approved", "published"):
             pub = norm_time(v.get("publish_at"))
-            stages["Ingepland" if st == "video_approved" or (pub and pub > nowiso) else "Online"].append(v["title"])
+            stages["Op voorraad" if st == "video_approved" or (pub and pub > nowiso) else "Online"].append(v["title"])
             continue
         for name, sts in PIPE_STAGES:
             if st in sts:
                 stages[name].append(v["title"])
     return {"stages": [{"name": n, "titles": stages[n], "jim": n == "Wacht op jou"} for n, _ in PIPE_STAGES],
             "failed": [v["title"] for v in vlist if v["status"] == "failed"],
-            "stock": len(stages["Ingepland"])}
+            "stock": len(stages["Op voorraad"])}
 
 
 def alerts(db: dict) -> list[dict]:
@@ -690,14 +701,35 @@ def view_items(db_path: Path) -> dict:
         return {"rows": [], "at": None, "error": str(e)[:150]}
 
 
-def agenda_items() -> list[dict]:
+def agenda_items(auto: dict[str, bool]) -> dict:
+    """Open punten plus wat de laatste 7 dagen is afgevinkt; punten met een 'Klaar als'-code vinken zichzelf af."""
     try:
         sys.path.insert(0, str(HERE))
         import agenda
-        return agenda.load()
+        items = agenda.load(include_done=True, auto=auto)
+        return {"open": [i for i in items if not i["done"]], "recent": agenda.recent(items=items)}
     except Exception as e:  # agenda mag het dashboard nooit breken
         print(f"Agenda niet geladen: {e}", file=sys.stderr)
-        return []
+        return {"open": [], "recent": []}
+
+
+def credit_known() -> bool:
+    """Heeft Jim het Claude API-saldo al eens doorgegeven met /tegoed?"""
+    try:
+        from ops.workflows import apicredit
+        return apicredit._file().exists()
+    except Exception:
+        return False
+
+
+def uploaded_shorts(video_id: str, extra: list[Path]) -> int:
+    """Aantal shorts dat bij deze video al op YouTube staat (data/<id>/final/youtube.json)."""
+    for d in [ROOT / "data", *extra]:
+        try:
+            return len(json.loads((d / video_id / "final" / "youtube.json").read_text()).get("shorts") or [])
+        except (OSError, ValueError, AttributeError):
+            continue
+    return 0
 
 
 def norm_time(s: str | None) -> str:

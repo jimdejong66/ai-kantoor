@@ -1,6 +1,7 @@
 """Fast checks without network or costs: python -m pytest tests  (or: python -m tests.test_core)"""
 import os
 import tempfile
+from pathlib import Path
 
 os.environ["AI_KANTOOR_DATA"] = tempfile.mkdtemp()
 os.environ["MOCK_MODE"] = "1"
@@ -330,6 +331,31 @@ def test_views_chart_is_cumulative_and_matches_blocks():
     ends = {se["name"]: se["values"][-1] for se in g["series"]}
     assert ends == {"Made or Broke": 38, "Clips YouTube": 793, "TikTok": 713}
     assert len(g["dates"]) == growth.MIN_DAYS and g["last7"] == 38 + 793 + 713
+
+
+def test_dashboard_checklist_ticks_itself_and_week_goals_count_online():
+    import datetime as dt
+    import json
+    from ops.dashboard import agenda, build
+    store = Path(os.environ["AI_KANTOOR_DATA"]) / "agenda.json"
+    store.write_text(json.dumps({"items": [{"when": "", "what": "Testpunt dat vanzelf klaar is", "who": "Jim",
+                                            "auto": "campagne"}], "done": []}))
+    assert any(i["what"] == "Testpunt dat vanzelf klaar is" for i in agenda.load())
+    items = agenda.load(include_done=True, auto={"campagne": True})
+    assert not any(i["what"] == "Testpunt dat vanzelf klaar is" for i in agenda.load())   # afgevinkt en bewaard
+    assert any(i["what"] == "Testpunt dat vanzelf klaar is" for i in agenda.recent(items=items))
+    store.unlink()
+
+    now = dt.datetime(2026, 12, 16, 18, tzinfo=dt.timezone.utc)   # woensdag
+    week = build.week_start_utc(now)
+    vl = [{"id": "a", "status": "published", "publish_at": "2026-12-14T15:00:00Z"},    # deze week online
+          {"id": "b", "status": "video_approved", "publish_at": "2026-12-18T15:00:00Z"},  # voorraad
+          {"id": "c", "status": "published", "publish_at": "2026-12-11T15:00:00Z"}]       # vorige week
+    vl = [{**v, "title": v["id"]} for v in vl]
+    assert week == "2026-12-13 23:00:00"
+    online = [v for v in vl if week <= build.norm_db(v["publish_at"]) <= build.norm_db(now.isoformat())]
+    assert [v["id"] for v in online] == ["a"]
+    assert build.pipeline(vl, now)["stock"] == 1
 
 
 if __name__ == "__main__":
