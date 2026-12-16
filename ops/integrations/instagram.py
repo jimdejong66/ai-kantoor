@@ -175,6 +175,14 @@ def post_clip(path: Path, caption: str, story: bool = True) -> dict:
         public.unlink(missing_ok=True)
 
 
+def ping() -> None:
+    """A free read of the account; raises when Meta still blocks the app (used to notice the block is gone)."""
+    if config.mock("instagram"):
+        return
+    data = _token()
+    _get(data["user_id"], data["token"], _api(data), fields="id")
+
+
 def reel_views(limit: int = 50) -> dict:
     """Views of the account's Reels (insights metric 'views'). Free. Returns {'reels': n, 'views': total}.
     Raises if the token may not read insights; the dashboard then shows that honestly."""
