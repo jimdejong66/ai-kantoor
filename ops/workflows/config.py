@@ -79,7 +79,29 @@ FAL_USD_PER_MP = float(os.environ.get("FAL_USD_PER_MP", "0.025"))  # FLUX dev, r
 # Money (all budget rules are in EUR incl. VAT)
 USD_TO_EUR = float(os.environ.get("USD_TO_EUR", "0.86"))
 VAT = float(os.environ.get("VAT", "1.21"))
+MONTHLY_BUDGET_EUR = float(os.environ.get("MONTHLY_BUDGET_EUR", "100"))  # brain/GOALS.md, incl. btw
 MONTHLY_HARD_STOP_EUR = float(os.environ.get("MONTHLY_HARD_STOP_EUR", "90"))
+# Budgetmaand loopt van de 21e t/m de 20e (Jim, 16 dec 2026): dan waardeert hij op (topup-herinnering op de 21e).
+BUDGET_MONTH_START_DAY = int(os.environ.get("BUDGET_MONTH_START_DAY", "21"))
+
+
+def budget_period(now=None):
+    """Huidige budgetmaand: (begin, einde) als UTC-tekst 'YYYY-MM-DD HH:MM:SS' zoals SQLite tijden opslaat,
+    plus de eerste en laatste dag (datum, Nederlandse tijd). Begin = de 21e 00:00 in Nederland."""
+    import datetime as _dt
+    try:
+        from zoneinfo import ZoneInfo
+        nl = ZoneInfo("Europe/Amsterdam")
+    except Exception:
+        nl = _dt.timezone(_dt.timedelta(hours=1))
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    today = now.astimezone(nl).date()
+    d = BUDGET_MONTH_START_DAY
+    y, m = (today.year, today.month) if today.day >= d else ((today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12))
+    first = _dt.date(y, m, d)
+    nxt = _dt.date(y + (m == 12), m % 12 + 1, d)
+    utc = lambda day: _dt.datetime.combine(day, _dt.time(), nl).astimezone(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    return {"start": utc(first), "end": utc(nxt), "first": first, "last": nxt - _dt.timedelta(days=1)}
 PACKAGE_CAP_EUR = float(os.environ.get("PACKAGE_CAP_EUR", "7.10"))
 # Fixed monthly costs incl. VAT, counted in full from day 1 of the month
 FIXED_MONTHLY_EUR = {

@@ -32,9 +32,9 @@ def started_this_week() -> int:
 
 
 def started_this_month() -> int:
-    first = dt.date.today().replace(day=1)
+    start = config.budget_period()["start"]  # budgetmaand: vanaf de 21e
     with db.connect() as con:
-        return con.execute("SELECT COUNT(*) FROM videos WHERE date(created_at) >= ?", (first.isoformat(),)).fetchone()[0]
+        return con.execute("SELECT COUNT(*) FROM videos WHERE created_at >= ?", (start,)).fetchone()[0]
 
 
 def escalated_today() -> int:
@@ -354,7 +354,7 @@ def main() -> None:
         db.init()
         for v in db.videos():
             print(f"{v['status']:15} {v['id']}  {v['publish_at'] or ''}")
-        print(f"Kosten deze maand: €{costs.month_total_eur():.2f} (stop bij €{config.MONTHLY_HARD_STOP_EUR:.0f})")
+        print(f"Kosten deze budgetmaand: €{costs.month_total_eur():.2f} (stop bij €{costs.hard_stop_eur():.2f})")
 
 
 if __name__ == "__main__":

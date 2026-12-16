@@ -1181,7 +1181,7 @@ def test_over_check() -> bool:
     s = summary()
     telegram.send(f"📊 De clip-test van {config.CLIP_TEST_DAYS} dagen is klaar.\n"
                   f"Clips geplaatst: {s['posted']} · views: {nl_int(s['views'])} · verwachte opbrengst: {nl_eur(s['expected_eur'])}\n"
-                  f"Kosten clip-afdeling deze maand: {nl_eur(s['cost_eur'])}\n\n"
+                  f"Kosten clip-afdeling deze budgetmaand: {nl_eur(s['cost_eur'])}\n\n"
                   "De afdeling pauzeert nu. Typ /clipsdoor om door te gaan, of laat het zo.")
     _save_state(evaluated=True, paused=True)
     db.event(AGENT["counter"], "testperiode klaar; evaluatie naar Jim, afdeling gepauzeerd")
@@ -1259,6 +1259,6 @@ def status_text() -> str:
     return ("✂️ Clip-afdeling\n" + "\n".join(lines) +
             f"\n\nOnline: {s['posted']} (ingediend {s['submitted']}) · wacht op jou: {s['waiting']} · klaar om te knippen: {s['planned']}"
             f"\nViews: {nl_int(s['views'])} · verwachte opbrengst: {nl_eur(s['expected_eur'])}" +
-            f"\nKosten deze maand: {nl_eur(s['cost_eur'])} van €{s['cap_eur']:.0f}" +
+            f"\nKosten deze budgetmaand: {nl_eur(s['cost_eur'])} van €{s['cap_eur']:.0f}" +
             (f"\nTestdag {s['test_day']} van {s['test_days']}" if s["test_day"] else "") +
             ("\n" + "\n".join(extra) if extra else ""))

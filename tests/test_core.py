@@ -377,6 +377,25 @@ def test_dashboard_checklist_ticks_itself_and_week_goals_count_online():
     assert build.pipeline(vl, now)["stock"] == 1
 
 
+def test_budget_month_runs_from_the_21st_and_buffer_lifts_stop_to_max_100():
+    import datetime as dt
+    utc = dt.timezone.utc
+    p = config.budget_period(dt.datetime(2026, 12, 16, 12, tzinfo=utc))
+    assert (p["first"], p["last"]) == (dt.date(2026, 11, 21), dt.date(2026, 12, 20))
+    assert p["start"] == "2026-11-20 23:00:00"                      # 21 nov 00:00 Nederlandse tijd
+    p = config.budget_period(dt.datetime(2026, 12, 21, 9, tzinfo=utc))
+    assert p["first"] == dt.date(2026, 12, 21) and p["last"] == dt.date(2027, 1, 20)
+    assert config.budget_period(dt.datetime(2027, 1, 5, tzinfo=utc))["first"] == dt.date(2026, 12, 21)
+    fixed = sum(config.FIXED_MONTHLY_EUR.values())
+    rows = [{"at": "2026-12-01 10:00:00", "cost_eur_incl_vat": 10.0}]   # budgetmaand 21 nov - 20 dec
+    now = dt.datetime(2027, 1, 25, tzinfo=utc)                        # twee maanden voorbij
+    b = costs.buffer_eur(rows, now)
+    assert len(b["months"]) == 2 and b["eur"] == round(2 * (90 - fixed) - 10, 2)
+    assert costs.buffer_eur(rows, dt.datetime(2026, 12, 16, tzinfo=utc))["eur"] == 0   # lopende maand telt niet
+    assert costs.hard_stop_eur(0) == 90 and costs.hard_stop_eur(4) == 94 and costs.hard_stop_eur(50) == 100
+    assert costs.hard_stop_eur(-20) == 90
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

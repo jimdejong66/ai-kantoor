@@ -103,7 +103,12 @@ def elevenlabs_left() -> tuple[int, int] | None:
 
 
 def load(costs: list[dict], month_total: float = 0, stop: float = 0) -> list[dict]:
-    month = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m")
+    try:  # budgetmaand (21e t/m 20e), net als de rest van het dashboard
+        from ops.workflows.config import budget_period
+        period = budget_period()
+    except Exception:
+        m = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m")
+        period = {"start": f"{m}-01 00:00:00", "end": "9999"}
     out = []
     bal = fal_balance()
     out.append({"name": "fal.ai beelden", "left": None if bal is None else round(bal, 2), "unit": "$",
@@ -123,7 +128,8 @@ def load(costs: list[dict], month_total: float = 0, stop: float = 0) -> list[dic
                     "note": apicredit.summary(st)})
         return out
     used = sum(c["cost_eur_incl_vat"] for c in costs
-               if c.get("service") == "anthropic" and str(c.get("at", "")).startswith(month))
+               if c.get("service") == "anthropic"
+               and period["start"] <= str(c.get("at", ""))[:19].replace("T", " ") < period["end"])
     out.append({"name": "Claude API", "left": round(used / USD_TO_EUR, 2), "unit": "$", "used": True,
-                "note": "verbruikt deze maand · stuur /tegoed <saldo> in Telegram, dan zie je hoelang het nog meegaat"})
+                "note": "verbruikt deze budgetmaand (vanaf de 21e) · stuur /tegoed <saldo> in Telegram, dan zie je hoelang het nog meegaat"})
     return out

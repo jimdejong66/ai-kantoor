@@ -152,7 +152,7 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
     <div data-k="wacht" class="card"><h3>Wacht op Jim</h3><div id="waiting"></div></div>
     <div data-k="weergaven" class="card w2"><h3>Weergaven</h3><div id="views"></div></div>
     <div data-k="ypp" class="card"><h3>Op weg naar het Partnerprogramma</h3><div id="ypp"></div></div>
-    <div data-k="kosten" class="card"><h3>Kosten deze maand</h3><div id="costs"></div></div>
+    <div data-k="kosten" class="card"><h3>Kosten deze budgetmaand</h3><div id="costs"></div></div>
     <div data-k="apikosten" class="card"><h3>Waar gaat de Claude API heen?</h3><div id="apicost"></div></div>
     <div data-k="clipping" class="card clipcard"><h3>✂️ Clipping-tak</h3><div id="clipping"></div></div>
     <div data-k="live" class="card"><h3><span class="dot"></span>Live activiteit</h3><ul class="feed" id="feed"></ul></div>
@@ -517,7 +517,7 @@ $('clipping').innerHTML = !K.campaigns.length
      <p class="note">Views per campagne en hook: YouTube + TikTok (Instagram per clip is niet leesbaar).</p>
      ${K.top && K.top.length ? `<h4 class="psub">Beste hooks</h4>${K.top.map(x => `<div class="camp"><span>${esc(x.hook)}</span><span>${nlInt(x.views)}</span></div>`).join('')}` : ''}
      <h4 class="psub">Kosten clip-afdeling</h4><div class="meter ${K.cost_eur >= K.cap_eur ? 'stop' : K.cost_eur >= .8 * K.cap_eur ? 'warn' : ''}"><i style="width:${Math.min(100, K.cost_eur / K.cap_eur * 100)}%"></i></div>
-     <p class="note">${eur(K.cost_eur)} van ${eur(K.cap_eur)} deze maand (valt binnen de stop van ${eur(C.stop)})</p>`;
+     <p class="note">${eur(K.cost_eur)} van ${eur(K.cap_eur)} deze budgetmaand (valt binnen de stop van ${eur(C.stop)})</p>`;
 
 $('waiting').innerHTML = (K.waiting ? `<div class="wait"><b>✂️ ${K.waiting} clip${K.waiting === 1 ? '' : 's'}</b><br><small>Druk in Telegram op 🚀 Plaatsen of ❌ Overslaan.</small></div>` : '') + (D.waiting.length ? D.waiting.map(v => `<div class="wait"><b>${esc(v.title)}</b><br>
   <small>${esc(v.status_nl)}. Je antwoordt via de Telegram-bot.</small></div>`).join('')
@@ -529,23 +529,26 @@ const AL = D.alerts || [];
 $('alerts').innerHTML = AL.map(a => `<div class="alert" role="alert"><span>⚠️</span><span><b>${esc(a.text)}</b> ${esc(a.action)}</span>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">Opwaarderen ›</a>` : ''}</div>`).join('');
 const apiEmpty = AL.some(a => a.kind === 'anthropic_empty');
 (D.credits || []).forEach(c => { if (apiEmpty && c.name === 'Claude API') { c.note = 'OP · opwaarderen in console.anthropic.com'; c.used = false; c.left = 0; } });
-const daily = C.daily || [], mdays = new Date(gen.getFullYear(), gen.getMonth() + 1, 0).getDate();
+const daily = C.daily || [], CP = C.period || {}, mdays = CP.days || new Date(gen.getFullYear(), gen.getMonth() + 1, 0).getDate();
+const pDay = i => { const d = CP.first ? new Date(CP.first + 'T12:00:00Z') : new Date(gen.getFullYear(), gen.getMonth(), 1, 12);
+  d.setUTCDate(d.getUTCDate() + i); return d.toLocaleDateString('nl-NL', {day: 'numeric', month: 'short', timeZone: 'UTC'}); };
+const BUF = C.buffer || {eur: 0, months: []};
 const left = Math.max(0, C.stop - C.month);
-$('costs').innerHTML = `<div class="lg"><span><i style="background:#338ced"></i>Uitgegeven</span><span><i style="background:#8ea4aa"></i>Veilig tempo</span><span><i style="background:#dc3c3d"></i>Stop ${eur(C.stop)}</span></div>
-  <svg class="chart" id="cchart" viewBox="0 0 380 165" role="img" aria-label="Uitgaven deze maand tegen het budget"></svg>` +
+$('costs').innerHTML = `<p class="note" style="margin:0 0 6px">Budgetmaand ${esc(pDay(0))} t/m ${esc(pDay(mdays - 1))} · buffer uit eerdere maanden: <b style="color:var(--ink)">${eur(BUF.eur)}</b>${BUF.months.length ? '' : ' (bouwt op vanaf 21 dec)'}</p>
+  <div class="lg"><span><i style="background:#338ced"></i>Uitgegeven</span><span><i style="background:#8ea4aa"></i>Veilig tempo</span><span><i style="background:#dc3c3d"></i>Stop ${eur(C.stop)}</span></div>
+  <svg class="chart" id="cchart" viewBox="0 0 380 165" role="img" aria-label="Uitgaven deze budgetmaand tegen het budget"></svg>` +
   `<h4 class="psub">Per dienst</h4>` +
   svc.map(([k, v]) => `<div class="svc"><span>${esc(names[k] || k)}</span><span class="bar"><i style="width:${v / max * 100}%"></i></span><span>${eur(v)}</span></div>`).join('') +
   `<p class="note">${C.measured ? 'Vaste abonnementen plus gemeten gebruik, incl. btw.' : 'Vaste abonnementen; nog geen gemeten gebruik.'}</p>` + walletsHtml();
 if (daily.length) {
   const fixed = C.fixed ?? daily[0], safe = d => fixed + (C.stop - fixed) * d / Math.max(1, mdays - 1);
-  const mname = gen.toLocaleDateString('nl-NL', {month: 'short', timeZone: tz});
   lineChart($('cchart'), daily.map((_, i) => i), [{name: 'Uitgegeven', values: daily, color: '#338ced'}],
-    {w: 380, h: 165, right: 78, slots: mdays, extraMax: [C.limit], fmt: v => '€' + Math.round(v), ticks: [0, 14, mdays - 1],
-     xl: i => (i + 1) + ' ' + mname, endText: (se, v) => 'nu ' + eur(v),
+    {w: 380, h: 165, right: 78, slots: mdays, extraMax: [C.limit], fmt: v => '€' + Math.round(v), ticks: [0, Math.round((mdays - 1) / 2), mdays - 1],
+     xl: i => pDay(i), endText: (se, v) => 'nu ' + eur(v),
      under: (x, y) => `<line x1="${x(0)}" x2="${x(mdays - 1)}" y1="${y(C.stop)}" y2="${y(C.stop)}" stroke="#dc3c3d" stroke-width="2"/>
        <text class="end" x="${x(mdays - 1) + 6}" y="${y(C.stop) + 4}">Stop ${eur(C.stop)}</text>
        <line x1="${x(0)}" y1="${y(fixed)}" x2="${x(mdays - 1)}" y2="${y(C.stop)}" stroke="#8ea4aa" stroke-dasharray="5 4" stroke-width="1.5"/>`,
-     tip: i => `<b>${i + 1} ${esc(mname)}</b>${i < daily.length ? '<br>Uitgegeven: ' + eur(daily[i]) : ''}<br>Veilig tempo: ${eur(safe(i))}`});
+     tip: i => `<b>${esc(pDay(i))}</b>${i < daily.length ? '<br>Uitgegeven: ' + eur(daily[i]) : ''}<br>Veilig tempo: ${eur(safe(i))}`});
 }
 
 const A = D.api || {rows: []}, amax = Math.max(1e-9, ...A.rows.map(r => r.eur));

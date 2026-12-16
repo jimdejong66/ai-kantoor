@@ -1,7 +1,7 @@
 """Monthly reminder (the 21st) for Jim to top up the prepaid credits he controls himself.
 Only reminds; it never buys anything. Jim decided: no automatic top-ups, ever."""
 from ops.integrations import telegram
-from . import config, db
+from . import config, costs, db
 
 PREPAID = [
     # (service in the costs table, name, where to top up, currency of the top-up)
@@ -22,7 +22,7 @@ def text() -> str:
             usd = max(10, -(-used / EUR_PER_USD * 1.25 // 5) * 5)
             lines.append(f"• {name}: laatste 30 dagen €{used:.2f} verbruikt. Advies: {cur}{usd:.0f} bijstorten.\n  {url}")
     lines.append("\nVaste abonnementen (Claude Pro, ElevenLabs, Hetzner) lopen vanzelf; daar hoef je niets voor te doen.")
-    lines.append(f"Budget blijft max €{config.MONTHLY_HARD_STOP_EUR:.0f} per maand; daarboven stopt het kantoor vanzelf.")
+    lines.append(f"Nieuwe budgetmaand vanaf vandaag. Stop deze maand: €{costs.hard_stop_eur():.2f} (€{config.MONTHLY_HARD_STOP_EUR:.0f} + buffer, max €{config.MONTHLY_BUDGET_EUR:.0f}); daarboven stopt het kantoor vanzelf.")
     return "\n".join(lines)
 
 

@@ -54,7 +54,7 @@ def run(video_id: str) -> None:
             f"\nAI-overleg: script na {rounds} ronde(s) goedgekeurd door fact-checker en critic."
             f"{(' Critic: ' + str(critic.get('summary', ''))[:300]) if critic.get('summary') else ''}{cut_note}\n"
             f"Kosten dit pakket: €{costs.package_eur(video_id):.2f} (grens €{config.PACKAGE_CAP_EUR:.2f}). "
-            f"Deze maand totaal: €{costs.month_total_eur():.2f} van €{config.MONTHLY_HARD_STOP_EUR:.0f}.\n\n"
+            f"Deze budgetmaand totaal: €{costs.month_total_eur():.2f} van €{costs.hard_stop_eur():.2f}.\n\n"
             + model_test_note(video_id) +
             f"Bekijk de video en shorts. Goedkeuren = inplannen op het volgende vaste moment; 🚀 = binnen ± 1 uur live. "
             f"Afkeuren = blijft privé.")
