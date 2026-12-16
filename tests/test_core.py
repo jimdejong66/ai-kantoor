@@ -633,3 +633,19 @@ def test_waiting_clip_of_stopped_campaign_does_not_block():
     assert clipping.awaiting() == before + 1
     clipping.stop_campaign(str(cid))
     assert clipping.awaiting() == before
+
+
+def test_tiktok_caption_always_has_brand_tag():
+    from ops.workflows import clipping
+    clipping.add_campaign(" https://contentrewards.com/b https://example.com/b.mp4 1 Brand")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping.set_rules(f" {cid} #Lacy #streamer #twitch")
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, title, tags) "
+                "VALUES (?,?,0,20,'posted','Lacy loses it','a b c d e f g h i j')", (sid, cid))
+    item = clipping._q("SELECT MAX(id) FROM clip_items")[0][0]
+    cap = clipping.social_caption(item, "tiktok")
+    assert "#Clipdropdaily" in cap and cap.count("#Clipdropdaily") == 1 and "#Lacy" in cap
+    assert "#Clipdropdaily" not in clipping.social_caption(item, "instagram")
+    clipping.stop_campaign(str(cid))

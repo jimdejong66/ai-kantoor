@@ -356,6 +356,7 @@ def post(item_id: int) -> str:
 
 
 TIKTOK_REACH_TAGS = ["#fyp", "#foryou", "#viral"]
+BRAND_TAG = "#Clipdropdaily"  # Jim (16 Dec): always in the TikTok caption
 
 
 def social_caption(item_id: int, platform: str = "tiktok") -> str:
@@ -373,7 +374,8 @@ def social_caption(item_id: int, platform: str = "tiktok") -> str:
     if platform == "instagram":
         tags = list(dict.fromkeys(rule_tags + own))[:max(5, len(rule_tags))]
     else:
-        tags = list(dict.fromkeys(rule_tags + own + TIKTOK_REACH_TAGS))[:max(10, len(rule_tags))]
+        tags = [t for t in dict.fromkeys(rule_tags + own + TIKTOK_REACH_TAGS) if t.lower() != BRAND_TAG.lower()]
+        tags = tags[:max(9, len(rule_tags))] + [BRAND_TAG]  # 10 in all, our own tag always last
     cta = cta_for(it["cta"], item_id)
     return "\n\n".join(x for x in [title, cta, mentions, " ".join(tags)] if x)
 
