@@ -478,3 +478,34 @@ def test_instagram_block_means_post_it_yourself():
     finally:
         clipping._save_state(ig_blocked="")
 
+
+def test_dashboard_clip_money_respects_payout_threshold_and_api_breakdown():
+    import datetime as dt
+    from ops.dashboard import build
+    now = dt.datetime(2026, 12, 16, 10, tzinfo=dt.timezone.utc)
+    db = {"clip_campaigns": [{"id": 1, "name": "Speed", "cpm_usd": 1.0, "active": 0},
+                             {"id": 2, "name": "Stream", "cpm_usd": 0.5, "active": 1}],
+          "clip_items": [{"id": 1, "campaign_id": 1, "status": "submitted", "hook": "a", "title": "a", "views": 793,
+                          "tt_views": 713, "youtube_id": "y", "tt_publish_id": "t", "ig_url": "i",
+                          "posted_at": "2026-12-14 10:00:00", "rendered_at": "2026-12-14 09:00:00"},
+                         {"id": 2, "campaign_id": 2, "status": "posted", "hook": "b", "title": "b", "views": 12000,
+                          "tt_views": 0, "youtube_id": "y2", "posted_at": "2026-12-15 10:00:00",
+                          "rendered_at": "2026-12-16 08:00:00"},
+                         {"id": 3, "campaign_id": 1, "status": "skipped", "rendered_at": "2026-12-16 08:00:00"}],
+          "clip_sources": [{"id": 1, "campaign_id": 1, "status": "failed"}, {"id": 2, "campaign_id": 1, "status": "done"}],
+          "costs": []}
+    k = build.clip_summary(db, now)
+    assert k["submissions"] == 3 and k["submitted"] == 1          # Content Rewards telt per platform
+    assert k["paying"] == 1 and k["best"] == 12000                # alleen de clip boven 10.000 views betaalt
+    assert k["expected_eur"] == round(12 * 0.5 * 0.9 * 0.86, 2)
+    assert k["today"] == 1                                         # gestopte campagne telt niet mee
+    assert all(c["failed"] == 0 for c in k["campaigns"])          # oude mislukte bron, later wel gelukt / gestopt
+    costs = [{"service": "anthropic", "units": "researcher-sources m", "cost_eur_incl_vat": 1.0, "video_id": "v",
+              "at": "2026-12-15 10:00:00"},
+             {"service": "clipping", "units": "clip-scout m", "cost_eur_incl_vat": 0.4, "video_id": None,
+              "at": "2026-12-15 11:00:00"},
+             {"service": "fal", "units": "1 image", "cost_eur_incl_vat": 0.5, "video_id": "v", "at": "2026-12-15 11:00:00"},
+             {"service": "anthropic", "units": "scriptwriter m", "cost_eur_incl_vat": 9.0, "video_id": "v",
+              "at": "2026-11-01 10:00:00"}]
+    a = build.api_breakdown(costs, [{"id": "v", "status": "escalated"}], now)
+    assert a["total"] == 1.4 and a["wasted"] == 1.0 and a["rows"][0]["name"] == "Bronnen zoeken (web)"

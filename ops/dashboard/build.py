@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 
 MONTH_LIMIT = 100.0   # brain/GOALS.md, incl. btw
 HARD_STOP = 90.0      # brain/POLICIES.md
+CLIP_MIN_PAYOUT_VIEWS = int(os.environ.get("CLIP_MIN_PAYOUT_VIEWS", "10000"))  # Content Rewards/Reach: pas uitbetaling vanaf 10k views per clip
 try:  # dezelfde vaste kosten als de budgetstop (ops/workflows/costs.month_total_eur)
     sys.path.insert(0, str(ROOT))
     from ops.workflows.config import FIXED_MONTHLY_EUR as FIXED_MONTHLY
@@ -262,8 +263,7 @@ def from_db(path: Path) -> dict:
                                 "AND at >= datetime('now', '-8 days')"),
         "topics": db_rows(con, "SELECT title FROM topics WHERE used = 0"),
         "clip_campaigns": db_rows(con, "SELECT * FROM clip_campaigns ORDER BY id"),
-        "clip_items": db_rows(con, "SELECT id, campaign_id, status, hook, title, views, posted_at, rendered_at "
-                                   "FROM clip_items"),
+        "clip_items": db_rows(con, "SELECT * FROM clip_items"),  # incl. tt_views, ig_url, tt_publish_id (later kolommen)
         "clip_sources": db_rows(con, "SELECT id, campaign_id, status, error FROM clip_sources"),
     }
     con.close()
@@ -458,6 +458,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         "goals": goals,
         "agenda": agenda_items(),
         "clipping": clip_summary(db, now),
+        "api": api_breakdown(db["costs"], db["videos"], now),
         "credits": credit_items(db["costs"], month_total, HARD_STOP),
         "alerts": alerts(db),
         "views": views,
@@ -485,6 +486,7 @@ def clip_summary(db: dict, now: dt.datetime) -> dict:
         DATA, YOUTUBE_CLIPS_TOKEN_FILE = ROOT / "data", str(ROOT / "secrets" / "youtube_clips_token.json")
     camps, items = db["clip_campaigns"], db["clip_items"]
     cpm = {c["id"]: c["cpm_usd"] for c in camps}
+    active = {c["id"] for c in camps if c["active"]}
     online = [i for i in items if i["status"] in ("posted", "submitted")]
     first = min((norm_time(i["posted_at"]) for i in online if i["posted_at"]), default="")
     day = (now - dt.datetime.fromisoformat(first)).days + 1 if first else 0
@@ -495,25 +497,85 @@ def clip_summary(db: dict, now: dt.datetime) -> dict:
     except (OSError, ValueError):
         state = {}
     token = Path(YOUTUBE_CLIPS_TOKEN_FILE)
+
+    # Per clip per platform: YouTube (views) en TikTok (tt_views). Instagram-views per clip zijn niet leesbaar.
+    def per_platform(i: dict) -> list[int]:
+        return [i.get("views") or 0, i.get("tt_views") or 0]
+
+    def total(i: dict) -> int:
+        return sum(per_platform(i))
+
+    # Uitbetaling pas vanaf CLIP_MIN_PAYOUT_VIEWS per clip per platform (Content Rewards/Reach: 10.000).
+    earned = sum(v / 1000 * cpm.get(i["campaign_id"], 1) * (1 - CLIP_PLATFORM_FEE) * USD_TO_EUR
+                 for i in online for v in per_platform(i) if v >= CLIP_MIN_PAYOUT_VIEWS)
+    paying = sum(1 for i in online for v in per_platform(i) if v >= CLIP_MIN_PAYOUT_VIEWS)
+    best = max((v for i in online for v in per_platform(i)), default=0)
+
+    # Content Rewards telt elke plek apart: 1 clip op YouTube + TikTok + Instagram = 3 inzendingen.
+    def places(i: dict) -> int:
+        return sum(1 for k in ("youtube_id", "tt_publish_id", "ig_url") if i.get(k))
+    sub = [i for i in online if i["status"] == "submitted"]
+
+    def failed(cid: int) -> int:
+        """Mislukte bronvideo's die nog aandacht vragen: alleen bij een lopende campagne en zonder latere geslaagde bron."""
+        if cid not in active:
+            return 0
+        srcs = [s for s in db["clip_sources"] if s["campaign_id"] == cid]
+        last_ok = max((s["id"] for s in srcs if s["status"] == "done"), default=0)
+        return sum(1 for s in srcs if s["status"] == "failed" and s["id"] > last_ok)
+
+    today = now.strftime("%Y-%m-%d")
     return {
         "campaigns": [{"id": c["id"], "name": c["name"], "cpm": c["cpm_usd"], "active": bool(c["active"]),
                        "clips": sum(1 for i in online if i["campaign_id"] == c["id"]),
-                       "views": sum(i["views"] or 0 for i in online if i["campaign_id"] == c["id"]),
-                       "failed": sum(1 for s in db["clip_sources"] if s["campaign_id"] == c["id"] and s["status"] == "failed")}
+                       "views": sum(total(i) for i in online if i["campaign_id"] == c["id"]),
+                       "failed": failed(c["id"])}
                       for c in camps],
         "waiting": sum(1 for i in items if i["status"] == "awaiting_jim"),
-        "planned": sum(1 for i in items if i["status"] == "planned"),
-        "posted": len(online), "submitted": sum(1 for i in online if i["status"] == "submitted"),
-        "today": sum(1 for i in items if norm_time(i["rendered_at"]).startswith(now.strftime("%Y-%m-%d"))),
+        "planned": sum(1 for i in items if i["status"] == "planned" and i["campaign_id"] in active),
+        "posted": len(online), "submitted": len(sub), "submissions": sum(places(i) for i in sub),
+        # zelfde telling als het dagmaximum van de bot (clipping.offered_today): alleen lopende campagnes
+        "today": sum(1 for i in items if i["campaign_id"] in active and norm_time(i["rendered_at"]).startswith(today)),
         "per_day": CLIPS_PER_DAY,
-        "views": sum(i["views"] or 0 for i in online),
-        "expected_eur": round(sum((i["views"] or 0) / 1000 * cpm.get(i["campaign_id"], 1) * (1 - CLIP_PLATFORM_FEE)
-                                  * USD_TO_EUR for i in online), 2),
+        "views": sum(total(i) for i in online),
+        "expected_eur": round(earned, 2), "paying": paying, "best": best, "min_views": CLIP_MIN_PAYOUT_VIEWS,
         "cost_eur": round(cost, 2), "cap_eur": CLIP_MONTHLY_CAP_EUR,
         "test_day": min(day, CLIP_TEST_DAYS), "test_days": CLIP_TEST_DAYS, "paused": bool(state.get("paused")),
         "channel_linked": token.exists(),
-        "top": sorted([{"hook": i["hook"] or i["title"], "views": i["views"] or 0} for i in online], key=lambda x: -x["views"])[:3],
+        "top": sorted([{"hook": i["hook"] or i["title"], "views": total(i)} for i in online], key=lambda x: -x["views"])[:3],
     }
+
+
+ROLE_NL = {  # wie de Claude API aanroept (eerste woord van costs.units, zie llm.ask)
+    "researcher-topics": "Onderwerpen zoeken (web)", "critic-topics": "Onderwerpen beoordelen",
+    "researcher-sources": "Bronnen zoeken (web)", "scriptwriter": "Script schrijven", "scriptwriter-revise": "Script herschrijven",
+    "fact-checker": "Fact-check", "critic-script": "Script beoordelen", "seo": "Titel en beschrijving",
+    "clip-scout": "Clipmomenten kiezen", "analyst": "Weekrapport", "general-manager-training": "Trainingsronde",
+}
+
+
+def api_breakdown(costs: list[dict], videos: list[dict], now: dt.datetime, days: int = 7) -> dict:
+    """Waar het Claude API-geld de laatste dagen heen ging, per taak, en hoeveel naar scripts die het niet haalden."""
+    since = (now - dt.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    skipped = {v["id"] for v in videos if v.get("status") in ("escalated", "rejected")}
+    by, wasted, total, n = {}, 0.0, 0.0, 0
+    for c in costs:
+        if c["service"] not in ("anthropic", "clipping") or norm_db(c["at"]) < since:
+            continue
+        eur = c["cost_eur_incl_vat"] or 0
+        role = (c.get("units") or "?").split(" ")[0]
+        if role == "mock" or eur <= 0:
+            continue
+        b = by.setdefault(ROLE_NL.get(role, role), {"eur": 0.0, "n": 0})
+        b["eur"] += eur
+        b["n"] += 1
+        total += eur
+        n += 1
+        if c.get("video_id") in skipped:
+            wasted += eur
+    rows = sorted(({"name": k, "eur": round(v["eur"], 2), "n": v["n"]} for k, v in by.items()), key=lambda r: -r["eur"])
+    return {"days": days, "total": round(total, 2), "per_day": round(total / days, 2), "calls": n,
+            "wasted": round(wasted, 2), "rows": rows}
 
 
 def credit_items(costs: list[dict], month_total: float, stop: float) -> list[dict]:
@@ -696,7 +758,7 @@ def summary(data: dict) -> str:
     k = data.get("clipping") or {}
     if k.get("campaigns"):
         views, money = f"{k['views']:,}".replace(",", "."), f"{k['expected_eur']:.2f}".replace(".", ",")
-        lines.append(f"Clips: {k['posted']} online, {views} views, verwacht ± €{money}"
+        lines.append(f"Clips: {k['posted']} online, {views} views (YouTube+TikTok), verdiend €{money}"
                      + (f" · {k['waiting']} wachten op jou" if k["waiting"] else ""))
     if data["activity"]:
         a = data["activity"][0]

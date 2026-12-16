@@ -153,6 +153,7 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
     <div data-k="weergaven" class="card w2"><h3>Weergaven</h3><div id="views"></div></div>
     <div data-k="ypp" class="card"><h3>Op weg naar het Partnerprogramma</h3><div id="ypp"></div></div>
     <div data-k="kosten" class="card"><h3>Kosten deze maand</h3><div id="costs"></div></div>
+    <div data-k="apikosten" class="card"><h3>Waar gaat de Claude API heen?</h3><div id="apicost"></div></div>
     <div data-k="clipping" class="card clipcard"><h3>✂️ Clipping-tak</h3><div id="clipping"></div></div>
     <div data-k="live" class="card"><h3><span class="dot"></span>Live activiteit</h3><ul class="feed" id="feed"></ul></div>
     <div data-k="projecten" class="card"><h3>Actieve projecten</h3><div id="projects"></div></div>
@@ -502,15 +503,17 @@ const clipRows = (D.views && D.views.rows || []).filter(r => r.name === 'Clippin
 const clipViews = clipRows.length ? clipRows.reduce((a, r) => a + r.views, 0) : K.views;
 const nlInt = n => Number(n || 0).toLocaleString('nl-NL');
 $('clipping').innerHTML = !K.campaigns.length
-  ? `<p class="empty">Nog geen campagne. Doe mee aan een campagne op Whop en stuur in Telegram:<br><b>/campagne</b> Whop-link video-link $-per-1000</p>
+  ? `<p class="empty">Nog geen campagne. Doe mee aan een campagne op Content Rewards en stuur in Telegram:<br><b>/campagne</b> campagne-link video-link $-per-1000</p>
      <p class="note">${K.channel_linked ? 'Clipkanaal gekoppeld.' : 'Clipkanaal nog niet gekoppeld: /koppelclips in Telegram.'} Max ${K.per_day ?? 3} clips per dag, test van ${K.test_days ?? 14} dagen.</p>`
   : `<p class="note" style="margin:0 0 8px">${K.paused ? '⏸️ Gepauzeerd na de test · /clipsdoor' : K.test_day ? `Testdag ${K.test_day} van ${K.test_days}` : 'Test start bij de eerste geplaatste clip'}
        · ${K.channel_linked ? 'clipkanaal gekoppeld' : '<span style="color:var(--warm)">clipkanaal nog niet gekoppeld</span>'}</p>
-     <div class="tiles">${[[K.posted, 'Clips online'], [nlInt(clipViews), 'Views (alle platforms)'], [eur(K.expected_eur), 'Verwachte opbrengst'], [K.waiting, 'Wacht op jou']]
+     <div class="tiles">${[[K.posted, 'Clips online'], [nlInt(clipViews), 'Views (alle platforms)'], [eur(K.expected_eur), 'Verdiend (vanaf ' + nlInt(K.min_views ?? 10000) + ' views)'], [K.waiting, 'Wacht op jou']]
        .map(([n, l]) => `<div class="tile"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('')}</div>
-     <p class="note">Vandaag ${K.today} van ${K.per_day} clips · ${K.planned} momenten klaar om te knippen · ingediend op Whop: ${K.submitted}</p>
+     <p class="note">${K.paying ? `${K.paying} clip${K.paying === 1 ? '' : 's'} boven de ${nlInt(K.min_views)} views.` : `Uitbetaling pas vanaf ${nlInt(K.min_views ?? 10000)} views per clip per platform; beste clip nu ${nlInt(K.best)}.`}</p>
+     <p class="note">Vandaag ${K.today} van ${K.per_day} clips · ${K.planned} momenten klaar om te knippen · ingediend bij Content Rewards: ${K.submissions ?? K.submitted} (${K.submitted} clips, elk platform telt apart)</p>
      <h4 class="psub">Campagnes</h4>${K.campaigns.map(c => `<div class="camp"><span>${c.active ? '' : '⏹️ '}${esc(c.name)}<small>$${Number(c.cpm).toFixed(2)} per 1000 views${c.failed ? ` · ${c.failed} video mislukt` : ''}</small></span>
-       <span>${c.clips} clips · ${nlInt(c.views)}</span></div>`).join('')}
+       <span>${c.clips} clip${c.clips === 1 ? "" : "s"} · ${nlInt(c.views)}</span></div>`).join('')}
+     <p class="note">Views per campagne en hook: YouTube + TikTok (Instagram per clip is niet leesbaar).</p>
      ${K.top && K.top.length ? `<h4 class="psub">Beste hooks</h4>${K.top.map(x => `<div class="camp"><span>${esc(x.hook)}</span><span>${nlInt(x.views)}</span></div>`).join('')}` : ''}
      <h4 class="psub">Kosten clip-afdeling</h4><div class="meter ${K.cost_eur >= K.cap_eur ? 'stop' : K.cost_eur >= .8 * K.cap_eur ? 'warn' : ''}"><i style="width:${Math.min(100, K.cost_eur / K.cap_eur * 100)}%"></i></div>
      <p class="note">${eur(K.cost_eur)} van ${eur(K.cap_eur)} deze maand (valt binnen de stop van ${eur(C.stop)})</p>`;
@@ -544,6 +547,12 @@ if (daily.length) {
        <line x1="${x(0)}" y1="${y(fixed)}" x2="${x(mdays - 1)}" y2="${y(C.stop)}" stroke="#8ea4aa" stroke-dasharray="5 4" stroke-width="1.5"/>`,
      tip: i => `<b>${i + 1} ${esc(mname)}</b>${i < daily.length ? '<br>Uitgegeven: ' + eur(daily[i]) : ''}<br>Veilig tempo: ${eur(safe(i))}`});
 }
+
+const A = D.api || {rows: []}, amax = Math.max(1e-9, ...A.rows.map(r => r.eur));
+$('apicost').innerHTML = !A.rows.length ? '<p class="empty">Nog geen Claude API-kosten gemeten.</p>'
+  : `<div class="vtot"><b>${eur(A.per_day)}</b><span>per dag, gemiddeld over ${A.days} dagen (${eur(A.total)} totaal)</span></div>` +
+    A.rows.slice(0, 8).map(r => `<div class="svc"><span>${esc(r.name)}<small style="display:block;color:var(--mute)">${r.n}× · ${Math.round(100 * r.eur / A.total)}%</small></span><span class="bar"><i style="width:${r.eur / amax * 100}%"></i></span><span>${eur(r.eur)}</span></div>`).join('') +
+    `<p class="note">${A.wasted ? `<span style="color:var(--warm)">${eur(A.wasted)} ging naar scripts die het overleg niet haalden.</span> ` : ''}Incl. btw, gemeten per aanroep. Een "×" is één vraag aan Claude.</p>`;
 
 /* ---------- in één oogopslag, productielijn, partnerprogramma ---------- */
 const P = D.pipeline || {stages: [], failed: [], stock: 0};
