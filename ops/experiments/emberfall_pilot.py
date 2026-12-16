@@ -71,7 +71,7 @@ SHOTS = [
      "from inside through its cracks, his face lit orange, eyes wide with shock", "rook"),
     ("n", "The Wardens don't like surprises.",
      f"{WARDEN_LOOK} stepping forward through the crowd in the town square, gloved hand on the hilt of his sword", "img"),
-    ("r", "No... no, no, no.",
+    ("r", "Oh no. Not here... not in front of everyone!",  # Jim 16 Dec: "no, no, no" sounded robotic
      "the glowing egg cracks open in the young man's hands, bright sparks and embers burst out, "
      "the crowd behind him flinches back, camera slowly pushes in", "anim"),
     ("n", "Rank: Ember.",
@@ -80,7 +80,7 @@ SHOTS = [
     ("n", "And the whole square went silent.",
      f"close-up of {ALDRIC_LOOK}, his face twisted in fury, knuckles white on the balcony railing", "img"),
 ]
-KEYWORDS = {"EGG", "DRAGONS", "RULE", "ROOK", "HOT", "WARDENS", "EMBER", "SILENT", "EMBERFALL", "NO"}
+KEYWORDS = {"EGG", "DRAGONS", "RULE", "ROOK", "HOT", "WARDENS", "EMBER", "SILENT", "EMBERFALL", "EVERYONE"}
 
 
 CAP_EUR = 4.0  # hard limit for this pilot on top of the monthly stop
@@ -191,8 +191,8 @@ def animate(start_url: str | None, still: Path, prompt: str, out: Path) -> Path:
 
 def speak(text: str, voice: str, out: Path) -> list[dict]:
     """One line with word timings. Rook gets a slightly livelier setting than the narrator."""
-    tfile = out.with_suffix(".json")
-    if out.exists() and tfile.exists():
+    tfile, said = out.with_suffix(".json"), out.with_suffix(".txt")
+    if out.exists() and tfile.exists() and (not said.exists() or said.read_text() == text):
         return json.loads(tfile.read_text())
     if config.mock("elevenlabs"):
         from ops.integrations.elevenlabs import _mock_tts
@@ -214,6 +214,7 @@ def speak(text: str, voice: str, out: Path) -> list[dict]:
     from ops.integrations.elevenlabs import _paragraph_timings
     words = _paragraph_timings([text], align, 0.0)[0]["words"]
     tfile.write_text(json.dumps(words))
+    said.write_text(text)
     return words
 
 
@@ -327,7 +328,7 @@ def mix_audio(voices: list[Path], starts: list[float], total: float, out: Path) 
     return out
 
 
-def build_style(style: str, voices: list[Path], lines: list[list[dict]], timing: list[tuple[float, float]]) -> Path:
+def build_style(style: str, styles_run: list[str], voices: list[Path], lines: list[list[dict]], timing: list[tuple[float, float]]) -> Path:
     look = STYLES[style]
     d = OUT / style
     d.mkdir(parents=True, exist_ok=True)
@@ -355,7 +356,7 @@ def build_style(style: str, voices: list[Path], lines: list[list[dict]], timing:
     total = sum(t[1] for t in timing)
     ass = captions(lines, [t[0] for t in timing], total, d / "captions.ass")
     audio = OUT / "audio.m4a"
-    if not audio.exists():
+    if style == styles_run[0]:  # remix every run (free): a changed line must reach both versions
         mix_audio(voices, [t[0] for t in timing], total, audio)
     final = OUT / f"emberfall_part1_{style}.mp4"
     ff("-i", str(d / "silent.mp4"), "-i", str(audio), "-vf", f"ass={ass.name}:fontsdir={FONTS}",
@@ -391,7 +392,7 @@ def run(styles: list[str]) -> None:
         voices.append(v)
     timing = plan([duration(v) for v in voices])
     log(f"stem klaar, lengte {sum(t[1] for t in timing):.1f} s")
-    finals = [build_style(s, voices, lines, timing) for s in styles]
+    finals = [build_style(s, styles, voices, lines, timing) for s in styles]
     paid = spent()
     sheet = comparison(styles, OUT / "vergelijking.jpg")
     if sheet:

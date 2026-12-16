@@ -330,8 +330,9 @@ def handle(update: dict) -> None:
         log = open(config.DATA / "emberfall-pilot.log", "a")
         subprocess.Popen([sys.executable, "-m", "ops.experiments.emberfall_pilot", arg], cwd=config.ROOT,
                          start_new_session=True, stdout=log, stderr=log)
-        telegram.send("🐉 Emberfall-proef gestart (Part 1, cartoon én realistisch). Duurt ± 10-20 min; "
-                      "geschatte kosten ± €1,50. Je krijgt de video's hier.")
+        telegram.send("🐉 Emberfall-proef gestart (Part 1, " + ("cartoon én realistisch" if arg == "both" else arg) +
+                      "). Duurt ± 10-40 min; al gemaakte beelden worden hergebruikt (dan bijna gratis). "
+                      "Je krijgt de video hier.")
     elif text.startswith("/nieuweshorts"):
         from ops.run import remake
         telegram.send(remake(keep_voice=True))
