@@ -23,7 +23,7 @@ import requests
 
 from ops.integrations import telegram
 from ops.media_engine.render import ENC, FPS, _ts, duration, ff
-from ops.workflows import config, costs
+from ops.workflows import config, costs, db
 
 VID = "emberfall-pilot"
 OUT = config.DATA / VID
@@ -39,8 +39,8 @@ WORLD = ("a cold medieval mountain kingdom, slate roofs dusted with snow, stone 
 ROOK_LOOK = ("Rook, an 18-year-old tailor's apprentice, lean, messy dark brown hair, grey-green eyes, "
              "thin scar through his left eyebrow, patched mustard-brown linen tunic, "
              "a leather measuring cord around his neck")
-ALDRIC_LOOK = ("Aldric Vane, a young nobleman with slicked pale-blond hair and a sharp cold face, deep crimson coat "
-               "with a silver dragon clasp, a small pale-white dragon perched on his shoulder")
+ALDRIC_LOOK = ("Aldric Vane, a young nobleman with slicked-back dark auburn hair and a sharp cold face, black fur-trimmed coat "
+               "with a gold ember-shaped clasp, a small slate-blue dragon perched on his shoulder")
 WARDEN_LOOK = ("a Bone Warden knight in bone-white plate armour with a ridged skull-like helm and a long grey cloak")
 EGG = "a plain dull grey egg the size of a melon, with faint hairline cracks"
 
@@ -83,6 +83,22 @@ SHOTS = [
 KEYWORDS = {"EGG", "DRAGONS", "RULE", "ROOK", "HOT", "WARDENS", "EMBER", "SILENT", "EMBERFALL", "NO"}
 
 
+CAP_EUR = 4.0  # hard limit for this pilot on top of the monthly stop
+
+
+def spent() -> float:
+    """Costs are logged without a video id (a videos row would enter the production pipeline)."""
+    with db.connect() as con:
+        row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE units LIKE 'emberfall:%'").fetchone()
+    return float(row[0])
+
+
+def guard(est: float) -> None:
+    costs.guard(est)
+    if spent() + est > CAP_EUR:
+        raise costs.BudgetStop(f"Emberfall-proefgrens: €{spent():.2f} + €{est:.2f} > €{CAP_EUR:.2f}.")
+
+
 def log(msg: str) -> None:
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
@@ -108,17 +124,17 @@ def image(prompt: str, out: Path, seed: int) -> str | None:
     if out.exists():
         return url_file.read_text() if url_file.exists() else None
     est = costs.usd_to_eur_incl_vat(costs.image_cost_usd(*GEN))
-    costs.guard(est, VID)
+    guard(est)
     if config.mock("fal"):
         _mock_image(prompt, out)
-        costs.record("fal", 0.0, "mock image", VID)
+        costs.record("fal", 0.0, "emberfall: " + "mock image")
         return None
     body = {"prompt": prompt + ", no text, no watermark, no letters", "image_size": {"width": GEN[0], "height": GEN[1]},
             "num_images": 1, "output_format": "jpeg", "enable_safety_checker": True, "seed": seed}
     url = _fal_post("fal-ai/flux/dev", body)["images"][0]["url"]
     out.write_bytes(requests.get(url, timeout=120).content)
     url_file.write_text(url)
-    costs.record("fal", est, f"emberfall image {GEN[0]}x{GEN[1]}", VID)
+    costs.record("fal", est, "emberfall: " + f"emberfall image {GEN[0]}x{GEN[1]}")
     return url
 
 
@@ -128,10 +144,10 @@ def kontext(ref_url: str | None, prompt: str, out: Path, seed: int) -> str | Non
     if out.exists():
         return url_file.read_text() if url_file.exists() else None
     est = costs.usd_to_eur_incl_vat(KONTEXT_USD)
-    costs.guard(est, VID)
+    guard(est)
     if config.mock("fal") or not ref_url:
         _mock_image("KONTEXT " + prompt, out)
-        costs.record("fal", 0.0, "mock kontext", VID)
+        costs.record("fal", 0.0, "emberfall: " + "mock kontext")
         return None
     body = {"prompt": "Keep this exact same young man (same face, hair, scar and clothes). " + prompt +
             ". Vertical composition, no text.", "image_url": ref_url, "aspect_ratio": "9:16",
@@ -139,7 +155,7 @@ def kontext(ref_url: str | None, prompt: str, out: Path, seed: int) -> str | Non
     url = _fal_post("fal-ai/flux-pro/kontext", body)["images"][0]["url"]
     out.write_bytes(requests.get(url, timeout=120).content)
     url_file.write_text(url)
-    costs.record("fal", est, "emberfall kontext image", VID)
+    costs.record("fal", est, "emberfall: " + "emberfall kontext image")
     return url
 
 
@@ -148,10 +164,10 @@ def animate(start_url: str | None, still: Path, prompt: str, out: Path) -> Path:
     if out.exists():
         return out
     est = costs.usd_to_eur_incl_vat(KLING_USD_PER_S * 5)
-    costs.guard(est, VID)
+    guard(est)
     if config.mock("fal") or not start_url:
         ff("-loop", "1", "-i", str(still), "-t", "5", "-vf", f"scale={SW}:{SH}", *ENC, "-an", str(out))
-        costs.record("fal", 0.0, "mock animation", VID)
+        costs.record("fal", 0.0, "emberfall: " + "mock animation")
         return out
     model = "fal-ai/kling-video/v2.6/pro/image-to-video"
     head = {"Authorization": f"Key {config.FAL_KEY}"}
@@ -160,7 +176,7 @@ def animate(start_url: str | None, still: Path, prompt: str, out: Path) -> Path:
         "negative_prompt": "blur, distort, low quality, text, extra fingers, morphing face"})
     r.raise_for_status()
     job = r.json()
-    costs.record("fal", est, "emberfall animation 5s (Kling 2.6 Pro)", VID)  # billed once submitted
+    costs.record("fal", est, "emberfall: " + "emberfall animation 5s (Kling 2.6 Pro)")  # billed once submitted
     for _ in range(120):  # up to 20 minutes
         time.sleep(10)
         s = requests.get(job["status_url"], headers=head, timeout=60).json()
@@ -193,8 +209,8 @@ def speak(text: str, voice: str, out: Path) -> list[dict]:
         body = r.json()
         out.write_bytes(base64.b64decode(body["audio_base64"]))
         align = body["alignment"]
-    costs.record("elevenlabs", 0.0, f"{int(len(text) * config.ELEVENLABS_CREDITS_PER_CHAR)} credits "
-                 f"({len(text)} chars, subscription)", VID)
+    costs.record("elevenlabs", 0.0, "emberfall: " + f"{int(len(text) * config.ELEVENLABS_CREDITS_PER_CHAR)} credits "
+                 f"({len(text)} chars, subscription)")
     from ops.integrations.elevenlabs import _paragraph_timings
     words = _paragraph_timings([text], align, 0.0)[0]["words"]
     tfile.write_text(json.dumps(words))
@@ -367,7 +383,7 @@ def comparison(styles: list[str], out: Path) -> Path | None:
 
 def run(styles: list[str]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    before = costs.package_eur(VID)
+    before = spent()
     voices, lines = [], []
     for i, (who, text, _, _) in enumerate(SHOTS):
         v = OUT / f"line_{i + 1:02d}.mp3"
@@ -376,7 +392,7 @@ def run(styles: list[str]) -> None:
     timing = plan([duration(v) for v in voices])
     log(f"stem klaar, lengte {sum(t[1] for t in timing):.1f} s")
     finals = [build_style(s, voices, lines, timing) for s in styles]
-    spent = costs.package_eur(VID)
+    paid = spent()
     sheet = comparison(styles, OUT / "vergelijking.jpg")
     if sheet:
         telegram.send_photo(sheet, "🐉 Emberfall stijlvoorbeeld: boven cartoon, onder realistisch (zelfde 3 scènes).")
@@ -384,21 +400,22 @@ def run(styles: list[str]) -> None:
         style = "cartoon" if "cartoon" in f.name else "realistisch"
         telegram.send_video(f, f"🐉 Emberfall Part 1, proef ({style}). Nog niet gepubliceerd.")
     telegram.send(f"🐉 Emberfall-proef klaar ({len(finals)} versies, {sum(t[1] for t in timing):.0f} s).\n"
-                  f"Kosten deze run: €{spent - before:.2f} (totaal proef €{spent:.2f}, incl. btw). "
+                  f"Kosten deze run: €{paid - before:.2f} (totaal proef €{paid:.2f}, incl. btw). "
                   "Stem viel binnen het ElevenLabs-abonnement.\nZeg in de Claude-thread welke stijl je wilt.")
-    log(f"klaar: {', '.join(str(f) for f in finals)} | €{spent:.2f}")
+    log(f"klaar: {', '.join(str(f) for f in finals)} | €{paid:.2f}")
 
 
 def main() -> None:
     arg = sys.argv[1] if len(sys.argv) > 1 else "both"
     styles = list(STYLES) if arg == "both" else [arg]
+    db.init()
     try:
         run(styles)
     except costs.BudgetStop as e:
         telegram.send(f"⛔ Emberfall-proef gestopt door de budgetgrens: {e}")
     except Exception as e:  # tell Jim instead of failing silently
         telegram.send(f"⚠️ Emberfall-proef liep vast: {str(e)[:300]}\n"
-                      f"Al betaald: €{costs.package_eur(VID):.2f}. Opnieuw proberen met /emberfall "
+                      f"Al betaald: €{spent():.2f}. Opnieuw proberen met /emberfall "
                       "(al gemaakte beelden worden hergebruikt).")
         raise
 
