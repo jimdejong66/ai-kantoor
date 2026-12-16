@@ -18,6 +18,27 @@ AUTH = "https://www.tiktok.com/v2/auth/authorize/"
 API = "https://open.tiktokapis.com/v2"
 SCOPES = "user.info.basic,video.upload,video.list"  # video.list: views of the posted clips (dashboard)
 STATE = "tiktok_oauth.json"
+_ACCOUNT = {"name": "clips"}  # which linked TikTok account the calls below use: 'clips' or 'emberfall'
+
+
+def _tok() -> str:
+    return config.TIKTOK_EMBERFALL_TOKEN_FILE if _ACCOUNT["name"] == "emberfall" else config.TIKTOK_TOKEN_FILE
+
+
+def _mock() -> bool:
+    return config.mock("tiktok_emberfall" if _ACCOUNT["name"] == "emberfall" else "tiktok")
+
+
+class account:
+    """with tiktok.account("emberfall"): ... uses the Emberfall TikTok account (same developer app)."""
+    def __init__(self, name: str):
+        self.name, self.prev = name, None
+
+    def __enter__(self):
+        self.prev, _ACCOUNT["name"] = _ACCOUNT["name"], self.name
+
+    def __exit__(self, *exc):
+        _ACCOUNT["name"] = self.prev
 
 
 def redirect_uri() -> str:
@@ -41,7 +62,7 @@ def _app() -> dict:
 
 def auth_url() -> str:
     state = secrets.token_urlsafe(16)
-    (config.DATA / STATE).write_text(json.dumps({"state": state}))
+    (config.DATA / STATE).write_text(json.dumps({"state": state, "account": _ACCOUNT["name"]}))
     q = {"client_key": _app()["client_key"], "scope": SCOPES, "response_type": "code",
          "redirect_uri": redirect_uri(), "state": state}
     return AUTH + "?" + urllib.parse.urlencode(q)
@@ -56,7 +77,7 @@ def _token_call(**form) -> dict:
     if r.status_code >= 400 or "access_token" not in body:
         raise RuntimeError(body.get("error_description") or body.get("error") or r.text[:200])
     body["expires_at"] = time.time() + int(body.get("expires_in", 86400)) - 300
-    p = Path(config.TIKTOK_TOKEN_FILE)
+    p = Path(_tok())
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(body))
     p.chmod(0o600)
@@ -71,16 +92,17 @@ def auth_finish(pasted: str) -> str:
         raise ValueError("deze link hoort niet bij de laatste /koppeltiktok; stuur /koppeltiktok opnieuw")
     if "code" not in q:
         raise ValueError(q.get("error_description", ["TikTok gaf geen toestemming"])[0])
-    _token_call(code=q["code"][0], grant_type="authorization_code", redirect_uri=redirect_uri())
-    (config.DATA / STATE).unlink(missing_ok=True)
-    r = requests.get(f"{API}/user/info/", params={"fields": "display_name"},
-                     headers={"Authorization": f"Bearer {_access()}"}, timeout=30)
-    return r.json().get("data", {}).get("user", {}).get("display_name", "TikTok-account")
+    with account(saved.get("account", "clips")):
+        _token_call(code=q["code"][0], grant_type="authorization_code", redirect_uri=redirect_uri())
+        (config.DATA / STATE).unlink(missing_ok=True)
+        r = requests.get(f"{API}/user/info/", params={"fields": "display_name"},
+                         headers={"Authorization": f"Bearer {_access()}"}, timeout=30)
+        return r.json().get("data", {}).get("user", {}).get("display_name", "TikTok-account")
 
 
 def _access() -> str:
     """Access tokens last 24 h; the refresh token a year."""
-    tok = json.loads(Path(config.TIKTOK_TOKEN_FILE).read_text())
+    tok = json.loads(Path(_tok()).read_text())
     if time.time() > tok.get("expires_at", 0):
         tok = _token_call(grant_type="refresh_token", refresh_token=tok["refresh_token"])
     return tok["access_token"]
@@ -129,7 +151,7 @@ def send_draft(path: Path) -> str:
     """Upload the clip to Jim's TikTok inbox. Returns the publish id.
     Checks TikTok's answer per piece: 201 = everything received, 206 = send the next piece. Anything else is an error
     (before, a half-finished upload looked fine and then hung on PROCESSING_UPLOAD forever)."""
-    if config.mock("tiktok"):
+    if _mock():
         print(f"[tiktok mock] draft: {path.name}")
         return "MOCK"
     size = path.stat().st_size
@@ -168,7 +190,7 @@ def send_draft(path: Path) -> str:
 def status(publish_id: str) -> tuple[str, str]:
     """One status lookup: (status, reason). Status is e.g. SEND_TO_USER_INBOX, PROCESSING_UPLOAD or FAILED.
     While uploading, the reason says how much TikTok received."""
-    if config.mock("tiktok") or publish_id == "MOCK":
+    if _mock() or publish_id == "MOCK":
         return "SEND_TO_USER_INBOX", ""
     r = requests.post(f"{API}/post/publish/status/fetch/", timeout=30, json={"publish_id": publish_id},
                       headers={"Authorization": f"Bearer {_access()}", "Content-Type": "application/json; charset=UTF-8"})
@@ -184,7 +206,7 @@ def status(publish_id: str) -> tuple[str, str]:
 
 def draft_status(publish_id: str, wait_s: int = 90) -> str:
     """Wait until TikTok has processed the upload. Returns '' when it is in Jim's inbox, otherwise the reason."""
-    if config.mock("tiktok") or publish_id == "MOCK":
+    if _mock() or publish_id == "MOCK":
         return ""
     import time
     deadline, status = time.time() + wait_s, ""

@@ -149,6 +149,7 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
   <div class="laybar">Sleep de blokken naar waar je ze wilt hebben. Met ✕ haal je een blok weg, met ＋ Blok toevoegen zet je het terug. Dit browservenster onthoudt het.<button type="button" id="layReset">Standaardindeling</button><button type="button" id="layDone">Klaar</button></div>
   <div class="row grid">
     <div data-k="productie" class="card w2"><h3>Productielijn</h3><div id="pipe"></div></div>
+    <div data-k="emberfall" class="card"><h3>🐉 Emberfall</h3><div id="emberfall"></div></div>
     <div data-k="wacht" class="card"><h3>Wacht op Jim</h3><div id="waiting"></div></div>
     <div data-k="weergaven" class="card w2"><h3>Weergaven</h3><div id="views"></div></div>
     <div data-k="ypp" class="card"><h3>Op weg naar het Partnerprogramma</h3><div id="ypp"></div></div>
@@ -556,6 +557,11 @@ $('apicost').innerHTML = !A.rows.length ? '<p class="empty">Nog geen Claude API-
 
 /* ---------- in één oogopslag, productielijn, partnerprogramma ---------- */
 const P = D.pipeline || {stages: [], failed: [], stock: 0};
+const EF = D.emberfall;
+$('emberfall').innerHTML = !EF ? '<p class="empty">Nog geen gegevens.</p>' :
+  `<ul class="feed">${EF.parts.map(p => `<li><b>Part ${p.n}</b> · ${esc(p.title)}<br><small>${esc(p.state)}</small></li>`).join('')}</ul>
+   <p class="note">YouTube ${EF.youtube ? 'gekoppeld ✓' : 'niet gekoppeld (/koppelemberfall)'} · TikTok ${EF.tiktok ? 'gekoppeld ✓' : 'niet gekoppeld (/koppeltiktok emberfall)'}<br>
+   Ritme: ${esc(EF.days.join(', '))} om ${EF.hour}:00. Nieuw deel: /emberfall &lt;nr&gt; in Telegram.</p>`;
 const Y = (D.growth || {}).ypp;
 const waitN = D.waiting.length + (K.waiting || 0);
 const last7 = hasDaily && G.last7 != null ? G.last7 : null;

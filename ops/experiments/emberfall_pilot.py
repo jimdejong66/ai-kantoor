@@ -34,15 +34,16 @@ NARRATOR = "JBFqnCBsd6RMkjVDRZzb"  # George: British, warm storyteller
 ROOK = "TX3LPaxmHKxFdv7VOQHJ"      # Liam: young
 KONTEXT_USD, KLING_USD_PER_S = 0.04, 0.07
 
-WORLD = ("a cold medieval mountain kingdom, slate roofs dusted with snow, stone town square, "
-         "heraldic banners, torchlight and grey winter sky")
-ROOK_LOOK = ("Rook, an 18-year-old tailor's apprentice, lean, messy dark brown hair, grey-green eyes, "
-             "thin scar through his left eyebrow, patched mustard-brown linen tunic, "
-             "a leather measuring cord around his neck")
-ALDRIC_LOOK = ("Aldric Vane, a young nobleman with slicked-back dark auburn hair and a sharp cold face, black fur-trimmed coat "
-               "with a gold ember-shaped clasp, a small slate-blue dragon perched on his shoulder")
-WARDEN_LOOK = ("a Bone Warden knight in bone-white plate armour with a ridged skull-like helm and a long grey cloak")
-EGG = "a plain dull grey egg the size of a melon, with faint hairline cracks"
+from ops.experiments.emberfall_story import ROOK_LOOK, WORLD, episode
+
+EP, N, PART = episode(1), 1, OUT  # set by select()
+
+
+def select(n: int) -> None:
+    """Work on part n. Part 1 keeps its first folder (data/emberfall-pilot), later parts get partN/."""
+    global EP, N, PART
+    EP, N, PART = episode(n), n, (OUT if n == 1 else OUT / f"part{n}")
+
 
 STYLES = {
     "cartoon": ("stylised 3D animated feature film still, soft rounded shapes, expressive faces with big eyes, "
@@ -51,56 +52,34 @@ STYLES = {
                   "moody natural light, gritty medieval fantasy epic, film grain"),
 }
 
-# (voice, line, picture, kind) kind: img = FLUX dev, rook = Kontext from Rook's reference, anim = Kling from shot 6
-SHOTS = [
-    ("n", "In Emberfall, you're born with an egg. On your eighteenth birthday, it decides who you are.",
-     f"close-up of {EGG} resting on a wooden tailor's table between needles, thread spools and folded cloth", "img"),
-    ("n", "Worms dig. Wolves trade. Dragons rule.",
-     f"wide shot of a crowded town square in {WORLD}, rows of 18-year-olds each holding an egg, "
-     "nobles in rich furs watching from a high stone balcony", "img"),
-    ("r", "I'm Rook. Tailor's son. Everyone already knows what I'll get.",
-     f"{ROOK_LOOK}, sitting in a small cluttered tailor workshop, needle and thread in hand, the grey egg on the "
-     "bench beside him, he looks up at the camera with a tired half smile", "rook"),
-    ("n", "A beetle. A hawk. Another worm. The crowd loves it.",
-     "town square, eggs cracking open in young people's hands, a shiny black beetle and a brown hawk emerging, "
-     "the crowd laughing and cheering", "img"),
-    ("n", "Up there, the nobles wait for their dragons. They always get them.",
-     f"{ALDRIC_LOOK}, standing on a high stone balcony above the square, looking down with a smug smirk", "img"),
-    ("r", "Then my egg got hot. Too hot.",
-     f"{ROOK_LOOK}, standing in the snowy town square, holding the grey egg in both hands as it glows bright orange "
-     "from inside through its cracks, his face lit orange, eyes wide with shock", "rook"),
-    ("n", "The Wardens don't like surprises.",
-     f"{WARDEN_LOOK} stepping forward through the crowd in the town square, gloved hand on the hilt of his sword", "img"),
-    ("r", "Oh no. Not here... not in front of everyone!",  # Jim 16 Dec: "no, no, no" sounded robotic
-     "the glowing egg cracks open in the young man's hands, bright sparks and embers burst out, "
-     "the crowd behind him flinches back, camera slowly pushes in", "anim"),
-    ("n", "Rank: Ember.",
-     "extreme close-up of a tiny newborn dragon hatchling, charcoal-grey scales with glowing orange ember cracks, "
-     "bright amber eyes, sitting in broken eggshell, wisps of smoke", "img"),
-    ("n", "And the whole square went silent.",
-     f"close-up of {ALDRIC_LOOK}, his face twisted in fury, knuckles white on the balcony railing", "img"),
-]
-KEYWORDS = {"EGG", "DRAGONS", "RULE", "ROOK", "HOT", "WARDENS", "EMBER", "SILENT", "EMBERFALL", "EVERYONE"}
 
 
-CAP_EUR = 4.0  # hard limit for this pilot on top of the monthly stop
+CAP_EUR = 35.0  # Emberfall per calendar month (concept: ±€31), on top of the €90 monthly stop
 
 
 def spent() -> float:
     """Costs are logged without a video id (a videos row would enter the production pipeline)."""
     with db.connect() as con:
-        row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE units LIKE 'emberfall:%'").fetchone()
+        row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE units LIKE 'emberfall:%' "
+                          "AND strftime('%Y-%m', at) = strftime('%Y-%m', 'now')").fetchone()
     return float(row[0])
 
 
 def guard(est: float) -> None:
     costs.guard(est)
     if spent() + est > CAP_EUR:
-        raise costs.BudgetStop(f"Emberfall-proefgrens: €{spent():.2f} + €{est:.2f} > €{CAP_EUR:.2f}.")
+        raise costs.BudgetStop(f"Emberfall-maandgrens: €{spent():.2f} + €{est:.2f} > €{CAP_EUR:.2f}.")
 
 
 def log(msg: str) -> None:
     print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+
+def data_uri(path: Path) -> str | None:
+    """fal accepts images inline, so a saved picture can be reused without its (expiring) fal link."""
+    if not path.exists() or config.mock("fal"):
+        return None
+    return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
 # ---------- paid calls ----------
@@ -225,9 +204,9 @@ def plan(voice_lens: list[float]) -> list[tuple[float, float]]:
     out, t = [], 0.0
     for i, d in enumerate(voice_lens):
         length = d + 0.55
-        if SHOTS[i][3] == "anim":
+        if EP['shots'][i][3] == "anim":
             length = max(length, 5.0)
-        if i in (8, 9):
+        if i >= len(voice_lens) - 2:
             length = max(length + 1.0, 3.2)
         length = max(length, 2.6)
         out.append((round(t, 2), round(length, 2)))
@@ -259,24 +238,24 @@ Style: End,Anton,120,&H0000DCFF,&H0000DCFF,&H00000000,&H96000000,0,0,0,0,100,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    ev = [f"Dialogue: 2,{_ts(0, True)},{_ts(total, True)},Part,,0,0,0,,PART 1",
-          f"Dialogue: 2,{_ts(0, True)},{_ts(total, True)},Title,,0,0,0,,THE TAILOR'S EGG"]
+    ev = [f"Dialogue: 2,{_ts(0, True)},{_ts(total, True)},Part,,0,0,0,,PART {N}",
+          f"Dialogue: 2,{_ts(0, True)},{_ts(total, True)},Title,,0,0,0,,{EP['title']}"]
     for i, (words, t0) in enumerate(zip(lines, starts)):
-        if i == 8:  # 'Rank: Ember.' is the slam title itself
+        if i == EP["slam"][0]:  # the punch line becomes a big slam title
             s = t0 + words[0]["start"]
             ev.append(f"Dialogue: 3,{_ts(s, True)},{_ts(starts[i + 1], True)},Big,,0,0,0,,"
-                      r"{\fscx160\fscy160\t(0,180,\fscx100\fscy100)}RANK:\NEMBER")
+                      r"{\fscx160\fscy160\t(0,180,\fscx100\fscy100)}" + EP["slam"][1])
             continue
         for j in range(0, len(words), 2):
             g = words[j:j + 2]
             s = t0 + g[0]["start"]
             e = t0 + (words[j + 2]["start"] if j + 2 < len(words) else g[-1]["end"] + 0.25)
-            txt = " ".join(r"{\c&H0000DCFF&}" + _clean(w["w"]) + r"{\c&HFFFFFF&}" if _clean(w["w"]).strip("!?") in KEYWORDS
+            txt = " ".join(r"{\c&H0000DCFF&}" + _clean(w["w"]) + r"{\c&HFFFFFF&}" if _clean(w["w"]).strip("!?") in EP["keywords"]
                            else _clean(w["w"]) for w in g)
             ev.append(f"Dialogue: 1,{_ts(s, True)},{_ts(e, True)},Cap,,0,0,0,,"
                       r"{\fscx115\fscy115\t(0,90,\fscx100\fscy100)}" + txt)
     ev.append(f"Dialogue: 3,{_ts(total - 1.9, True)},{_ts(total, True)},End,,0,0,0,,"
-              r"{\fad(150,0)}PART 2\NFRIDAY")  # Jim 16 Dec: Part 1 goes live today, Part 2 on Friday
+              r"{\fad(150,0)}" + EP["next"])
     out.write_text(head + "\n".join(ev) + "\n")
     return out
 
@@ -330,35 +309,41 @@ def mix_audio(voices: list[Path], starts: list[float], total: float, out: Path) 
 
 def build_style(style: str, styles_run: list[str], voices: list[Path], lines: list[list[dict]], timing: list[tuple[float, float]]) -> Path:
     look = STYLES[style]
-    d = OUT / style
+    d = PART / style
     d.mkdir(parents=True, exist_ok=True)
     seed = 7100 if style == "cartoon" else 7200
-    ref_url = image(f"{look}, character portrait of {ROOK_LOOK}, standing in a doorway of {WORLD}, "
-                    "waist-up, looking at the camera", d / "ref_rook.jpg", seed)
+    ref = OUT / style / "ref_rook.jpg"  # one Rook for the whole series: always part 1's reference
+    ref.parent.mkdir(parents=True, exist_ok=True)
+    image(f"{look}, character portrait of {ROOK_LOOK}, standing in a doorway of {WORLD}, "
+          "waist-up, looking at the camera", ref, seed)
+    ref_url = data_uri(ref)
     imgs, urls = [], {}
-    for i, (_, _, pic, kind) in enumerate(SHOTS):
+    for i, (_, _, pic, kind) in enumerate(EP['shots']):
         p = d / f"shot_{i + 1:02d}.jpg"
         if kind == "rook":
             urls[i] = kontext(ref_url, f"{look}. {pic}", p, seed + i)
         elif kind == "img":
             urls[i] = image(f"{look}, {pic}", p, seed + i)
         imgs.append(p)
-    anim = animate(urls.get(5), imgs[5], SHOTS[7][2] + f". {look}", d / "anim_08.mp4")
-    imgs[7] = imgs[5]
+    ai = next(i for i, sh in enumerate(EP["shots"]) if sh[3] == "anim")
+    src = EP["anim_from"]
+    anim = animate(urls.get(src) or data_uri(imgs[src]), imgs[src], EP["shots"][ai][2] + f". {look}",
+                   d / f"anim_{ai + 1:02d}.mp4")
+    imgs[ai] = imgs[src]
     log(f"{style}: beelden klaar, montage")
     parts = []
     for i, (start, length) in enumerate(timing):
         part = d / f"part_{i:02d}.mp4"
-        clip_shot(anim, length, part) if SHOTS[i][3] == "anim" else still_shot(imgs[i], length, i, part)
+        clip_shot(anim, length, part) if EP['shots'][i][3] == "anim" else still_shot(imgs[i], length, i, part)
         parts.append(part)
     (d / "parts.txt").write_text("".join(f"file '{p.name}'\n" for p in parts))
     ff("-f", "concat", "-safe", "0", "-i", "parts.txt", "-c", "copy", "silent.mp4", cwd=d)
     total = sum(t[1] for t in timing)
     ass = captions(lines, [t[0] for t in timing], total, d / "captions.ass")
-    audio = OUT / "audio.m4a"
+    audio = PART / "audio.m4a"
     if style == styles_run[0]:  # remix every run (free): a changed line must reach both versions
         mix_audio(voices, [t[0] for t in timing], total, audio)
-    final = OUT / f"emberfall_part1_{style}.mp4"
+    final = PART / f"emberfall_part{N}_{style}.mp4"
     ff("-i", str(d / "silent.mp4"), "-i", str(audio), "-vf", f"ass={ass.name}:fontsdir={FONTS}",
        "-map", "0:v", "-map", "1:a", *ENC, "-c:a", "copy", "-shortest", str(final), cwd=d)
     return final
@@ -382,18 +367,23 @@ def comparison(styles: list[str], out: Path) -> Path | None:
     return out
 
 
-def run(styles: list[str]) -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
+def run(styles: list[str]) -> list[Path]:
+    PART.mkdir(parents=True, exist_ok=True)
     before = spent()
     voices, lines = [], []
-    for i, (who, text, _, _) in enumerate(SHOTS):
-        v = OUT / f"line_{i + 1:02d}.mp3"
+    for i, (who, text, _, _) in enumerate(EP['shots']):
+        v = PART / f"line_{i + 1:02d}.mp3"
         lines.append(speak(text, NARRATOR if who == "n" else ROOK, v))
         voices.append(v)
     timing = plan([duration(v) for v in voices])
     log(f"stem klaar, lengte {sum(t[1] for t in timing):.1f} s")
     finals = [build_style(s, styles, voices, lines, timing) for s in styles]
     paid = spent()
+    if N > 1:  # the series: approval card with the planned time (🚀 = YouTube + TikTok)
+        from ops.workflows import emberfall
+        emberfall.offer(N, finals[0], paid - before)
+        log(f"klaar: {finals[0]} | €{paid - before:.2f}")
+        return finals
     sheet = comparison(styles, OUT / "vergelijking.jpg")
     if sheet:
         telegram.send_photo(sheet, "🐉 Emberfall stijlvoorbeeld: boven cartoon, onder realistisch (zelfde 3 scènes).")
@@ -404,20 +394,23 @@ def run(styles: list[str]) -> None:
                   f"Kosten deze run: €{paid - before:.2f} (totaal proef €{paid:.2f}, incl. btw). "
                   "Stem viel binnen het ElevenLabs-abonnement.\nZeg in de Claude-thread welke stijl je wilt.")
     log(f"klaar: {', '.join(str(f) for f in finals)} | €{paid:.2f}")
+    return finals
 
 
 def main() -> None:
+    """python -m ops.experiments.emberfall_pilot [both|cartoon|realistic] [part number]"""
     arg = sys.argv[1] if len(sys.argv) > 1 else "both"
+    select(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
     styles = list(STYLES) if arg == "both" else [arg]
     db.init()
     try:
         run(styles)
     except costs.BudgetStop as e:
-        telegram.send(f"⛔ Emberfall-proef gestopt door de budgetgrens: {e}")
+        telegram.send(f"⛔ Emberfall Part {N} gestopt door de budgetgrens: {e}")
     except Exception as e:  # tell Jim instead of failing silently
-        telegram.send(f"⚠️ Emberfall-proef liep vast: {str(e)[:300]}\n"
+        telegram.send(f"⚠️ Emberfall Part {N} liep vast: {str(e)[:300]}\n"
                       f"Al betaald: €{spent():.2f}. Opnieuw proberen met /emberfall "
-                      "(al gemaakte beelden worden hergebruikt).")
+                      "(al gemaakte beelden worden hergebruikt).")  # noqa
         raise
 
 

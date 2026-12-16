@@ -68,6 +68,25 @@ def test_mob_pause_starts_no_new_video():
     bot.handle({"update_id": 91, "message": {"text": "/pauze", "chat": {"id": 42}, "from": {"id": 42}}})
     assert config.mob_paused()
 
+
+def test_emberfall_part_card_schedule_and_tiktok():
+    import datetime as dt
+    from ops.workflows import emberfall
+    config.TELEGRAM_OWNER_CHAT_ID = "42"
+    st = {"parts": {}}
+    wed_night = dt.datetime(2026, 12, 16, 21, 30, tzinfo=dt.timezone.utc)
+    assert emberfall.next_slot(st, wed_night) == "2026-12-18T18:00:00Z"  # Friday 19:00 Amsterdam
+    video = config.DATA / "ef_test.mp4"
+    video.write_bytes(b"x")
+    emberfall.offer(2, video, 0.7)
+    assert emberfall.load()["parts"]["2"]["status"] == "waiting"
+    bot.handle({"update_id": 95, "callback_query": {"id": "x", "from": {"id": 42}, "data": "ef:ok:2"}})
+    part = emberfall.load()["parts"]["2"]
+    assert part["status"] == "scheduled" and part["youtube_id"].startswith("MOCKEF_")
+    emberfall.due(dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc))
+    assert emberfall.load()["parts"]["2"]["tiktok"] in ("inbox", "zelf")
+    assert any(r["state"].startswith("online") for r in emberfall.overview()["parts"])
+
 def test_only_jim_can_approve():
     config.TELEGRAM_OWNER_CHAT_ID = "42"
     db.create_video("t2", "t")

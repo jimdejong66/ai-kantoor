@@ -475,6 +475,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         "views": views,
         "growth": growth_items(views.get("rows", [])),
         "pipeline": pipeline(vlist, now),
+        "emberfall": emberfall_items(),
         "topics": [t["title"] for t in db["topics"]][:5],
         "activity": act[:14],
         "roadmap": rm,
@@ -613,6 +614,17 @@ def week_start_utc(now: dt.datetime) -> str:
 def norm_db(s) -> str:
     """SQLite-tijd of ISO-tijd -> 'YYYY-MM-DD HH:MM:SS' (UTC) om te vergelijken."""
     return str(s or "").replace("T", " ")[:19]
+
+
+def emberfall_items() -> dict | None:
+    """Emberfall-serie (Jim 16 dec 2026): per deel waar het staat + of YouTube/TikTok gekoppeld zijn."""
+    try:
+        sys.path.insert(0, str(ROOT))
+        from ops.workflows import emberfall
+        return emberfall.overview()
+    except Exception as e:
+        print(f"Emberfall-blok niet gemaakt: {e}", file=sys.stderr)
+        return None
 
 
 # Productielijn: welke stap, in gewone woorden (zelfde volgorde als STATUSES)
