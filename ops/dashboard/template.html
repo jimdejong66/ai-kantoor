@@ -570,6 +570,7 @@ $('pipe').innerHTML = `<div class="pipe">${P.stages.map((st, i) => (i ? '<span c
   `<div class="stg${st.jim ? ' jim' : ''}${st.titles.length ? ' has' : ' zero'}" title="${esc(st.titles.join('\n'))}"><div class="n">${st.titles.length}</div><div class="l">${esc(st.name)}</div>
    <div class="ds">${'<span></span>'.repeat(Math.min(st.titles.length, 8))}</div>
    ${st.name === 'Online' ? '' : `<ul>${st.titles.slice(0, 2).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`}</div>`).join('')}</div>
+  ${P.paused ? '<p class="note" style="color:var(--warm)">⏸ Made or Broke staat op pauze tijdens de Emberfall-test: geen nieuwe video\'s (wat al loopt of ingepland staat, gaat door). /hervat in Telegram om weer te starten.</p>' : ''}
   <p class="note">Oranje = wacht op jou (via Telegram). Elk bolletje is één video.${P.failed.length ? ` · <span style="color:var(--warm)">${P.failed.length} vastgelopen</span> (/opnieuw in Telegram)` : ''}</p>`;
 
 const fmtEta = e => e === 'gehaald' ? 'gehaald ✓' : e ? new Date(e + 'T12:00:00Z').toLocaleDateString('nl-NL', {day: 'numeric', month: 'short', year: 'numeric'}) : 'nog geen tempo';

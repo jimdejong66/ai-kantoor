@@ -49,6 +49,25 @@ def test_stop_flag_blocks_everything():
         config.STOP_FLAG.unlink()
 
 
+
+def test_mob_pause_starts_no_new_video():
+    from ops import run
+    config.MOB_ACTIVE_FLAG.unlink(missing_ok=True)
+    started = []
+    saved = run.in_progress, run.wf2_script.start_next_video, run.refresh_dashboard
+    run.in_progress, run.refresh_dashboard = (lambda: []), (lambda: None)
+    run.wf2_script.start_next_video = lambda: started.append(1)
+    try:
+        run.tick()
+    finally:
+        run.in_progress, run.wf2_script.start_next_video, run.refresh_dashboard = saved
+    assert config.mob_paused() and not started
+    config.TELEGRAM_OWNER_CHAT_ID = "42"
+    bot.handle({"update_id": 90, "message": {"text": "/hervat", "chat": {"id": 42}, "from": {"id": 42}}})
+    assert not config.mob_paused()
+    bot.handle({"update_id": 91, "message": {"text": "/pauze", "chat": {"id": 42}, "from": {"id": 42}}})
+    assert config.mob_paused()
+
 def test_only_jim_can_approve():
     config.TELEGRAM_OWNER_CHAT_ID = "42"
     db.create_video("t2", "t")

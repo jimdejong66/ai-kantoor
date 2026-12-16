@@ -634,7 +634,9 @@ def pipeline(vlist: list[dict], now: dt.datetime) -> dict:
         for name, sts in PIPE_STAGES:
             if st in sts:
                 stages[name].append(v["title"])
-    return {"stages": [{"name": n, "titles": stages[n], "jim": n == "Wacht op jou"} for n, _ in PIPE_STAGES],
+    paused = not (Path(os.environ.get("AI_KANTOOR_DATA", ROOT / "data")) / "mob_active").exists()  # config.mob_paused
+    return {"paused": paused,
+            "stages": [{"name": n, "titles": stages[n], "jim": n == "Wacht op jou"} for n, _ in PIPE_STAGES],
             "failed": [v["title"] for v in vlist if v["status"] == "failed"],
             "stock": len(stages["Op voorraad"])}
 

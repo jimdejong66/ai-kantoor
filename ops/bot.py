@@ -15,6 +15,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"
         "/nu – volgende productiestap direct starten (niet wachten op het halfuur)\n"
+        "/pauze – Made or Broke op pauze (geen nieuwe video's); /hervat – weer starten\n"
+        "/emberfall [cartoon] – Emberfall-proefaflevering maken\n"
         "/nieuweshorts – wachtende video opnieuw monteren met de shorts in de nieuwe stijl\n"
         "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
         "/inkomsten <bedrag> – YouTube-inkomsten van deze maand doorgeven\n"
@@ -323,6 +325,14 @@ def handle(update: dict) -> None:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         telegram.send("▶️ Ik zet nu direct de volgende stap (niet wachten op de ronde van elk half uur). "
                       "Montage duurt ± 30-45 min; je krijgt bericht zodra er iets voor je klaarstaat.")
+    elif text.startswith("/pauze"):
+        config.MOB_ACTIVE_FLAG.unlink(missing_ok=True)
+        telegram.send("⏸️ Made or Broke staat op pauze: het team begint geen nieuwe video's. Wat al in productie is "
+                      "of ingepland staat, gaat gewoon door. /hervat om weer te starten.")
+    elif text.startswith("/hervat"):
+        config.MOB_ACTIVE_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        config.MOB_ACTIVE_FLAG.touch()
+        telegram.send("▶️ Made or Broke loopt weer: het team maakt nieuwe video's.")
     elif text.startswith("/emberfall"):
         import subprocess
         import sys

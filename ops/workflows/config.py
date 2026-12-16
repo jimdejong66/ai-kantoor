@@ -23,6 +23,12 @@ DATA = Path(os.environ.get("AI_KANTOOR_DATA", ROOT / "data"))
 LIVE_LEARNINGS = DATA / "learnings_live.md"
 DB_PATH = DATA / "state.db"
 STOP_FLAG = DATA / "STOP"  # created by /stop in Telegram; every workflow checks it
+MOB_ACTIVE_FLAG = DATA / "mob_active"  # Jim 16 Dec 2026: Made or Broke paused for the Emberfall test; /hervat creates it
+
+
+def mob_paused() -> bool:
+    """Made or Broke starts no new videos while paused (videos already in production finish; /pauze, /hervat)."""
+    return not MOB_ACTIVE_FLAG.exists()
 
 # Mock mode: no paid calls. On automatically when a key is missing, or force with MOCK_MODE=1.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
