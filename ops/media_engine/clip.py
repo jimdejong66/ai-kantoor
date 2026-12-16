@@ -40,8 +40,9 @@ def _key(w: str) -> str:
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
-def captions(words: list[dict], t0: float, t1: float, out: Path, emphasis=(), labels=()) -> Path:
-    """ASS file: one word at a time (pop-in), bigger punch words, and the sound labels (absolute times in `labels`)."""
+def captions(words: list[dict], t0: float, t1: float, out: Path, emphasis=(), labels=(), style: str = "word") -> Path:
+    """ASS file: one word at a time (pop-in), bigger punch words, and the sound labels (absolute times in `labels`).
+    style 'phrase' (a look to test): up to three white words at a time instead of one big yellow word."""
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {SW}
@@ -51,6 +52,7 @@ WrapStyle: 2
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,{CAP_FONT},150,&H0000DCFF,&H0000DCFF,&H00000000,&H96000000,0,0,0,0,100,100,2,0,1,9,4,2,40,40,{CAP_BOTTOM},1
+Style: Phr,{CAP_FONT},115,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,1,0,1,7,3,2,60,60,{CAP_BOTTOM},1
 Style: Lbl,{CAP_FONT},72,&H00E6E6E6,&H00E6E6E6,&H00000000,&H96000000,0,0,0,0,100,100,3,0,1,6,2,8,60,60,560,1
 Style: Cta,DejaVu Sans,54,&H00FFFFFF,&H00FFFFFF,&H00E85C3F,&H00E85C3F,-1,0,0,0,100,100,0,0,3,18,0,2,80,80,250,1
 
@@ -62,6 +64,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     inside = [w for w in words if w["start"] >= t0 - 0.05 and w["end"] <= t1 + 0.3]
     shown = [(w, _word(w["w"])) for w in inside]
     shown = [(w, s) for w, s in shown if s.strip("!?'’")]
+    if style == "phrase":
+        groups = [shown[i:i + 3] for i in range(0, len(shown), 3)]
+        for gi, grp in enumerate(groups):
+            start = max(0.0, grp[0][0]["start"] - t0)
+            nxt = groups[gi + 1][0][0]["start"] - t0 if gi + 1 < len(groups) else grp[-1][0]["end"] - t0 + 0.3
+            end = min(max(nxt, start + 0.2), grp[-1][0]["end"] - t0 + 0.8, t1 - t0)
+            text = " ".join(t for _, t in grp)
+            ev.append(f"Dialogue: 0,{_ts(start, True)},{_ts(max(start + 0.05, end), True)},Phr,,0,0,0,,"
+                      r"{\fscx115\fscy115\t(0,90,\fscx100\fscy100)}" + text)
+        shown = []
     for i, (w, text) in enumerate(shown):
         start = max(0.0, w["start"] - t0)
         nxt = shown[i + 1][0]["start"] - t0 if i + 1 < len(shown) else w["end"] - t0 + 0.3
@@ -137,15 +149,44 @@ def box_image(text: str, out: Path, size: int, wrap: int, top: int | None = None
     return out
 
 
+def big_text_image(text: str, out: Path, size: int = 84, wrap: int = 18, top: int = HOOK_TOP) -> Path:
+    """Transparent full-frame PNG: big white Anton letters with a thick black edge, no box (a hook look to test)."""
+    try:
+        font = ImageFont.truetype(str(FONTS_DIR / "Anton-Regular.ttf"), size)
+    except OSError:
+        font = ImageFont.load_default(size)
+    plain, emo = split_emoji(_clean(text))
+    lines = textwrap.wrap(plain.upper(), width=wrap)[:3] or [""]
+    img = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    asc, desc = font.getmetrics()
+    line_h = asc + desc
+    icon = _emoji_image(emo, int(size * 0.9)) if emo else None
+    y = top
+    for i, ln in enumerate(lines):
+        w = d.textlength(ln, font=font) + ((icon.width + 16) if icon and i == len(lines) - 1 else 0)
+        x = (SW - w) / 2
+        d.text((x, y), ln, font=font, fill=(255, 255, 255, 255), stroke_width=8, stroke_fill=(0, 0, 0, 255))
+        if icon and i == len(lines) - 1:
+            img.alpha_composite(icon, (int(x + w - icon.width), int(y + (line_h - icon.height) / 2)))
+        y += line_h
+    img.save(out)
+    return out
+
+
 def render(source: Path, start: float, end: float, words: list[dict], hook: str, out: Path, cta: str = "",
-           emphasis=(), labels=(), frame: str = "fill") -> Path:
+           emphasis=(), labels=(), frame: str = "fill", look: dict | None = None) -> Path:
+    """look: the variant being tested, e.g. {'cap': 'word'|'phrase', 'hook': 'box'|'big'} (default: word + box)."""
+    look = look or {}
     out.parent.mkdir(parents=True, exist_ok=True)
-    ass = captions(words, start, end, out.with_suffix(".ass"), emphasis, labels)
+    ass = captions(words, start, end, out.with_suffix(".ass"), emphasis, labels, style=look.get("cap", "word"))
     dur = end - start
     inputs = ["-ss", f"{start:.2f}", "-t", f"{dur:.2f}", "-i", str(source.resolve())]
     boxes = []  # (png, enable-expression or '' for the whole clip)
     if hook.strip():
-        boxes.append((box_image(hook, out.with_name(out.stem + "_hook.png"), 50, 30, top=HOOK_TOP), ""))
+        hook_png = out.with_name(out.stem + "_hook.png")
+        boxes.append((big_text_image(hook, hook_png) if look.get("hook") == "big"
+                      else box_image(hook, hook_png, 50, 30, top=HOOK_TOP), ""))
     if cta.strip():
         boxes.append((box_image(cta, out.with_name(out.stem + "_cta.png"), 54, 26, bottom=CTA_BOTTOM),
                       f"gte(t,{max(3.2, dur - 4.0):.2f})"))

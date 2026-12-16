@@ -548,3 +548,34 @@ def test_out_of_clip_material_is_told_once_a_day(monkeypatch):
     clipping.offer_clips()
     clipping.offer_clips()
     assert len(sent) == 1 and "/bron" in sent[0]
+
+
+def test_looks_alternate_then_prefer_the_winner():
+    import json
+    from ops.workflows import clipping
+    clipping.add_campaign(" https://contentrewards.com/lk https://example.com/l.mp4 1 Looks")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    first = clipping.choose_look(rand=lambda: 0.9)
+    assert set(first) == {"cap", "hook"} and first["cap"] in clipping.LOOKS["cap"]
+    for i in range(12):  # 6 clips per caption look; 'phrase' gets far more views
+        look = {"cap": "phrase" if i % 2 else "word", "hook": "box" if i % 2 else "big"}
+        clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, youtube_id, views, tt_views, "
+                    "posted_at, rendered_at, extras) VALUES (?,?,0,?,'posted','y',?,0,datetime('now','-3 days'),"
+                    "datetime('now','-3 days'),?)", (sid, cid, 20 if i % 2 else 40, 900 if i % 2 else 50,
+                                                      json.dumps({"look": look})))
+    assert clipping.choose_look(rand=lambda: 0.9)["cap"] == "phrase"   # 7 in 10: the winner
+    assert clipping.look_stats()["len"]["kort"][0] >= 6
+    lines = clipping.look_lines()
+    assert any("3 witte woorden" in ln and "beste: 3 witte woorden" in ln for ln in lines)
+    clipping.stop_campaign(str(cid))
+
+
+def test_clip_look_captions_and_big_hook(tmp_path):
+    from ops.media_engine import clip
+    words = [{"w": w, "start": i * 0.4, "end": i * 0.4 + 0.35} for i, w in enumerate("he really did that no way".split())]
+    ass = clip.captions(words, 0, 3, tmp_path / "a.ass", style="phrase").read_text()
+    assert ",Phr," in ass and "HE REALLY DID" in ass and ",Cap," not in ass
+    png = clip.big_text_image("He really did that 😭", tmp_path / "h.png")
+    assert png.exists()
