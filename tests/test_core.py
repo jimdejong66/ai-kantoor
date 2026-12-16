@@ -509,3 +509,16 @@ def test_dashboard_clip_money_respects_payout_threshold_and_api_breakdown():
               "at": "2026-11-01 10:00:00"}]
     a = build.api_breakdown(costs, [{"id": "v", "status": "escalated"}], now)
     assert a["total"] == 1.4 and a["wasted"] == 1.0 and a["rows"][0]["name"] == "Bronnen zoeken (web)"
+
+
+def test_out_of_clip_material_is_told_once_a_day(monkeypatch):
+    from ops.workflows import clipping
+    sent = []
+    monkeypatch.setattr(clipping.telegram, "send", lambda text, *a, **k: sent.append(text))
+    clipping.add_campaign(" https://contentrewards.com/e https://example.com/e.mp4 1 Empty")
+    clipping._x("UPDATE clip_sources SET status = 'done'")
+    clipping._x("UPDATE clip_items SET status = 'skipped' WHERE status = 'planned'")
+    clipping._save_state(empty_told="")
+    clipping.offer_clips()
+    clipping.offer_clips()
+    assert len(sent) == 1 and "/bron" in sent[0]

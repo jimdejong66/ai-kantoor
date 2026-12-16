@@ -32,6 +32,12 @@ def items() -> list[str]:
     if n:
         out.append(f"✂️ {n} clip{'s' if n != 1 else ''} wacht{'en' if n != 1 else ''} op 🚀 of ❌ "
                    f"(beste moment: {config.CLIP_BEST_TIME})")
+    if (_rows("SELECT COUNT(*) FROM clip_campaigns WHERE active = 1") or [[0]])[0][0] and not (_rows(
+            "SELECT COUNT(*) FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
+            "WHERE i.status IN ('planned', 'awaiting_jim') AND c.active = 1") or [[0]])[0][0] and not (_rows(
+            "SELECT COUNT(*) FROM clip_sources s JOIN clip_campaigns c ON c.id = s.campaign_id "
+            "WHERE s.status IN ('queued', 'picked') AND c.active = 1") or [[0]])[0][0]:
+        out.append("🎞️ Clips zijn op: stuur een nieuwe aflevering met /bron <campagnenr> <link>")
     late = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
     m = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'posted' AND posted_at >= ?", (late,)) or [[0]])[0][0]
     if m:
