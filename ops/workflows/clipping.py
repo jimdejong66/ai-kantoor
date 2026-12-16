@@ -771,6 +771,7 @@ def offer_clips() -> None:
         item = next_planned()
         if not item:
             if not prepare_next_source():
+                tell_out_of_material()
                 return
             continue
         if is_duplicate(item):
@@ -778,6 +779,21 @@ def offer_clips() -> None:
             db.event(AGENT["editor"], f"dubbele clip overgeslagen: {(item['hook'] or '')[:60]}")
             continue
         render_and_send(item)
+
+
+def tell_out_of_material() -> None:
+    """All moments of every source are used and no new video is queued: say so once a day instead of staying silent."""
+    today = _utcnow().strftime("%Y-%m-%d")
+    if _state().get("empty_told") == today:
+        return
+    camps = _q("SELECT id, name FROM clip_campaigns WHERE active = 1 ORDER BY id DESC")
+    if not camps:
+        return
+    _save_state(empty_told=today)
+    nr, name = camps[0]["id"], camps[0]["name"]
+    telegram.send(f"🎞️ De clips uit de video van '{name}' zijn op. Stuur een nieuwe aflevering, dan maakt het team "
+                  f"nieuwe clips:\n/bron {nr} <link naar de video>")
+    db.event(AGENT["scout"], "geen nieuwe bronvideo meer; Jim gevraagd om een nieuwe link")
 
 
 def next_planned():
