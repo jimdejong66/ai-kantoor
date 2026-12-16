@@ -16,7 +16,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"
         "/nu – volgende productiestap direct starten (niet wachten op het halfuur)\n"
         "/pauze – Made or Broke op pauze (geen nieuwe video's); /hervat – weer starten\n"
-        "/emberfall [cartoon] – Emberfall-proefaflevering maken\n"
+        "/emberfall <nr> – Emberfall-deel maken (komt terug met 🚀 om in te plannen)\n"
+        "/koppelemberfall en /koppeltiktok emberfall – Emberfall-kanaal en -TikTok koppelen\n"
         "/nieuweshorts – wachtende video opnieuw monteren met de shorts in de nieuwe stijl\n"
         "/opnieuw – mislukte video opnieuw proberen vanaf waar hij stopte\n"
         "/inkomsten <bedrag> – YouTube-inkomsten van deze maand doorgeven\n"
@@ -210,7 +211,8 @@ def link_tiktok_finish(pasted: str) -> str:
     except Exception as e:
         return f"TikTok koppelen lukte niet: {str(e)[:200]}\nProbeer opnieuw met /koppeltiktok."
     db.event("clip-counter", f"TikTok gekoppeld: {name}")
-    return f"✅ TikTok '{name}' is gekoppeld. Goedgekeurde clips komen als concept in je TikTok-app."
+    what = "Emberfall-delen" if "emberfall" in name.lower() else "Goedgekeurde clips"
+    return f"✅ TikTok '{name}' is gekoppeld. {what} komen als concept in je TikTok-app."
 
 
 def link_clips_finish(pasted: str) -> str:
@@ -293,6 +295,16 @@ def handle(update: dict) -> None:
                     telegram.send(msg)
             pinned.refresh()
             return
+        if kind == "ef":
+            from ops.workflows import emberfall
+            n = int(video_id or 0)
+            telegram.answer_callback(q["id"], "Bezig…")
+            try:
+                msg = emberfall.approve(n) if decision == "ok" else emberfall.reject(n)
+            except Exception as e:
+                msg = f"⚠️ Inplannen lukte niet: {str(e)[:200]}. Tik later nog eens op 🚀."
+            telegram.send(msg)
+            return
         if kind == "g3":
             msg = (approve(video_id) if decision == "ok" else approve(video_id, today=True) if decision == "today"
                    else reject(video_id) if decision == "no" else "?")
@@ -336,13 +348,19 @@ def handle(update: dict) -> None:
     elif text.startswith("/emberfall"):
         import subprocess
         import sys
-        arg = text.split()[1] if len(text.split()) > 1 and text.split()[1] in ("cartoon", "realistic") else "both"
+        words = text.split()[1:]
+        part = next((int(w) for w in words if w.isdigit()), 1)
+        arg = next((w for w in words if w in ("cartoon", "realistic")), "cartoon" if part > 1 else "both")
+        from ops.experiments.emberfall_story import EPISODES
+        if part not in EPISODES:
+            telegram.send(f"Part {part} heeft nog geen script. Beschikbaar: {', '.join(map(str, EPISODES))}.")
+            return
         log = open(config.DATA / "emberfall-pilot.log", "a")
-        subprocess.Popen([sys.executable, "-m", "ops.experiments.emberfall_pilot", arg], cwd=config.ROOT,
+        subprocess.Popen([sys.executable, "-m", "ops.experiments.emberfall_pilot", arg, str(part)], cwd=config.ROOT,
                          start_new_session=True, stdout=log, stderr=log)
-        telegram.send("🐉 Emberfall-proef gestart (Part 1, " + ("cartoon én realistisch" if arg == "both" else arg) +
-                      "). Duurt ± 10-40 min; al gemaakte beelden worden hergebruikt (dan bijna gratis). "
-                      "Je krijgt de video hier.")
+        telegram.send(f"🐉 Emberfall Part {part} wordt gemaakt (" + ("cartoon én realistisch" if arg == "both" else arg) +
+                      "). Duurt ± 10-40 min; al gemaakte beelden worden hergebruikt. "
+                      + ("Je krijgt hem hier met een 🚀-knop om in te plannen." if part > 1 else "Je krijgt de video hier."))
     elif text.startswith("/nieuweshorts"):
         from ops.run import remake
         telegram.send(remake(keep_voice=True))
@@ -409,6 +427,37 @@ def handle(update: dict) -> None:
     elif text.startswith("/tiktokapp"):
         from ops.integrations import tiktok
         telegram.send(tiktok.set_app(text[len("/tiktokapp"):]))
+    elif text.startswith("/koppelemberfall"):
+        from ops.integrations import youtube
+        try:
+            url = youtube.emberfall_auth_url()
+            telegram.send("🔗 Emberfall-kanaal koppelen:\n1. Open deze link en log in met het kantooraccount.\n"
+                          "2. Kies het kanaal EMBERFALL (niet Made or Broke of het clipkanaal) en geef toestemming.\n"
+                          "3. Je komt op een pagina die niet laadt (localhost). Dat is goed: kopieer het hele adres "
+                          "uit de adresbalk en plak het hier als bericht.\n\n" + url)
+        except Exception as e:
+            telegram.send(f"Koppelen kan nu niet starten: {str(e)[:200]}")
+    elif text.startswith("http://localhost") and (config.DATA / "emberfall_oauth.json").exists():
+        from ops.integrations import youtube
+        try:
+            name = youtube.emberfall_auth_finish(text)
+            db.event("publisher", f"Emberfall-kanaal gekoppeld: {name}")
+            telegram.send(f"✅ Kanaal '{name}' is gekoppeld. Delen die je met 🚀 inplant, komen daarop.")
+        except Exception as e:
+            telegram.send(f"Koppelen lukte niet: {str(e)[:200]}\nProbeer opnieuw met /koppelemberfall.")
+    elif text.startswith("/koppeltiktok") and "emberfall" in text.lower():
+        from ops.integrations import tiktok
+        from pathlib import Path
+        if not Path(config.TIKTOK_APP_FILE).exists():
+            telegram.send("Stuur eerst /tiktokapp <client key> <client secret> (uit je TikTok-ontwikkelaarsapp).")
+        else:
+            with tiktok.account("emberfall"):
+                url = tiktok.auth_url()
+            telegram.send("🔗 TikTok Emberfall koppelen:\n1. Open deze link en log in met het EMBERFALL-TikTok-account "
+                          "(niet het clipaccount).\n2. Geef toestemming.\n3. Je komt op een lege pagina. Kopieer het "
+                          "hele adres uit de adresbalk en plak het hier.\n\nLukt inloggen niet ('client_key'-fout)? "
+                          "Voeg dan eerst het Emberfall-account toe als testgebruiker in je TikTok-ontwikkelaarsapp "
+                          "(Sandbox → Target users).\n\n" + url)
     elif text.startswith("/koppeltiktok"):
         telegram.send(link_tiktok_start())
     elif "/tiktok-callback" in text and (config.DATA / "tiktok_oauth.json").exists():

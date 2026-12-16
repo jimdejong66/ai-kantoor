@@ -223,21 +223,31 @@ def clips_auth_url() -> str:
     """Step 1 of linking the clip channel from Jim's phone, without Terminal: a Google sign-in link.
     After choosing the clip channel Google sends the browser to localhost (a page that does not load);
     Jim copies that address and pastes it in Telegram, then clips_auth_finish() stores the token."""
+    return channel_auth_url(CLIPS_AUTH)
+
+
+def channel_auth_url(state_name: str) -> str:
     import json
     from google_auth_oauthlib.flow import Flow
     flow = Flow.from_client_secrets_file(config.YOUTUBE_CLIENT_SECRET_FILE, SCOPES, redirect_uri=REDIRECT)
     url, state = flow.authorization_url(access_type="offline", prompt="consent select_account")
-    (config.DATA / CLIPS_AUTH).write_text(json.dumps({"state": state, "verifier": flow.code_verifier}))
+    (config.DATA / state_name).write_text(json.dumps({"state": state, "verifier": flow.code_verifier}))
     return url
 
 
 def clips_auth_finish(pasted: str) -> str:
     """Returns the linked channel's name. Refuses Made or Broke's own channel."""
+    return channel_auth_finish(pasted, CLIPS_AUTH, config.YOUTUBE_CLIPS_TOKEN_FILE,
+                               {config.YOUTUBE_TOKEN_FILE: "Made or Broke"}, "het clipkanaal")
+
+
+def channel_auth_finish(pasted: str, state_name: str, token_file: str, refuse: dict[str, str], wanted: str) -> str:
+    """Stores the token of the channel Jim picked. refuse = {token file: name} of channels it must NOT be."""
     import json
     import os
     from google_auth_oauthlib.flow import Flow
     from googleapiclient.discovery import build
-    saved = json.loads((config.DATA / CLIPS_AUTH).read_text())
+    saved = json.loads((config.DATA / state_name).read_text())
     flow = Flow.from_client_secrets_file(config.YOUTUBE_CLIENT_SECRET_FILE, SCOPES, redirect_uri=REDIRECT,
                                          state=saved["state"], code_verifier=saved.get("verifier"))
     os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"  # the localhost address is http; the code itself goes over https
@@ -248,14 +258,52 @@ def clips_auth_finish(pasted: str) -> str:
     if not items:
         raise ValueError("dit Google-account heeft nog geen YouTube-kanaal")
     cid, name = items[0]["id"], items[0]["snippet"]["title"]
-    if not config.mock("youtube"):
-        main = build("youtube", "v3", credentials=_creds()).channels().list(part="id", mine=True).execute()
-        if cid in [i["id"] for i in main.get("items", [])]:
-            raise ValueError(f"'{name}' is het kanaal van Made or Broke. Kies bij het inloggen het clipkanaal")
-    Path(config.YOUTUBE_CLIPS_TOKEN_FILE).parent.mkdir(parents=True, exist_ok=True)
-    Path(config.YOUTUBE_CLIPS_TOKEN_FILE).write_text(creds.to_json())
-    (config.DATA / CLIPS_AUTH).unlink(missing_ok=True)
+    for other, label in refuse.items():
+        if Path(other).exists():
+            ids = build("youtube", "v3", credentials=_creds(other)).channels().list(part="id", mine=True).execute()
+            if cid in [i["id"] for i in ids.get("items", [])]:
+                raise ValueError(f"'{name}' is het kanaal van {label}. Kies bij het inloggen {wanted}")
+    Path(token_file).parent.mkdir(parents=True, exist_ok=True)
+    Path(token_file).write_text(creds.to_json())
+    (config.DATA / state_name).unlink(missing_ok=True)
     return name
+
+
+# ---------- Emberfall channel (Jim 16 Dec 2026) ----------
+EMBERFALL_AUTH = "emberfall_oauth.json"
+
+
+def emberfall_auth_url() -> str:
+    return channel_auth_url(EMBERFALL_AUTH)
+
+
+def emberfall_auth_finish(pasted: str) -> str:
+    return channel_auth_finish(pasted, EMBERFALL_AUTH, config.YOUTUBE_EMBERFALL_TOKEN_FILE,
+                               {config.YOUTUBE_TOKEN_FILE: "Made or Broke", config.YOUTUBE_CLIPS_TOKEN_FILE: "de clips"},
+                               "het Emberfall-kanaal")
+
+
+def upload_emberfall(path: Path, title: str, description: str, tags: list[str], publish_at: str) -> str:
+    """Only after Jim's 🚀: uploads private with publishAt, so YouTube puts it live itself at that time."""
+    if config.mock("youtube_emberfall"):
+        print(f"[youtube-emberfall mock] scheduled {title} at {publish_at}")
+        return "MOCKEF_" + path.stem
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+    yt = build("youtube", "v3", credentials=_creds(config.YOUTUBE_EMBERFALL_TOKEN_FILE))
+    body = {"snippet": {"title": title[:100], "description": description[:5000], "tags": tags[:30], "categoryId": "1"},
+            "status": {"privacyStatus": "private", "publishAt": publish_at, "selfDeclaredMadeForKids": False,
+                       "containsSyntheticMedia": True}}
+    req = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(path), resumable=True))
+    resp = None
+    try:
+        while resp is None:
+            _, resp = req.next_chunk()
+    except Exception as e:
+        if "exceeded the number of videos" in str(e) or "uploadLimitExceeded" in str(e):
+            raise UploadLimit(str(e)[:200]) from e
+        raise
+    return resp["id"]
 
 
 def upload_clip_public(path: Path, title: str, description: str, tags: list[str]) -> tuple[str, bool]:

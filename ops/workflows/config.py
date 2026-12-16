@@ -51,7 +51,9 @@ def mock(service: str) -> bool:
             "youtube": Path(YOUTUBE_TOKEN_FILE).exists(),
             "youtube_clips": Path(YOUTUBE_CLIPS_TOKEN_FILE).exists(),  # defined below
             "instagram": Path(INSTAGRAM_TOKEN_FILE).exists() and bool(PUBLIC_MEDIA_URL),
-            "tiktok": Path(TIKTOK_TOKEN_FILE).exists()}
+            "tiktok": Path(TIKTOK_TOKEN_FILE).exists(),
+            "youtube_emberfall": Path(YOUTUBE_EMBERFALL_TOKEN_FILE).exists(),
+            "tiktok_emberfall": Path(TIKTOK_EMBERFALL_TOKEN_FILE).exists()}
     return FORCE_MOCK or not keys.get(service)
 
 
@@ -125,6 +127,12 @@ PUBLISH_HOUR_UTC = int(os.environ.get("PUBLISH_HOUR_UTC", "15"))
 # SEPARATE YouTube channel, never on Made or Broke. Cutting, captions and uploads are free on the server; only
 # Claude choosing the moments costs money, with its own small monthly cap inside the €90 stop.
 YOUTUBE_CLIPS_TOKEN_FILE = os.environ.get("YOUTUBE_CLIPS_TOKEN_FILE", str(ROOT / "secrets" / "youtube_clips_token.json"))
+# Emberfall (Jim 16 Dec 2026): animated series, own YouTube channel + TikTok account
+YOUTUBE_EMBERFALL_TOKEN_FILE = os.environ.get("YOUTUBE_EMBERFALL_TOKEN_FILE",
+                                              str(ROOT / "secrets" / "youtube_emberfall_token.json"))
+TIKTOK_EMBERFALL_TOKEN_FILE = os.environ.get("TIKTOK_EMBERFALL_TOKEN_FILE",
+                                             str(ROOT / "secrets" / "tiktok_emberfall_token.json"))
+EMBERFALL_HOUR_NL = int(os.environ.get("EMBERFALL_HOUR_NL", "19"))  # shorts live at 19:00 Amsterdam = US midday
 CLIP_MONTHLY_CAP_EUR = float(os.environ.get("CLIP_MONTHLY_CAP_EUR", "5"))
 CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "3"))  # clips offered to Jim per day (14 Dec evening: back to 3, saves costs)
 CLIP_PICK_MODEL = os.environ.get("CLIP_PICK_MODEL", MODEL_CHECKER)  # Haiku chooses clip moments (cheaper, Jim 14 Dec)
