@@ -619,3 +619,17 @@ def test_follow_takes_newest_stream_when_clips_run_out(monkeypatch):
     assert not clipping.follow_new_source()  # and not more than once an hour
     assert "uit" in clipping.set_follow(f" {cid} uit") or "niet meer" in clipping.set_follow(f" {cid} uit")
     clipping.stop_campaign(str(cid))
+
+
+def test_waiting_clip_of_stopped_campaign_does_not_block():
+    from ops.workflows import clipping
+    clipping.add_campaign(" https://contentrewards.com/old https://example.com/o.mp4 1 Old")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
+    before = clipping.awaiting()
+    clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status) VALUES (?,?,0,20,'awaiting_jim')",
+                (sid, cid))
+    assert clipping.awaiting() == before + 1
+    clipping.stop_campaign(str(cid))
+    assert clipping.awaiting() == before

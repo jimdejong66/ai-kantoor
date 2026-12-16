@@ -816,7 +816,9 @@ def offered_today() -> int:
 
 
 def awaiting() -> int:
-    return _q("SELECT COUNT(*) FROM clip_items WHERE status = 'awaiting_jim'")[0][0]
+    """Clips of running campaigns that wait for Jim (an old clip of a stopped campaign does not block new ones)."""
+    return _q("SELECT COUNT(*) FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
+              "WHERE i.status = 'awaiting_jim' AND c.active = 1")[0][0]
 
 
 def offer_clips() -> None:
