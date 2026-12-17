@@ -317,7 +317,8 @@ def upload_clip_public(path: Path, title: str, description: str, tags: list[str]
     from googleapiclient.http import MediaFileUpload
     yt = build("youtube", "v3", credentials=_creds(config.YOUTUBE_CLIPS_TOKEN_FILE))
     body = {"snippet": {"title": title[:100], "description": description[:5000], "tags": tags[:30], "categoryId": "24"},
-            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False}}
+            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False,
+                       "containsSyntheticMedia": False}}  # real stream footage: no AI label (Jim, 17 Dec)
     req = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(path), resumable=True))
     resp = None
     try:
