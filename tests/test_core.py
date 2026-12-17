@@ -863,7 +863,11 @@ def test_herknip_recuts_waiting_clips_without_a_new_pick(monkeypatch):
     monkeypatch.setattr(clipping.telegram, "send", lambda *a, **k: None)
     monkeypatch.setattr(clipping.telegram, "edit", lambda *a, **k: True)
     rendered = []
-    monkeypatch.setattr(clipping, "render_and_send", lambda item: rendered.append(dict(item)))
+    def fake_render(item):
+        rendered.append(dict(item))
+        clipping._x("UPDATE clip_items SET status = 'awaiting_jim', rendered_at = datetime('now') WHERE id = ?", (item["id"],))
+        clipping.card_set(item["id"], msg=7)
+    monkeypatch.setattr(clipping, "render_and_send", fake_render)
     monkeypatch.setattr(clipping.llm, "ask_json", lambda *a, **k: [{"id": -1}])
     clipping.add_campaign(" https://contentrewards.com/h https://example.com/h.mp4 1 Herknip")
     cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
@@ -882,8 +886,39 @@ def test_herknip_recuts_waiting_clips_without_a_new_pick(monkeypatch):
     assert new["end_s"] == 50 and 30 <= new["start_s"] < 40 and ex["punch"] == 45.0 and ex["reaction"] == "no WAY 💀"
     assert clipping._q("SELECT status FROM clip_items WHERE id = ?", (old,))[0][0] == "replaced"
     assert "Vervangen" in clipping.card_text(old) and clipping.card_buttons(old) == []
-    assert clipping.offered_today() == today - 1  # the replaced one does not count; the new one counts when rendered
+    assert clipping.offered_today() == today  # the replaced one does not count; the new one does
     assert "geen clips" in clipping.restyle()  # nothing old-style left
+    clipping.stop_campaign(str(cid))
+
+
+def test_herknip_keeps_the_old_clip_when_the_new_one_fails(monkeypatch):
+    import json
+    from ops.workflows import clipping
+    sent = []
+    monkeypatch.setattr(clipping.telegram, "send", lambda text, *a, **k: sent.append(text))
+    monkeypatch.setattr(clipping.telegram, "edit", lambda *a, **k: True)
+    monkeypatch.setattr(clipping, "render_and_send", lambda item: clipping._x(
+        "UPDATE clip_items SET status = 'failed' WHERE id = ?", (item["id"],)))
+    monkeypatch.setattr(clipping.llm, "ask_json", lambda *a, **k: [])
+    clipping.add_campaign(" https://contentrewards.com/k https://example.com/k.mp4 1 Keep")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    sid = clipping._x("INSERT INTO clip_sources(campaign_id, url, status) VALUES (?, 'x', 'picked')", (cid,))
+    folder = config.DATA / clipping.FOLDER / f"source_{sid}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "source.mp4").write_bytes(b"x")
+    (folder / "words.json").write_text(json.dumps([{"w": "w", "start": i * 0.5, "end": i * 0.5 + 0.4} for i in range(100)]))
+    old = clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, status, extras) "
+                      "VALUES (?,?,0,15,'h','t','awaiting_jim','{}')", (sid, cid))
+    assert f"Clip {old} lukte niet" in clipping.restyle()
+    assert clipping._q("SELECT status FROM clip_items WHERE id = ?", (old,))[0][0] == "awaiting_jim"
+    # a clip lost by the old /herknip (replaced, new one failed) comes back
+    lost = clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status) VALUES (?,?,0,15,'replaced')",
+                       (sid, cid))
+    gone = clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status) VALUES (?,?,0,15,'failed')",
+                       (sid, cid))
+    clipping.card_set(lost, new=gone, msg=5)
+    assert clipping.restore_lost_restyles() == 1 and any("weer klaar" in t for t in sent)
+    assert clipping._q("SELECT status FROM clip_items WHERE id = ?", (lost,))[0][0] == "awaiting_jim"
     clipping.stop_campaign(str(cid))
 
 
