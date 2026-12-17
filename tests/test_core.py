@@ -487,8 +487,8 @@ def test_api_credit_days_left_and_warning():
     assert "± 14 dagen" in apicredit.summary(st) and not apicredit.low(st)
     apicredit._save({"usd": 10.0, "at": now.strftime("%Y-%m-%d %H:%M:%S"), "warned": False})
     sent = []
-    assert apicredit.check_warn(send=sent.append) and "bijna op" in sent[0]
-    assert not apicredit.check_warn(send=sent.append) and len(sent) == 1  # maar één keer per saldo
+    assert apicredit.check_warn(send=sent.append, now=now) and "bijna op" in sent[0]  # fixed time: the test
+    assert not apicredit.check_warn(send=sent.append, now=now) and len(sent) == 1  # broke on 17 Dec 20:00 UTC  # maar één keer per saldo
     assert "opgeslagen" in apicredit.set_text(" $25,50")
     assert apicredit.saved()["usd"] == 25.5 and not apicredit.saved()["warned"]
 
