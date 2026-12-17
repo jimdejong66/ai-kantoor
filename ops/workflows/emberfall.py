@@ -1,6 +1,6 @@
 """Emberfall series (Jim, 16 Dec 2026; v2 17 Dec: the only active series, YouTube Shorts only).
 
-Schedule: Mon, Wed, Fri, Sun at 19:00 Amsterdam (EMBERFALL_DAYS). Every tick checks whether the schedule needs a
+Schedule: Mon, Wed, Fri at 19:00 Amsterdam (EMBERFALL_DAYS). Every tick checks whether the schedule needs a
 new part (fewer than EMBERFALL_AHEAD parts planned ahead and nothing waiting for Jim); then the scriptwriter
 writes the next part when it has no script yet and the render engine makes it. The finished video comes to Telegram
 as a card with its planned time; only Jim's ✅ Goedkeuren uploads it to the Emberfall YouTube channel (scheduled,
@@ -18,7 +18,7 @@ from ops.integrations import telegram
 from ops.workflows import config, db
 
 NL = ZoneInfo("Europe/Amsterdam")
-DAYS = [int(d) for d in config.EMBERFALL_DAYS.split(",")]  # Mon, Wed, Fri, Sun
+DAYS = [int(d) for d in config.EMBERFALL_DAYS.split(",")]  # Mon, Wed, Fri
 STATE = config.DATA / "emberfall" / "series.json"
 MANUAL = {1: "2026-12-16T20:30:00Z"}  # Part 1: Jim uploaded it himself on 16 Dec
 TAGS = ["emberfall", "dragon", "animation", "animated series", "fantasy", "story", "shorts"]

@@ -113,7 +113,7 @@ def test_emberfall_part_card_schedule_youtube_only():
     wed_night = dt.datetime(2026, 12, 16, 21, 30, tzinfo=dt.timezone.utc)
     assert emberfall.next_slot(st, wed_night) == "2026-12-18T18:00:00Z"  # Friday 19:00 Amsterdam
     sat = dt.datetime(2026, 12, 19, 9, 0, tzinfo=dt.timezone.utc)
-    assert emberfall.next_slot(st, sat) == "2026-12-20T18:00:00Z"  # Sunday is a schedule day now
+    assert emberfall.next_slot(st, sat) == "2026-12-21T18:00:00Z"  # Mon/Wed/Fri: Sunday skipped (Jim 17 Dec)
     video = config.DATA / "ef_test.mp4"
     video.write_bytes(b"x")
     emberfall.offer(2, video, 0.7)

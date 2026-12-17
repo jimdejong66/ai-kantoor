@@ -11,7 +11,7 @@ import time
 from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db, pinned
 
-HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (YouTube Shorts, ma/wo/vr/zo 19:00):\n"
+HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (YouTube Shorts, ma/wo/vr 19:00):\n"
         "/emberfall <nr> – een deel nu (opnieuw) maken; je krijgt het hier met ✅ Goedkeuren / ❌ Afkeuren\n"
         "/test_emberfall_dry [nr] – gratis proefrun: script + kostenberekening, zonder beelden of stem "
         "(/test_emberfall_dry <nr> nieuw = script opnieuw laten schrijven)\n"

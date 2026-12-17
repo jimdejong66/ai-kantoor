@@ -172,7 +172,7 @@ YOUTUBE_EMBERFALL_TOKEN_FILE = os.environ.get("YOUTUBE_EMBERFALL_TOKEN_FILE",
 TIKTOK_EMBERFALL_TOKEN_FILE = os.environ.get("TIKTOK_EMBERFALL_TOKEN_FILE",
                                              str(ROOT / "secrets" / "tiktok_emberfall_token.json"))
 EMBERFALL_HOUR_NL = int(os.environ.get("EMBERFALL_HOUR_NL", "19"))  # shorts live at 19:00 Amsterdam = US midday
-EMBERFALL_DAYS = os.environ.get("EMBERFALL_DAYS", "0,2,4,6")  # Mon, Wed, Fri, Sun (Jim 16 Dec: 4 parts a week)
+EMBERFALL_DAYS = os.environ.get("EMBERFALL_DAYS", "0,2,4")  # Mon, Wed, Fri (Jim 17 Dec: 3 parts a week fit the €25 cap)
 EMBERFALL_MONTHLY_CAP_EUR = float(os.environ.get("EMBERFALL_MONTHLY_CAP_EUR", "25"))  # Claude + fal.ai per budget month
 EMBERFALL_AHEAD = int(os.environ.get("EMBERFALL_AHEAD", "2"))  # parts scheduled ahead before the next one is made
 # Image-to-video for the hook, the cliffhanger and at most one action scene (Kling 2.6 Pro: $0.07/s, 5 s = $0.35).

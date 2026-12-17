@@ -1,7 +1,7 @@
 # Runbook: hoe je het kantoor gebruikt
 
 ## Sinds 16-17 dec 2026: alleen Emberfall (YouTube Shorts)
-- **Wat draait:** Emberfall, ma/wo/vr/zo 19:00 NL. De server schrijft en maakt zelf het volgende deel als er minder
+- **Wat draait:** Emberfall, ma/wo/vr 19:00 NL. De server schrijft en maakt zelf het volgende deel als er minder
   dan 2 ingepland staan en er niets op jou wacht. Je krijgt het in Telegram met **✅ Goedkeuren** (dan pas naar
   YouTube Shorts, ingepland) of **❌ Afkeuren** (het schema wacht tot dat deel goed is).
 - **Beeld:** alle scènes eerst als stilstaand beeld; alleen de hook, de cliffhanger en max. 1 actiescène worden
