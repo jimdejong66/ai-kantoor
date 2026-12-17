@@ -6,8 +6,8 @@
   for the whole clip;
 - now and then a sound label such as *RECEIVES A CALL* (chosen by the clip-scout, true to the transcript);
 - the campaign's call-to-action in the last 4 seconds;
-- our own touch (Jim, 17 Dec: TikTok favours clips that add something): a slight zoom that trims overlays and
-  logos at the edges, a punch-zoom on the punchline and our own short reaction line popping up there."""
+- our own touch (Jim, 17 Dec: TikTok favours clips that add something): a gentle punch-zoom on the punchline
+  and our own short reaction line popping up there."""
 import re
 import textwrap
 from pathlib import Path
@@ -23,8 +23,8 @@ BOX_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 EMOJI_FONT = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"  # package fonts-noto-color-emoji
 HOOK_TOP = 200     # top of the hook box (whole clip)
 CTA_BOTTOM = 250   # distance from the bottom of the call-to-action box (last 4 s)
-EDGE_ZOOM = 1.08   # always a little closer: trims stream overlays, tickers and logos at the edges
-PUNCH_ZOOM = 1.3   # sudden zoom on the punchline (classic clip edit)
+EDGE_ZOOM = 1.0    # Jim 17 Dec: no extra zoom (1.08 + 1.3 was too much on top of the 9:16 crop)
+PUNCH_ZOOM = 1.15  # gentle zoom on the punchline (Jim 17 Dec: 1.3 was too much)
 PUNCH_S = 2.5      # how long the punch-zoom and the reaction line stay
 PUNCH_FACE_Y = 0.35  # zoom towards the upper middle, where faces usually are
 REACTION_TOP = 760  # our reaction box sits in the middle, clear of hook, captions and call-to-action
