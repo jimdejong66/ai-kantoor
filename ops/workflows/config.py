@@ -31,7 +31,13 @@ MOB_ACTIVE_FLAG = DATA / "mob_active"  # Jim 16 Dec 2026: Made or Broke paused f
 MOB_ENABLED = os.environ.get("MOB_ENABLED", "0") == "1"            # Made or Broke (long-form + shorts)
 CLIPPING_ENABLED = os.environ.get("CLIPPING_ENABLED", "0") == "1"  # Clip Drop Daily (clip factory, stream downloads)
 SOCIAL_ENABLED = os.environ.get("SOCIAL_ENABLED", "0") == "1"      # TikTok + Meta/Instagram APIs (also for Emberfall)
+CLIPPING_FLAG = DATA / "clipping_on"  # Jim 17 Dec: Clip Drop Daily stays as a backup; /clipdrop aan creates this file
 UPDATE_REQUEST_FLAG = DATA / "update_requested"  # /update_server + Bevestigen -> the server updates itself once
+
+
+def clipping_on() -> bool:
+    """Clip Drop Daily (backup since 17 Dec): off unless CLIPPING_ENABLED=1 or Jim sent /clipdrop aan."""
+    return CLIPPING_ENABLED or CLIPPING_FLAG.exists()
 
 
 def mob_paused() -> bool:

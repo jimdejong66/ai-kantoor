@@ -138,8 +138,8 @@ def take_lock():
 
 
 def clips() -> None:
-    if not config.CLIPPING_ENABLED:  # Jim, 16 Dec 2026: Clip Drop Daily moved off this server
-        print("Clip-afdeling staat uit (CLIPPING_ENABLED=0); niets gedaan.")
+    if not config.clipping_on():  # Jim, 16-17 Dec 2026: Clip Drop Daily off, kept as a backup (/clipdrop aan)
+        print("Clip-afdeling staat uit (/clipdrop aan in Telegram); niets gedaan.")
         return
     from ops.workflows import clipping
     lock = take_lock()
@@ -227,6 +227,13 @@ def after_tick() -> None:
     except Exception as e:
         traceback.print_exc()
         print("Emberfall-stap mislukt:", e)
+    if config.clipping_on():  # backup branch (/clipdrop aan): its own timer is gone, so it runs with the tick
+        try:
+            from ops.workflows import clipping
+            clipping.run()
+        except Exception as e:
+            db.event("clip-editor", f"fout: {type(e).__name__}: {str(e)[:150]}")
+            traceback.print_exc()
     if config.MOB_ENABLED:
         try:
             wf5_gate3.retry_pending_shorts()

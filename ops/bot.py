@@ -18,6 +18,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "/karakter <naam> – stuur een foto met dit bijschrift als vast referentieplaatje "
         "(rook, cinder, aldric, tomas, warden, elowen)\n"
         "/koppelemberfall – Emberfall-kanaal koppelen\n\n"
+        "📎 Clip Drop Daily (reserve, staat uit): /clipdrop aan – weer aanzetten; /clipdrop uit – stoppen\n\n"
         "Algemeen:\n/kantoor – dashboard\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/nu – volgende stap direct starten (niet wachten op het halfuur)\n"
         "/update_server – nieuwste versie van GitHub installeren (na jouw Bevestigen)\n"
@@ -54,8 +55,8 @@ def switched_off(text: str) -> str | None:
     cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
     if not config.MOB_ENABLED and cmd in MOB_COMMANDS:
         return "⏹️ Made or Broke staat uit (sinds 16 dec draait alleen Emberfall). Dit commando doet niets meer."
-    if not config.CLIPPING_ENABLED and cmd in CLIP_COMMANDS:
-        return "⏹️ De clip-afdeling staat uit op deze server (sinds 16 dec). Dit commando doet niets meer."
+    if not config.clipping_on() and cmd in CLIP_COMMANDS:
+        return ("⏹️ Clip Drop Daily staat uit (sinds 16 dec, als reserve bewaard). Weer aanzetten: /clipdrop aan.")
     if not config.SOCIAL_ENABLED and cmd in SOCIAL_COMMANDS:
         return "⏹️ TikTok en Instagram staan uit (sinds 16 dec gaat Emberfall alleen naar YouTube Shorts)."
     return None
@@ -338,6 +339,23 @@ def save_character(msg: dict) -> str:
             "voor elke scène met dit personage. (Al gemaakte beelden blijven zoals ze zijn.)")
 
 
+def clipdrop_switch(rest: str) -> str:
+    """/clipdrop aan|uit: Clip Drop Daily as a backup (Jim, 17 Dec). Clips then go to YouTube by themselves; TikTok and
+    Instagram stay off (SOCIAL_ENABLED), so those Jim posts himself."""
+    word = rest.strip().lower()
+    if word == "aan":
+        config.CLIPPING_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        config.CLIPPING_FLAG.touch()
+        return ("▶️ Clip Drop Daily staat weer aan. Elk half uur kijkt de server of er clips gemaakt kunnen worden "
+                "(zelfde campagnes, max €5 per maand). Clips gaan na jouw 🚀 naar YouTube; TikTok en Instagram plaats "
+                "je zelf. /clipdrop uit om weer te stoppen.")
+    if word == "uit":
+        config.CLIPPING_FLAG.unlink(missing_ok=True)
+        return "⏹️ Clip Drop Daily staat uit (bewaard als reserve). /clipdrop aan om hem weer aan te zetten."
+    return (f"Clip Drop Daily staat nu {'AAN' if config.clipping_on() else 'UIT'}. "
+            "Stuur /clipdrop aan of /clipdrop uit.")
+
+
 def update_question() -> str:
     """/update_server: what is new on GitHub (main) compared with what runs here."""
     import subprocess
@@ -375,7 +393,7 @@ def handle(update: dict) -> None:
             telegram.answer_callback(q["id"], "Oké")
             telegram.send(confirm_update() if decision == "ok" else "Geen update. Alles blijft zoals het is.")
             return
-        off = ((kind in ("th", "g3") and not config.MOB_ENABLED) or (kind == "cl" and not config.CLIPPING_ENABLED))
+        off = ((kind in ("th", "g3") and not config.MOB_ENABLED) or (kind == "cl" and not config.clipping_on()))
         if off:
             telegram.answer_callback(q["id"], "Dit onderdeel staat uit (sinds 16 dec).")
             return
@@ -436,7 +454,7 @@ def handle(update: dict) -> None:
             and (msg.get("caption") or "").strip().lower().startswith("/karakter"):
         telegram.send(save_character(msg))
         return
-    if doc and not config.CLIPPING_ENABLED and ("cookies" in ((msg.get("caption") or "") + (doc.get("file_name") or "")).lower()):
+    if doc and not config.clipping_on() and ("cookies" in ((msg.get("caption") or "") + (doc.get("file_name") or "")).lower()):
         telegram.send("⏹️ De clip-afdeling staat uit; cookies zijn niet meer nodig.")
         return
     if doc and "ytcookies" in ((update["message"].get("caption") or "") + (doc.get("file_name") or "")).lower() \
@@ -457,6 +475,8 @@ def handle(update: dict) -> None:
         telegram.send(update_question(), buttons=[[("✅ Bevestigen", "up:ok:"), ("Annuleren", "up:no:")]])
     elif text.startswith("/test_emberfall_dry"):
         telegram.send(start_dry_run(text[len("/test_emberfall_dry"):]))
+    elif text.startswith("/clipdrop"):
+        telegram.send(clipdrop_switch(text[len("/clipdrop"):]))
     elif text.startswith("/karakter"):
         telegram.send("Stuur een foto (of afbeeldingsbestand) met als bijschrift /karakter <naam>, bijvoorbeeld "
                       "/karakter cinder. Namen: " + ", ".join(CHARACTER_NAMES) + ".")

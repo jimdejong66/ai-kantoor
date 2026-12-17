@@ -79,6 +79,15 @@ def test_mob_switched_off_starts_no_new_video_and_commands_say_so():
     assert "Made or Broke" in sent[0] and "clip" in sent[1] and "TikTok" in sent[2] and "TikTok" in sent[4]
 
 
+def test_clipdrop_backup_switch():
+    config.TELEGRAM_OWNER_CHAT_ID = "42"
+    config.CLIPPING_FLAG.unlink(missing_ok=True)
+    assert not config.clipping_on() and bot.switched_off("/clips")
+    assert "aan" in bot.clipdrop_switch(" aan").lower() and config.clipping_on() and not bot.switched_off("/clips")
+    bot.clipdrop_switch(" uit")
+    assert not config.clipping_on()
+
+
 def test_tiktok_and_meta_cannot_reach_the_network():
     from ops.integrations import instagram, switched_off, tiktok
     for mod in (tiktok, instagram):
