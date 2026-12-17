@@ -19,7 +19,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "(rook, cinder, aldric, tomas, warden, elowen)\n"
         "/koppelemberfall – Emberfall-kanaal koppelen\n\n"
         "📎 Clip Drop Daily (clips naar YouTube; TikTok zelf plaatsen): /clipdrop uit – stoppen; /clipdrop aan – weer aan\n"
-        "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n\n"
+        "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n"
+        "/herknip – wachtende clips opnieuw knippen in de nieuwe stijl (max 20 s, inzoom, eigen reactiezin)\n\n"
         "Algemeen:\n/kantoor – dashboard\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/nu – volgende stap direct starten (niet wachten op het halfuur)\n"
         "/update_server – nu meteen de nieuwste versie installeren (na jouw Bevestigen)\n"
@@ -48,7 +49,7 @@ OLD_HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest me
 # Commands of switched-off branches (Jim, 16 Dec 2026): answered with one line, nothing runs, nothing costs money.
 MOB_COMMANDS = ("/thumbs", "/overmaken", "/pauze", "/hervat", "/nieuweshorts", "/opnieuw", "/inkomsten", "/lessen")
 CLIP_COMMANDS = ("/campagne", "/cta", "/regels", "/volg", "/bron", "/plaatsalles", "/clipbeeld", "/clipsdoor",
-                 "/clipstijl", "/clips", "/koppelclips", "/weergaven", "/ytcookies")
+                 "/clipstijl", "/clips", "/koppelclips", "/weergaven", "/ytcookies", "/herknip")
 SOCIAL_COMMANDS = ("/insta", "/koppelinsta", "/tiktokapp", "/koppeltiktok", "/tiktok")
 
 
@@ -571,6 +572,13 @@ def handle(update: dict) -> None:
     elif text.startswith("/bron"):
         from ops.workflows import clipping
         telegram.send(clipping.add_source(text[len("/bron"):]))
+    elif text.startswith("/herknip"):
+        import subprocess
+        import sys
+        subprocess.Popen([sys.executable, "-m", "ops.run", "restyle"], cwd=config.ROOT, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        telegram.send("♻️ Ik knip de wachtende clips opnieuw: max 20 s, inzoom op de grap en een eigen reactiezin. "
+                      "Over een paar minuten krijg je de nieuwe versies; de oude kaartjes krijgen een streep.")
     elif text.startswith("/plaatsalles"):
         telegram.send(post_all_clips())
     elif text.startswith("/clipbeeld"):

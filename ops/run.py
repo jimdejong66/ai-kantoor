@@ -16,6 +16,7 @@ Order per video: topic_selected -> script_final -> assets_done -> rendered -> aw
 """
 import datetime as dt
 import sys
+import time
 import traceback
 
 from ops.integrations import telegram
@@ -135,6 +136,25 @@ def take_lock():
         print("Er loopt al een stap; niets gedaan.")
         return None
     return lock
+
+
+def restyle() -> None:
+    """/herknip: waiting clips again in the new style (waits for a running clip round to finish)."""
+    from ops.integrations import telegram
+    from ops.workflows import clipping
+    for _ in range(60):
+        lock = take_lock()
+        if lock:
+            break
+        time.sleep(30)
+    else:
+        telegram.send("⚠️ /herknip: het team was te lang bezig; probeer het over een half uur nog eens.")
+        return
+    try:
+        telegram.send(clipping.restyle())
+    except Exception as e:
+        telegram.send(f"⚠️ /herknip mislukt: {type(e).__name__}: {str(e)[:150]}")
+        traceback.print_exc()
 
 
 def clips() -> None:
@@ -371,6 +391,8 @@ def main() -> None:
         print(retry())
     elif cmd == "clips":
         clips()
+    elif cmd == "restyle":
+        restyle()
     elif cmd == "demo":
         demo()
     else:
