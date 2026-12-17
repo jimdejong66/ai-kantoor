@@ -610,7 +610,7 @@ def card_text(item_id: int) -> str:
             lines.append(f"⚠️ {esc(c['note'])}")
         lines.append(f"🕖 Beste moment om te plaatsen: {config.CLIP_BEST_TIME} (VK-avond, VS-middag)")
         lines.append(f"Plaatsen op het clipkanaal? (${it['cpm_usd']:.2f} per 1000 views)")
-        return "\n".join(lines)
+        return _with_paste(lines, item_id)
     if st == "skipped":
         return f"{head}\n<s>{title}</s>\n❌ Overgeslagen"
     if st == "replaced":
@@ -628,6 +628,8 @@ def card_text(item_id: int) -> str:
         lines.append("⏳ TikTok: wordt verwerkt (ik kijk elke 20 min en werk dit bij)")
     elif tt.get("s") == "err":
         lines.append(f"⚠️ TikTok: {esc(tt.get('t', ''))[:90]} · stuur /tiktok opnieuw {item_id}")
+    elif not linked("tiktok"):
+        lines.append("⬜ TikTok: video bewaren, zelf uploaden en de tekst hieronder plakken")
     if ig.get("s") == "ok":
         lines.append(f'✅ <a href="{esc(ig["url"])}">Instagram</a>' + (" · story staat erop" if ig.get("story") else ""))
     elif ig.get("s") == "busy":
@@ -647,13 +649,34 @@ def card_text(item_id: int) -> str:
                      "druk daarna op ✅ Ingediend")
     if c.get("note"):
         lines.append(f"⚠️ {esc(c['note'])}")
-    if linked("tiktok") or linked("instagram"):
-        paste = social_caption(item_id, "tiktok")
-        room = 1010 - _visible("\n".join(lines)) - 40  # a video caption holds 1024 visible characters
-        if len(paste) > room:
-            paste = paste[:max(0, room - 1)].rstrip() + "…"
-        lines.append(f"<blockquote expandable>📋 Plaktekst TikTok + Instagram:\n{esc(paste)}</blockquote>")
+    return _with_paste(lines, item_id)
+
+
+def _with_paste(lines: list[str], item_id: int) -> str:
+    """Always add the paste text: Jim posts TikTok and Instagram himself (no API since 17 Dec), so he needs it on
+    every card. A video caption holds 1024 visible characters; when it does not fit, /plaktekst <nr> sends it whole."""
+    from ops.integrations.telegram import esc
+    paste = social_caption(item_id, "tiktok")
+    room = 1010 - _visible("\n".join(lines)) - 40
+    if len(paste) > room:
+        paste = paste[:max(0, room - 25)].rstrip() + f"… (/plaktekst {item_id})"
+    lines.append(f"<blockquote expandable>📋 Plaktekst TikTok + Instagram:\n{esc(paste)}</blockquote>")
     return "\n".join(lines)
+
+
+def paste_text(text: str = "") -> str:
+    """/plaktekst [nr]: the TikTok text as its own message (easy to copy). Without nr: every clip of the last 2 days."""
+    nrs = [int(n) for n in re.findall(r"\d+", text or "")]
+    if not nrs:
+        nrs = [r[0] for r in _q("SELECT id FROM clip_items WHERE status IN ('awaiting_jim', 'posted', 'submitted') "
+                                "AND rendered_at >= datetime('now', '-2 days') ORDER BY id")]
+    if not nrs:
+        return "Er zijn geen clips van de laatste 2 dagen."
+    out = []
+    for n in nrs[-6:]:
+        if _q("SELECT 1 FROM clip_items WHERE id = ?", (n,)):
+            out.append(f"📋 Clip {n}:\n{social_caption(n, 'tiktok')}")
+    return "\n\n— — —\n\n".join(out) or "Die clip ken ik niet."
 
 
 STORY_LINKS = {"stream house": "https://www.cwenetwork.com/buy?campaign=motionclipping"}

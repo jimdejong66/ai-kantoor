@@ -885,3 +885,19 @@ def test_herknip_recuts_waiting_clips_without_a_new_pick(monkeypatch):
     assert clipping.offered_today() == today - 1  # the replaced one does not count; the new one counts when rendered
     assert "geen clips" in clipping.restyle()  # nothing old-style left
     clipping.stop_campaign(str(cid))
+
+
+def test_paste_text_always_on_card_without_tiktok_link(monkeypatch):
+    from ops.workflows import clipping
+    monkeypatch.setattr(clipping, "linked", lambda service: False)
+    clipping.add_campaign(" https://contentrewards.com/p https://example.com/p.mp4 1 Paste")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    sid = clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
+    iid = clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, tags, status, "
+                      "rendered_at) VALUES (?,?,0,15,'h','Lacy loses it','lacy','awaiting_jim',datetime('now'))", (sid, cid))
+    assert "Plaktekst" in clipping.card_text(iid) and "#Clipdropdaily" in clipping.card_text(iid)
+    clipping._x("UPDATE clip_items SET status = 'posted', youtube_id = 'y' WHERE id = ?", (iid,))
+    t = clipping.card_text(iid)
+    assert "Plaktekst" in t and "zelf uploaden" in t and clipping._visible(t) <= 1024
+    assert "Lacy loses it" in clipping.paste_text(str(iid)) and f"Clip {iid}" in clipping.paste_text("")
+    clipping.stop_campaign(str(cid))
