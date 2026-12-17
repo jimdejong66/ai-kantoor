@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# Server update ON REQUEST ONLY (Jim, 16 Dec 2026: no more automatic update every 10 minutes).
-# Jim sends /update_server in Telegram and taps "Bevestigen"; the bot writes data/update_requested. The systemd
-# path unit ai-kantoor-update.path sees that file and starts this script once, as root. It then:
-#   1. waits while a production step is running (never swaps code mid-montage; at most 90 minutes),
-#   2. tests the new version in a separate copy (no costs: mock mode),
-#   3. only if the tests pass: updates, installs new packages/requirements/systemd units, restarts the bot,
-#      and tells Jim in Telegram. A failing version is never installed (Jim gets a message).
-# One-time switch-over: the first run of this script (started by the old 10-minute timer) turns that timer off and
-# the request watcher on. After that nothing on the server updates by itself.
+# Server update from GitHub main (only if the tests pass). Two triggers (Jim, 17 Dec 2026):
+#   - automatic: ai-kantoor-update.timer every 10 minutes, unless Jim sent /autoupdate uit (data/autoupdate_off);
+#   - on request: /update_server + Bevestigen writes data/update_requested; ai-kantoor-update.path starts this script.
+# It never swaps code while a production step runs, tests the new version in a separate copy (mock mode, no costs),
+# and only then updates, installs new packages/requirements/systemd units, restarts the bot and tells Jim.
 set -uo pipefail
 APP=/home/aikantoor/ai-kantoor
 U="sudo -u aikantoor"
@@ -15,37 +11,40 @@ REQ="$APP/data/update_requested"
 cd "$APP" || exit 0
 notify() { $U env -C "$APP" "$APP/.venv/bin/python" -c "import sys; from ops.integrations import telegram; telegram.send(sys.argv[1])" "$1" || true; }
 
-# --- one-time switch-over from the old automatic updater (safe to repeat) ---
-if [ ! -f /etc/systemd/system/ai-kantoor-update.path ] || systemctl is-enabled --quiet ai-kantoor-update.timer 2>/dev/null; then
-  cp deploy/systemd/ai-kantoor-update.path deploy/systemd/ai-kantoor-update.service /etc/systemd/system/
-  systemctl disable --now ai-kantoor-update.timer >/dev/null 2>&1
-  rm -f /etc/systemd/system/ai-kantoor-update.timer
+# --- make sure both triggers are installed: the 10-minute timer (automatic) and the request watcher (/update_server) ---
+if [ ! -f /etc/systemd/system/ai-kantoor-update.path ] || ! systemctl is-enabled --quiet ai-kantoor-update.timer 2>/dev/null; then
+  cp deploy/systemd/ai-kantoor-update.path deploy/systemd/ai-kantoor-update.service deploy/systemd/ai-kantoor-update.timer /etc/systemd/system/
   systemctl daemon-reload
-  systemctl enable --now ai-kantoor-update.path >/dev/null 2>&1
-  notify "🔒 Automatisch bijwerken staat nu UIT. De server krijgt alleen nog een nieuwe versie als jij /update_server stuurt en op Bevestigen tikt."
+  systemctl enable --now ai-kantoor-update.path ai-kantoor-update.timer >/dev/null 2>&1
 fi
 
-# --- only when Jim asked for it ---
-[ -f "$REQ" ] || exit 0
-rm -f "$REQ"   # removed first, so the path unit does not start this script again
+# --- automatic (every 10 min, unless Jim sent /autoupdate uit) or on request (/update_server + Bevestigen) ---
+MANUAL=0
+if [ -f "$REQ" ]; then
+  MANUAL=1
+  rm -f "$REQ"   # removed first, so the path unit does not start this script again
+elif [ -f "$APP/data/autoupdate_off" ]; then
+  exit 0
+fi
+say() { [ $MANUAL = 1 ] && notify "$1"; }
 
-$U git fetch -q origin main || { notify "⚠️ Bijwerken lukte niet: GitHub was niet bereikbaar. Probeer /update_server later nog eens."; exit 0; }
+$U git fetch -q origin main || { say "⚠️ Bijwerken lukte niet: GitHub was niet bereikbaar. Probeer /update_server later nog eens."; exit 0; }
 LOCAL=$($U git rev-parse HEAD)
 REMOTE=$($U git rev-parse origin/main)
 if [ "$LOCAL" = "$REMOTE" ]; then
-  notify "✅ De server draait al de nieuwste versie. Er is niets veranderd."
+  say "✅ De server draait al de nieuwste versie. Er is niets veranderd."
   exit 0
 fi
-for _ in $(seq 1 90); do   # wait (max 90 min) while a production step runs
-  busy=0
-  systemctl is-active --quiet ai-kantoor-tick.service && busy=1
-  [ -f data/tick.lock ] && ! flock -n data/tick.lock true && busy=1
-  [ $busy = 0 ] && break
-  sleep 60
-done
-if [ $busy = 1 ]; then
-  notify "⏳ Er werd al 90 minuten iets gemaakt; ik heb NIET bijgewerkt. Stuur /update_server straks nog eens."
-  exit 0
+busy() { systemctl is-active --quiet ai-kantoor-tick.service || systemctl is-active --quiet ai-kantoor-clips.service \
+         || { [ -f data/tick.lock ] && ! flock -n data/tick.lock true; }; }
+if [ $MANUAL = 0 ]; then
+  busy && exit 0   # automatic: just try again in 10 minutes
+else
+  for _ in $(seq 1 90); do busy || break; sleep 60; done   # on request: wait (max 90 min) while a step runs
+  if busy; then
+    notify "⏳ Er werd al 90 minuten iets gemaakt; ik heb NIET bijgewerkt. Stuur /update_server straks nog eens."
+    exit 0
+  fi
 fi
 
 T=$(mktemp -d /tmp/aik-update.XXXX); chown aikantoor "$T"
@@ -53,7 +52,10 @@ cleanup() { $U git -C "$APP" worktree remove --force "$T/app" >/dev/null 2>&1; r
 trap cleanup EXIT
 $U git worktree add -q --detach "$T/app" "$REMOTE" || exit 0
 if ! $U env -C "$T/app" MOCK_MODE=1 AI_KANTOOR_DATA="$T/data" "$APP/.venv/bin/python" -m tests.test_core > "$T/test.log" 2>&1; then
-  notify "⚠️ De nieuwe versie slaagt niet voor de tests. Ik heb hem NIET geïnstalleerd; alles draait door op de oude versie. (Laat Claude het oplossen.)"
+  if [ $MANUAL = 1 ] || [ "$(cat data/update_failed 2>/dev/null)" != "$REMOTE" ]; then   # automatic: tell Jim once
+    echo "$REMOTE" | $U tee data/update_failed >/dev/null
+    notify "⚠️ De nieuwe versie slaagt niet voor de tests. Ik heb hem NIET geïnstalleerd; alles draait door op de oude versie. (Laat Claude het oplossen.)"
+  fi
   exit 0
 fi
 
@@ -70,6 +72,7 @@ if echo "$CHANGED" | grep -q '^deploy/systemd/'; then
   systemctl daemon-reload
   for t in deploy/systemd/*.timer deploy/systemd/*.path; do systemctl enable --now "$(basename "$t")" >/dev/null 2>&1; done
 fi
+rm -f data/update_failed
 systemctl restart ai-kantoor-bot
 SUBJECT=$($U git log -1 --format=%s "$REMOTE")
-notify "🔄 Server bijgewerkt en herstart: $SUBJECT"
+notify "🔄 Server $([ $MANUAL = 1 ] && echo bijgewerkt || echo 'automatisch bijgewerkt'): $SUBJECT"

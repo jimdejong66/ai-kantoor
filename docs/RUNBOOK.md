@@ -10,8 +10,8 @@
 - **Proefrun:** `/test_emberfall_dry [nr]` = script + kostenberekening, zonder fal.ai en ElevenLabs.
 - **Uit:** Made or Broke, de clip-afdeling, TikTok en Instagram/Meta (config: `MOB_ENABLED`, `CLIPPING_ENABLED`,
   `SOCIAL_ENABLED`; de code staat er nog, maar doet niets en kost niets).
-- **Server bijwerken:** niet meer automatisch. Stuur `/update_server`, lees wat er nieuw is en tik **Bevestigen**.
-  De server test de nieuwe versie eerst en installeert alleen als de test slaagt.
+- **Server bijwerken:** automatisch elke 10 minuten als de tests slagen (Jim, 17 dec). `/autoupdate uit` zet dat
+  stil; `/update_server` + **Bevestigen** installeert meteen.
 
 
 ## Wat Jim dagelijks doet
