@@ -563,8 +563,8 @@ const P = D.pipeline || {stages: [], failed: [], stock: 0};
 const EF = D.emberfall;
 $('emberfall').innerHTML = !EF ? '<p class="empty">Nog geen gegevens.</p>' :
   `<ul class="feed">${EF.parts.map(p => `<li><b>Part ${p.n}</b> · ${esc(p.title)}<br><small>${esc(p.state)}</small></li>`).join('')}</ul>
-   <p class="note">YouTube ${EF.youtube ? 'gekoppeld ✓' : 'niet gekoppeld (/koppelemberfall)'} · TikTok ${EF.tiktok ? 'gekoppeld ✓' : 'niet gekoppeld (/koppeltiktok emberfall)'}<br>
-   Ritme: ${esc(EF.days.join(', '))} om ${EF.hour}:00. Nieuw deel: /emberfall &lt;nr&gt; in Telegram.</p>`;
+   <p class="note">YouTube Shorts ${EF.youtube ? 'gekoppeld ✓' : 'niet gekoppeld (/koppelemberfall)'} · TikTok: je krijgt elk deel in Telegram om zelf te plaatsen<br>
+   Ritme: ${esc(EF.days.join(', '))} om ${EF.hour}:00; delen worden vanzelf gemaakt en wachten op jouw ✅. Proefrun: /test_emberfall_dry.</p>`;
 const Y = (D.growth || {}).ypp;
 const waitN = D.waiting.length + (K.waiting || 0);
 const last7 = hasDaily && G.last7 != null ? G.last7 : null;
@@ -579,7 +579,7 @@ $('pipe').innerHTML = `<div class="pipe">${P.stages.map((st, i) => (i ? '<span c
   `<div class="stg${st.jim ? ' jim' : ''}${st.titles.length ? ' has' : ' zero'}" title="${esc(st.titles.join('\n'))}"><div class="n">${st.titles.length}</div><div class="l">${esc(st.name)}</div>
    <div class="ds">${'<span></span>'.repeat(Math.min(st.titles.length, 8))}</div>
    ${st.name === 'Online' ? '' : `<ul>${st.titles.slice(0, 2).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`}</div>`).join('')}</div>
-  ${P.paused ? '<p class="note" style="color:var(--warm)">⏸ Made or Broke staat op pauze tijdens de Emberfall-test: geen nieuwe video\'s (wat al loopt of ingepland staat, gaat door). /hervat in Telegram om weer te starten.</p>' : ''}
+  ${P.paused ? '<p class="note" style="color:var(--warm)">⏹ Made or Broke en de clip-afdeling staan uit (16 dec): alleen Emberfall draait.</p>' : ''}
   <p class="note">Oranje = wacht op jou (via Telegram). Elk bolletje is één video.${P.failed.length ? ` · <span style="color:var(--warm)">${P.failed.length} vastgelopen</span> (/opnieuw in Telegram)` : ''}</p>`;
 
 const fmtEta = e => e === 'gehaald' ? 'gehaald ✓' : e ? new Date(e + 'T12:00:00Z').toLocaleDateString('nl-NL', {day: 'numeric', month: 'short', year: 'numeric'}) : 'nog geen tempo';

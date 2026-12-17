@@ -517,8 +517,14 @@ def post_social(item_id: int, send=None, on_change=None) -> str:
     from ops.integrations import tiktok
     rows = _q("SELECT path, whop_url FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
               "WHERE i.id = ? AND i.status IN ('posted', 'submitted')", (item_id,))
-    if not rows or not (linked("instagram") or linked("tiktok")):
+    if not rows:
         return ""
+    if not (linked("instagram") or linked("tiktok")):
+        if config.SOCIAL_ENABLED:
+            return ""
+        # Jim 17 Dec: the TikTok/Meta connection is off; Jim posts the clip himself with this text.
+        return ("🎵 TikTok (zelf plaatsen): bewaar de video uit dit bericht, open TikTok → + → kies de video en plak:\n"
+                + social_caption(item_id, "tiktok"))
     changed = on_change or (lambda: None)
     path, caption, lines = Path(rows[0]["path"]), social_caption(item_id, "tiktok"), []
     if linked("tiktok"):

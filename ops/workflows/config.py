@@ -26,9 +26,24 @@ STOP_FLAG = DATA / "STOP"  # created by /stop in Telegram; every workflow checks
 MOB_ACTIVE_FLAG = DATA / "mob_active"  # Jim 16 Dec 2026: Made or Broke paused for the Emberfall test; /hervat creates it
 
 
+# Jim, 16 Dec 2026 (Emberfall v2): the system does ONE thing, Emberfall on YouTube Shorts. The old branches stay in
+# the code but are switched off here: no timers, no Telegram commands, no API calls, no costs. "1" turns one back on.
+MOB_ENABLED = os.environ.get("MOB_ENABLED", "0") == "1"            # Made or Broke (long-form + shorts)
+CLIPPING_ENABLED = os.environ.get("CLIPPING_ENABLED", "1") == "1"  # Clip Drop Daily (Jim 17 Dec: keeps running)
+SOCIAL_ENABLED = os.environ.get("SOCIAL_ENABLED", "0") == "1"      # TikTok + Meta/Instagram APIs (also for Emberfall)
+CLIPPING_OFF_FLAG = DATA / "clipping_off"  # /clipdrop uit creates it, /clipdrop aan removes it
+UPDATE_REQUEST_FLAG = DATA / "update_requested"  # /update_server + Bevestigen -> the server updates itself once
+
+
+def clipping_on() -> bool:
+    """Clip Drop Daily (Jim 17 Dec: keeps running, own clip factory instead of OpusClip). /clipdrop uit|aan in
+    Telegram; CLIPPING_ENABLED=0 in .env switches it off for good. TikTok/Instagram stay off (SOCIAL_ENABLED)."""
+    return CLIPPING_ENABLED and not CLIPPING_OFF_FLAG.exists()
+
+
 def mob_paused() -> bool:
     """Made or Broke starts no new videos while paused (videos already in production finish; /pauze, /hervat)."""
-    return not MOB_ACTIVE_FLAG.exists()
+    return not MOB_ENABLED or not MOB_ACTIVE_FLAG.exists()
 
 # Mock mode: no paid calls. On automatically when a key is missing, or force with MOCK_MODE=1.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -54,6 +69,8 @@ def mock(service: str) -> bool:
             "tiktok": Path(TIKTOK_TOKEN_FILE).exists(),
             "youtube_emberfall": Path(YOUTUBE_EMBERFALL_TOKEN_FILE).exists(),
             "tiktok_emberfall": Path(TIKTOK_EMBERFALL_TOKEN_FILE).exists()}
+    if service in ("tiktok", "instagram", "tiktok_emberfall") and not SOCIAL_ENABLED:
+        return True  # switched off (Jim, 16 Dec): behave as "not linked", never call the API
     return FORCE_MOCK or not keys.get(service)
 
 
@@ -155,6 +172,12 @@ YOUTUBE_EMBERFALL_TOKEN_FILE = os.environ.get("YOUTUBE_EMBERFALL_TOKEN_FILE",
 TIKTOK_EMBERFALL_TOKEN_FILE = os.environ.get("TIKTOK_EMBERFALL_TOKEN_FILE",
                                              str(ROOT / "secrets" / "tiktok_emberfall_token.json"))
 EMBERFALL_HOUR_NL = int(os.environ.get("EMBERFALL_HOUR_NL", "19"))  # shorts live at 19:00 Amsterdam = US midday
+EMBERFALL_DAYS = os.environ.get("EMBERFALL_DAYS", "0,2,4")  # Mon, Wed, Fri (Jim 17 Dec: 3 parts a week fit the €25 cap)
+EMBERFALL_MONTHLY_CAP_EUR = float(os.environ.get("EMBERFALL_MONTHLY_CAP_EUR", "25"))  # Claude + fal.ai per budget month
+EMBERFALL_AHEAD = int(os.environ.get("EMBERFALL_AHEAD", "2"))  # parts scheduled ahead before the next one is made
+# Image-to-video for the hook, the cliffhanger and at most one action scene (Kling 2.6 Pro: $0.07/s, 5 s = $0.35).
+EMBERFALL_I2V_MODEL = os.environ.get("EMBERFALL_I2V_MODEL", "fal-ai/kling-video/v2.6/pro/image-to-video")
+EMBERFALL_I2V_USD_PER_S = float(os.environ.get("EMBERFALL_I2V_USD_PER_S", "0.07"))
 CLIP_MONTHLY_CAP_EUR = float(os.environ.get("CLIP_MONTHLY_CAP_EUR", "5"))
 CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "3"))  # clips offered to Jim per day (14 Dec evening: back to 3, saves costs)
 CLIP_PICK_MODEL = os.environ.get("CLIP_PICK_MODEL", MODEL_CHECKER)  # Haiku chooses clip moments (cheaper, Jim 14 Dec)

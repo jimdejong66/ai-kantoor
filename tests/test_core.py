@@ -50,51 +50,192 @@ def test_stop_flag_blocks_everything():
 
 
 
-def test_mob_pause_starts_no_new_video():
+def test_mob_switched_off_starts_no_new_video_and_commands_say_so():
     from ops import run
-    config.MOB_ACTIVE_FLAG.unlink(missing_ok=True)
+    config.MOB_ACTIVE_FLAG.touch()  # even with the old 'running' flag: MOB_ENABLED=0 wins
     started = []
     saved = run.in_progress, run.wf2_script.start_next_video, run.refresh_dashboard
     run.in_progress, run.refresh_dashboard = (lambda: []), (lambda: None)
     run.wf2_script.start_next_video = lambda: started.append(1)
+    sent = []
+    old_send = bot.telegram.send
+    bot.telegram.send = lambda text, **kw: sent.append(text)
+    from ops.workflows import emberfall
+    old_produce = emberfall.produce_next
+    emberfall.produce_next = lambda: "test"
     try:
         run.tick()
+        sent.clear()  # the pinned 'wacht op jou' message
+        config.TELEGRAM_OWNER_CHAT_ID = "42"
+        for cmd in ("/hervat", "/overmaken", "/tiktok", "/koppelinsta abc", "/koppeltiktok emberfall"):
+            bot.handle({"update_id": 90, "message": {"text": cmd, "chat": {"id": 42}, "from": {"id": 42}}})
     finally:
         run.in_progress, run.wf2_script.start_next_video, run.refresh_dashboard = saved
+        bot.telegram.send = old_send
+        emberfall.produce_next = old_produce
+        config.MOB_ACTIVE_FLAG.unlink(missing_ok=True)
     assert config.mob_paused() and not started
-    config.TELEGRAM_OWNER_CHAT_ID = "42"
-    bot.handle({"update_id": 90, "message": {"text": "/hervat", "chat": {"id": 42}, "from": {"id": 42}}})
-    assert not config.mob_paused()
-    bot.handle({"update_id": 91, "message": {"text": "/pauze", "chat": {"id": 42}, "from": {"id": 42}}})
-    assert config.mob_paused()
+    assert len(sent) == 5 and all(t.startswith("⏹️") for t in sent)
+    assert "Made or Broke" in sent[1] and "TikTok" in sent[2] and "TikTok" in sent[4]
 
 
-def test_emberfall_part_card_schedule_and_tiktok():
+def test_clipdrop_on_by_default_and_switchable():
+    config.CLIPPING_OFF_FLAG.unlink(missing_ok=True)
+    assert config.clipping_on() and not bot.switched_off("/clips")
+    bot.clipdrop_switch(" uit")
+    assert not config.clipping_on() and bot.switched_off("/clips")
+    assert "aan" in bot.clipdrop_switch(" aan").lower() and config.clipping_on()
+
+
+def test_tiktok_and_meta_cannot_reach_the_network():
+    from ops.integrations import instagram, switched_off, tiktok
+    for mod in (tiktok, instagram):
+        try:
+            mod.requests.post("https://example.com")
+            raise AssertionError("network call was not blocked")
+        except switched_off.SocialOff:
+            pass
+    assert config.mock("tiktok") and config.mock("instagram") and config.mock("tiktok_emberfall")
+
+
+def _budget_room():
+    """Tests add costs to one shared database; give the Emberfall tests room under the monthly stop."""
+    saved = config.MONTHLY_HARD_STOP_EUR, config.MONTHLY_BUDGET_EUR
+    config.MONTHLY_HARD_STOP_EUR = config.MONTHLY_BUDGET_EUR = 10_000
+    return saved
+
+
+def test_emberfall_part_card_schedule_youtube_only():
     import datetime as dt
     from ops.workflows import emberfall
     config.TELEGRAM_OWNER_CHAT_ID = "42"
     st = {"parts": {}}
     wed_night = dt.datetime(2026, 12, 16, 21, 30, tzinfo=dt.timezone.utc)
     assert emberfall.next_slot(st, wed_night) == "2026-12-18T18:00:00Z"  # Friday 19:00 Amsterdam
+    sat = dt.datetime(2026, 12, 19, 9, 0, tzinfo=dt.timezone.utc)
+    assert emberfall.next_slot(st, sat) == "2026-12-21T18:00:00Z"  # Mon/Wed/Fri: Sunday skipped (Jim 17 Dec)
     video = config.DATA / "ef_test.mp4"
     video.write_bytes(b"x")
     emberfall.offer(2, video, 0.7)
     assert emberfall.load()["parts"]["2"]["status"] == "waiting"
+    bot.handle({"update_id": 95, "callback_query": {"id": "x", "from": {"id": 7}, "data": "ef:ok:2"}})
+    assert emberfall.load()["parts"]["2"]["status"] == "waiting"  # only Jim
     bot.handle({"update_id": 95, "callback_query": {"id": "x", "from": {"id": 42}, "data": "ef:ok:2"}})
     part = emberfall.load()["parts"]["2"]
-    assert part["status"] == "scheduled" and part["youtube_id"].startswith("MOCKEF_")
-    emberfall.due(dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc))
-    assert emberfall.load()["parts"]["2"]["tiktok"] in ("inbox", "zelf")
+    assert part["status"] == "scheduled" and part["youtube_id"].startswith("MOCKEF_") and "tiktok" not in part
+    sent = []
+    old_video = emberfall.telegram.send_video
+    emberfall.telegram.send_video = lambda path, caption="", **kw: sent.append(caption)
+    try:
+        emberfall.due(dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc))
+        emberfall.due(dt.datetime(2030, 1, 2, tzinfo=dt.timezone.utc))  # only once
+    finally:
+        emberfall.telegram.send_video = old_video
+    assert emberfall.load()["parts"]["2"]["status"] == "online"
+    assert len(sent) == 1 and "TikTok" in sent[0] and "#emberfall" in sent[0]
     assert any(r["state"].startswith("online") for r in emberfall.overview()["parts"])
+
+
+def test_emberfall_hybrid_shots_move_only_hook_cliffhanger_and_one_action():
+    from ops.experiments import emberfall_story as story
+    for n in (1, 2):
+        sh = story.shots(n)
+        moving = [i for i, s in enumerate(sh) if s["animate"]]
+        assert moving[0] == 0 and moving[-1] == len(sh) - 1 and len(moving) <= 3
+        assert all(s["motion"] for s in sh if s["animate"])
+    chars = [s["char"] for s in story.shots(1)]
+    assert "rook" in chars and "aldric" in chars and "cinder" in chars
+
+
+def test_emberfall_dry_run_writes_script_and_costs_without_images_or_voice():
+    from ops.experiments import emberfall_pilot as pilot
+    from ops.workflows import emberfall
+    saved = _budget_room()
+    try:
+        emberfall.save({"parts": {"2": {"status": "online", "publish_at": "2026-12-18T18:00:00Z"}}})
+        q = "SELECT COUNT(*) FROM costs WHERE service IN ('fal', 'elevenlabs')"
+        with db.connect() as con:
+            before = con.execute(q).fetchone()[0]
+        text = pilot.dry_run(3)
+        with db.connect() as con:
+            after = con.execute(q).fetchone()[0]
+    finally:
+        config.MONTHLY_HARD_STOP_EUR, config.MONTHLY_BUDGET_EUR = saved
+    assert before == after  # no fal.ai, no ElevenLabs
+    assert "THE FIRST TRIAL" in text and "Totaal" in text and "bewegend" in text
+    est = pilot.estimate(3)
+    assert est["animations"] == 3 and 1.0 < est["total_eur"] < 2.5  # hook + action + cliffhanger, ±€1.80-2.00
+    from ops.experiments import emberfall_story as story
+    assert story.has_script(3) and len(story.shots(3)) == 10
+
+
+def test_emberfall_schedule_makes_next_part_waits_for_jim_and_pauses_at_cap():
+    import datetime as dt
+    from ops.workflows import emberfall
+    made = []
+    saved_make = emberfall.make
+    emberfall.make = lambda n: made.append(n) or f"Part {n} gemaakt"
+    now = dt.datetime(2026, 12, 17, 9, 0, tzinfo=dt.timezone.utc)
+    try:
+        emberfall.save({"parts": {"2": {"status": "scheduled", "publish_at": "2026-12-18T18:00:00Z"}}})
+        assert emberfall.produce_next(now) == "Part 3 gemaakt" and made == [3]
+        emberfall.save({"parts": {"3": {"status": "waiting"}}})
+        assert emberfall.produce_next(now) == "wacht op Jim"
+        emberfall.save({"parts": {"3": {"status": "scheduled", "publish_at": "2026-12-20T18:00:00Z"},
+                                  "4": {"status": "scheduled", "publish_at": "2026-12-21T18:00:00Z"}}})
+        assert emberfall.produce_next(now) == "genoeg ingepland"
+        emberfall.save({"parts": {}, "budget_paused": config.budget_period(now)["start"]})
+        assert emberfall.produce_next(now) == "budgetpauze"
+    finally:
+        emberfall.make = saved_make
+    saved = config.EMBERFALL_MONTHLY_CAP_EUR
+    config.EMBERFALL_MONTHLY_CAP_EUR = 0.0  # cap reached: the guard stops before any paid call
+    try:
+        from ops.experiments import emberfall_pilot as pilot
+        try:
+            pilot.guard(0.05)
+            raise AssertionError("cap did not stop")
+        except costs.BudgetStop as e:
+            assert "Emberfall-maandgrens" in str(e)
+    finally:
+        config.EMBERFALL_MONTHLY_CAP_EUR = saved
+
+
+def test_update_server_only_after_jims_confirm():
+    config.TELEGRAM_OWNER_CHAT_ID = "42"
+    config.UPDATE_REQUEST_FLAG.unlink(missing_ok=True)
+    sent = []
+    old_send = bot.telegram.send
+    bot.telegram.send = lambda text, **kw: sent.append((text, kw.get("buttons")))
+    try:
+        bot.handle({"update_id": 96, "message": {"text": "/update_server", "chat": {"id": 42}, "from": {"id": 42}}})
+        assert not config.UPDATE_REQUEST_FLAG.exists() and sent[-1][1][0][0][1] == "up:ok:"
+        bot.handle({"update_id": 97, "callback_query": {"id": "x", "from": {"id": 7}, "data": "up:ok:"}})
+        assert not config.UPDATE_REQUEST_FLAG.exists()  # a stranger's tap does nothing
+        bot.handle({"update_id": 98, "callback_query": {"id": "x", "from": {"id": 42}, "data": "up:ok:"}})
+        assert config.UPDATE_REQUEST_FLAG.exists()
+    finally:
+        bot.telegram.send = old_send
+        config.UPDATE_REQUEST_FLAG.unlink(missing_ok=True)
+    units = sorted(p.name for p in (config.ROOT / "deploy" / "systemd").iterdir())
+    assert "ai-kantoor-update.timer" not in units and "ai-kantoor-clips.timer" in units
+    assert "ai-kantoor-update.path" in units
+
 
 def test_only_jim_can_approve():
     config.TELEGRAM_OWNER_CHAT_ID = "42"
     db.create_video("t2", "t")
     db.set_status("t2", "awaiting_gate3")
-    bot.handle({"update_id": 1, "callback_query": {"id": "x", "from": {"id": 7}, "data": "g3:ok:t2"}})
-    assert db.video("t2")["status"] == "awaiting_gate3"
     bot.handle({"update_id": 2, "callback_query": {"id": "x", "from": {"id": 42}, "data": "g3:no:t2"}})
-    assert db.video("t2")["status"] == "rejected"
+    assert db.video("t2")["status"] == "awaiting_gate3"  # Made or Broke is switched off: the button does nothing
+    config.MOB_ENABLED = True
+    try:
+        bot.handle({"update_id": 1, "callback_query": {"id": "x", "from": {"id": 7}, "data": "g3:ok:t2"}})
+        assert db.video("t2")["status"] == "awaiting_gate3"
+        bot.handle({"update_id": 2, "callback_query": {"id": "x", "from": {"id": 42}, "data": "g3:no:t2"}})
+        assert db.video("t2")["status"] == "rejected"
+    finally:
+        config.MOB_ENABLED = False
 
 
 def test_clip_campaign_and_moments():
@@ -169,6 +310,14 @@ def test_clip_cap_blocks_only_clipping():
 
 
 def test_only_jim_can_post_clip():
+    config.SOCIAL_ENABLED = True  # this test checks the TikTok/Instagram path of the branch (mock mode)
+    try:
+        _only_jim_can_post_clip()
+    finally:
+        config.SOCIAL_ENABLED = False
+
+
+def _only_jim_can_post_clip():
     from ops.workflows import clipping
     config.TELEGRAM_OWNER_CHAT_ID = "42"
     clipping.add_campaign(" https://whop.com/b/ https://example.com/v.mp4 2")

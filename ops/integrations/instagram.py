@@ -12,9 +12,11 @@ import subprocess
 import time
 from pathlib import Path
 
-import requests
+from ops.integrations.switched_off import http
 
 from ops.workflows import config
+
+requests = http("Instagram/Meta")  # TikTok/Meta switched off unless SOCIAL_ENABLED=1 (Jim, 16 Dec 2026)
 
 API = "https://graph.instagram.com"
 FB_API = "https://graph.facebook.com/v23.0"  # system-user tokens from Meta's "Unified login" setup use this host

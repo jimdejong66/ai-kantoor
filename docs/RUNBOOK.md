@@ -1,5 +1,19 @@
 # Runbook: hoe je het kantoor gebruikt
 
+## Sinds 16-17 dec 2026: alleen Emberfall (YouTube Shorts)
+- **Wat draait:** Emberfall, ma/wo/vr 19:00 NL. De server schrijft en maakt zelf het volgende deel als er minder
+  dan 2 ingepland staan en er niets op jou wacht. Je krijgt het in Telegram met **✅ Goedkeuren** (dan pas naar
+  YouTube Shorts, ingepland) of **❌ Afkeuren** (het schema wacht tot dat deel goed is).
+- **Beeld:** alle scènes eerst als stilstaand beeld; alleen de hook, de cliffhanger en max. 1 actiescène worden
+  5 s echte video (fal.ai). Vaste personages uit `assets/characters/` of via `/karakter <naam>` met een foto.
+- **Budget:** Emberfall max €25 per budgetmaand (21e t/m 20e, Claude + fal.ai); bij de grens pauzeert het tot de 21e.
+- **Proefrun:** `/test_emberfall_dry [nr]` = script + kostenberekening, zonder fal.ai en ElevenLabs.
+- **Uit:** Made or Broke, de clip-afdeling, TikTok en Instagram/Meta (config: `MOB_ENABLED`, `CLIPPING_ENABLED`,
+  `SOCIAL_ENABLED`; de code staat er nog, maar doet niets en kost niets).
+- **Server bijwerken:** niet meer automatisch. Stuur `/update_server`, lees wat er nieuw is en tik **Bevestigen**.
+  De server test de nieuwe versie eerst en installeert alleen als de test slaagt.
+
+
 ## Wat Jim dagelijks doet
 Niets, tot er een Telegram-bericht komt "🎬 Klaar voor jouw beoordeling (Gate 3)". Dan:
 1. Open de link naar de (privé) video en de 3 shorts. Je bent ingelogd op YouTube, dus je kunt ze zien.
