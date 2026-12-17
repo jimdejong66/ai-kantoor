@@ -6,8 +6,8 @@
 #   2. tests the new version in a separate copy (no costs: mock mode),
 #   3. only if the tests pass: updates, installs new packages/requirements/systemd units, restarts the bot,
 #      and tells Jim in Telegram. A failing version is never installed (Jim gets a message).
-# One-time switch-over: the first run of this script (started by the old 10-minute timer) turns that timer and the
-# clip timer off and the request watcher on. After that nothing on the server updates by itself.
+# One-time switch-over: the first run of this script (started by the old 10-minute timer) turns that timer off and
+# the request watcher on. After that nothing on the server updates by itself.
 set -uo pipefail
 APP=/home/aikantoor/ai-kantoor
 U="sudo -u aikantoor"
@@ -18,14 +18,11 @@ notify() { $U env -C "$APP" "$APP/.venv/bin/python" -c "import sys; from ops.int
 # --- one-time switch-over from the old automatic updater (safe to repeat) ---
 if [ ! -f /etc/systemd/system/ai-kantoor-update.path ] || systemctl is-enabled --quiet ai-kantoor-update.timer 2>/dev/null; then
   cp deploy/systemd/ai-kantoor-update.path deploy/systemd/ai-kantoor-update.service /etc/systemd/system/
-  for t in ai-kantoor-update.timer ai-kantoor-clips.timer; do
-    systemctl disable --now "$t" >/dev/null 2>&1
-    rm -f "/etc/systemd/system/$t"
-  done
-  systemctl stop ai-kantoor-clips.service >/dev/null 2>&1
+  systemctl disable --now ai-kantoor-update.timer >/dev/null 2>&1
+  rm -f /etc/systemd/system/ai-kantoor-update.timer
   systemctl daemon-reload
   systemctl enable --now ai-kantoor-update.path >/dev/null 2>&1
-  notify "🔒 Automatisch bijwerken staat nu UIT, en de clip-afdeling is gestopt. De server krijgt alleen nog een nieuwe versie als jij /update_server stuurt en op Bevestigen tikt."
+  notify "🔒 Automatisch bijwerken staat nu UIT. De server krijgt alleen nog een nieuwe versie als jij /update_server stuurt en op Bevestigen tikt."
 fi
 
 # --- only when Jim asked for it ---

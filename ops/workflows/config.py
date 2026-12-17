@@ -29,15 +29,16 @@ MOB_ACTIVE_FLAG = DATA / "mob_active"  # Jim 16 Dec 2026: Made or Broke paused f
 # Jim, 16 Dec 2026 (Emberfall v2): the system does ONE thing, Emberfall on YouTube Shorts. The old branches stay in
 # the code but are switched off here: no timers, no Telegram commands, no API calls, no costs. "1" turns one back on.
 MOB_ENABLED = os.environ.get("MOB_ENABLED", "0") == "1"            # Made or Broke (long-form + shorts)
-CLIPPING_ENABLED = os.environ.get("CLIPPING_ENABLED", "0") == "1"  # Clip Drop Daily (clip factory, stream downloads)
+CLIPPING_ENABLED = os.environ.get("CLIPPING_ENABLED", "1") == "1"  # Clip Drop Daily (Jim 17 Dec: keeps running)
 SOCIAL_ENABLED = os.environ.get("SOCIAL_ENABLED", "0") == "1"      # TikTok + Meta/Instagram APIs (also for Emberfall)
-CLIPPING_FLAG = DATA / "clipping_on"  # Jim 17 Dec: Clip Drop Daily stays as a backup; /clipdrop aan creates this file
+CLIPPING_OFF_FLAG = DATA / "clipping_off"  # /clipdrop uit creates it, /clipdrop aan removes it
 UPDATE_REQUEST_FLAG = DATA / "update_requested"  # /update_server + Bevestigen -> the server updates itself once
 
 
 def clipping_on() -> bool:
-    """Clip Drop Daily (backup since 17 Dec): off unless CLIPPING_ENABLED=1 or Jim sent /clipdrop aan."""
-    return CLIPPING_ENABLED or CLIPPING_FLAG.exists()
+    """Clip Drop Daily (Jim 17 Dec: keeps running, own clip factory instead of OpusClip). /clipdrop uit|aan in
+    Telegram; CLIPPING_ENABLED=0 in .env switches it off for good. TikTok/Instagram stay off (SOCIAL_ENABLED)."""
+    return CLIPPING_ENABLED and not CLIPPING_OFF_FLAG.exists()
 
 
 def mob_paused() -> bool:

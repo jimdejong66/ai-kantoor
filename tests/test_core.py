@@ -67,7 +67,7 @@ def test_mob_switched_off_starts_no_new_video_and_commands_say_so():
         run.tick()
         sent.clear()  # the pinned 'wacht op jou' message
         config.TELEGRAM_OWNER_CHAT_ID = "42"
-        for cmd in ("/hervat", "/campagne x", "/tiktok", "/koppelinsta abc", "/koppeltiktok emberfall"):
+        for cmd in ("/hervat", "/overmaken", "/tiktok", "/koppelinsta abc", "/koppeltiktok emberfall"):
             bot.handle({"update_id": 90, "message": {"text": cmd, "chat": {"id": 42}, "from": {"id": 42}}})
     finally:
         run.in_progress, run.wf2_script.start_next_video, run.refresh_dashboard = saved
@@ -76,16 +76,15 @@ def test_mob_switched_off_starts_no_new_video_and_commands_say_so():
         config.MOB_ACTIVE_FLAG.unlink(missing_ok=True)
     assert config.mob_paused() and not started
     assert len(sent) == 5 and all(t.startswith("⏹️") for t in sent)
-    assert "Made or Broke" in sent[0] and "clip" in sent[1] and "TikTok" in sent[2] and "TikTok" in sent[4]
+    assert "Made or Broke" in sent[1] and "TikTok" in sent[2] and "TikTok" in sent[4]
 
 
-def test_clipdrop_backup_switch():
-    config.TELEGRAM_OWNER_CHAT_ID = "42"
-    config.CLIPPING_FLAG.unlink(missing_ok=True)
-    assert not config.clipping_on() and bot.switched_off("/clips")
-    assert "aan" in bot.clipdrop_switch(" aan").lower() and config.clipping_on() and not bot.switched_off("/clips")
+def test_clipdrop_on_by_default_and_switchable():
+    config.CLIPPING_OFF_FLAG.unlink(missing_ok=True)
+    assert config.clipping_on() and not bot.switched_off("/clips")
     bot.clipdrop_switch(" uit")
-    assert not config.clipping_on()
+    assert not config.clipping_on() and bot.switched_off("/clips")
+    assert "aan" in bot.clipdrop_switch(" aan").lower() and config.clipping_on()
 
 
 def test_tiktok_and_meta_cannot_reach_the_network():
@@ -219,7 +218,7 @@ def test_update_server_only_after_jims_confirm():
         bot.telegram.send = old_send
         config.UPDATE_REQUEST_FLAG.unlink(missing_ok=True)
     units = sorted(p.name for p in (config.ROOT / "deploy" / "systemd").iterdir())
-    assert "ai-kantoor-update.timer" not in units and "ai-kantoor-clips.timer" not in units
+    assert "ai-kantoor-update.timer" not in units and "ai-kantoor-clips.timer" in units
     assert "ai-kantoor-update.path" in units
 
 
@@ -311,11 +310,11 @@ def test_clip_cap_blocks_only_clipping():
 
 
 def test_only_jim_can_post_clip():
-    config.CLIPPING_ENABLED = True  # switched off since 16 Dec; the branch itself must keep working for later
+    config.SOCIAL_ENABLED = True  # this test checks the TikTok/Instagram path of the branch (mock mode)
     try:
         _only_jim_can_post_clip()
     finally:
-        config.CLIPPING_ENABLED = False
+        config.SOCIAL_ENABLED = False
 
 
 def _only_jim_can_post_clip():

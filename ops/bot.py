@@ -18,7 +18,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "/karakter <naam> – stuur een foto met dit bijschrift als vast referentieplaatje "
         "(rook, cinder, aldric, tomas, warden, elowen)\n"
         "/koppelemberfall – Emberfall-kanaal koppelen\n\n"
-        "📎 Clip Drop Daily (reserve, staat uit): /clipdrop aan – weer aanzetten; /clipdrop uit – stoppen\n\n"
+        "📎 Clip Drop Daily (clips naar YouTube; TikTok zelf plaatsen): /clipdrop uit – stoppen; /clipdrop aan – weer aan\n"
+        "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n\n"
         "Algemeen:\n/kantoor – dashboard\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/nu – volgende stap direct starten (niet wachten op het halfuur)\n"
         "/update_server – nieuwste versie van GitHub installeren (na jouw Bevestigen)\n"
@@ -56,7 +57,7 @@ def switched_off(text: str) -> str | None:
     if not config.MOB_ENABLED and cmd in MOB_COMMANDS:
         return "⏹️ Made or Broke staat uit (sinds 16 dec draait alleen Emberfall). Dit commando doet niets meer."
     if not config.clipping_on() and cmd in CLIP_COMMANDS:
-        return ("⏹️ Clip Drop Daily staat uit (sinds 16 dec, als reserve bewaard). Weer aanzetten: /clipdrop aan.")
+        return "⏹️ Clip Drop Daily staat uit. Weer aanzetten: /clipdrop aan."
     if not config.SOCIAL_ENABLED and cmd in SOCIAL_COMMANDS:
         return "⏹️ TikTok en Instagram staan uit (sinds 16 dec gaat Emberfall alleen naar YouTube Shorts)."
     return None
@@ -340,18 +341,18 @@ def save_character(msg: dict) -> str:
 
 
 def clipdrop_switch(rest: str) -> str:
-    """/clipdrop aan|uit: Clip Drop Daily as a backup (Jim, 17 Dec). Clips then go to YouTube by themselves; TikTok and
-    Instagram stay off (SOCIAL_ENABLED), so those Jim posts himself."""
+    """/clipdrop aan|uit: Clip Drop Daily on or off (Jim, 17 Dec: on by default). Clips go to YouTube after 🚀;
+    TikTok and Instagram stay off (SOCIAL_ENABLED), so Jim posts those himself with the text from the card."""
     word = rest.strip().lower()
     if word == "aan":
-        config.CLIPPING_FLAG.parent.mkdir(parents=True, exist_ok=True)
-        config.CLIPPING_FLAG.touch()
-        return ("▶️ Clip Drop Daily staat weer aan. Elk half uur kijkt de server of er clips gemaakt kunnen worden "
-                "(zelfde campagnes, max €5 per maand). Clips gaan na jouw 🚀 naar YouTube; TikTok en Instagram plaats "
-                "je zelf. /clipdrop uit om weer te stoppen.")
+        config.CLIPPING_OFF_FLAG.unlink(missing_ok=True)
+        return ("▶️ Clip Drop Daily staat aan. Elke 20 minuten kijkt de server of er clips gemaakt kunnen worden "
+                "(max €5 per maand). Clips gaan na jouw 🚀 naar YouTube; TikTok en Instagram plaats je zelf."
+                + ("" if config.CLIPPING_ENABLED else "\n⚠️ Let op: CLIPPING_ENABLED=0 in .env houdt hem toch uit."))
     if word == "uit":
-        config.CLIPPING_FLAG.unlink(missing_ok=True)
-        return "⏹️ Clip Drop Daily staat uit (bewaard als reserve). /clipdrop aan om hem weer aan te zetten."
+        config.CLIPPING_OFF_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        config.CLIPPING_OFF_FLAG.touch()
+        return "⏹️ Clip Drop Daily staat uit. /clipdrop aan om hem weer aan te zetten."
     return (f"Clip Drop Daily staat nu {'AAN' if config.clipping_on() else 'UIT'}. "
             "Stuur /clipdrop aan of /clipdrop uit.")
 
