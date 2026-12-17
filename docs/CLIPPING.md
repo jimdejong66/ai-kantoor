@@ -36,7 +36,7 @@ Voorbeeld: `/campagne https://contentrewards.com/... https://drive.google.com/..
 
 ## Wat er daarna vanzelf gebeurt
 1. De server haalt de video op en schrijft gratis uit wat er gezegd wordt.
-2. De Clip-scout (Claude) kiest de beste momenten van 15–45 seconden (reacties eerst), elk met een eigen hook, titel en hashtags.
+2. De Clip-scout (Claude) kiest de beste momenten van 10–20 seconden (reacties eerst, de grap binnen 2 seconden), met een eigen reactiezin en een inzoom op de punchline, elk met een eigen hook, titel en hashtags.
 3. De Knipper maakt er 9:16-clips van in de stijl van grote clipaccounts (zie hieronder).
 4. Je krijgt maximaal **5 clips per dag** in Telegram, met de knoppen **🚀 Plaatsen** en **❌ Overslaan**.
    Wachten er 2 of meer? Dan staat in het vastgepinde bericht **🚀 Alles plaatsen** (of stuur `/plaatsalles`).

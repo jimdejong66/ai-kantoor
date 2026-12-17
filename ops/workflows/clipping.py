@@ -902,7 +902,8 @@ def prepare_next_source() -> bool:
     _always, cast = split_rules(src["rules"] or "")
     for m in moments:
         tagged = " ".join(h for h in m.get("mentions", []) if h.lower() in {c.lower() for c in cast})
-        extras = json.dumps({"emphasis": m.get("emphasis", []), "labels": m.get("labels", [])})
+        extras = json.dumps({"emphasis": m.get("emphasis", []), "labels": m.get("labels", []),
+                             "punch": m.get("punch"), "reaction": m.get("reaction", "")})
         _x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, why, score, mentions, tags, extras) "
            "VALUES (?,?,?,?,?,?,?,?,?,?,?)", (src["id"], src["campaign_id"], m["start"], m["end"], m["hook"], m["title"],
                                               m.get("why", ""), m.get("score", 5), tagged, " ".join(m.get("tags", [])),
@@ -991,7 +992,13 @@ def clean_moments(raw: list, words: list[dict]) -> list[dict]:
                 continue
             if txt and s <= at < e - 1:
                 labels.append({"at": round(at, 2), "text": txt[:32]})
-        out.append({"start": round(s, 2), "end": round(e, 2), "hook": hook,
+        try:  # the punchline: the picture zooms in there and our own reaction pops up
+            punch = float(m["punch"])
+            punch = round(punch, 2) if s + 1 <= punch < e - 0.5 else None
+        except (KeyError, TypeError, ValueError):
+            punch = None
+        reaction = " ".join(str(m.get("reaction") or "").split()[:8])[:60]
+        out.append({"start": round(s, 2), "end": round(e, 2), "hook": hook, "punch": punch, "reaction": reaction,
                     "title": str(m.get("title") or hook)[:90], "why": str(m.get("why", ""))[:200],
                     "score": float(m.get("score") or 5),
                     "mentions": ["@" + str(h).lstrip("@") for h in (m.get("mentions") or []) if str(h).strip()][:3],
@@ -1086,7 +1093,8 @@ def render_and_send(item) -> None:
             _x("UPDATE clip_items SET extras = ? WHERE id = ?", (json.dumps(extras), item["id"]))
         out = clipper.render(src[0], item["start_s"], item["end_s"], words, item["hook"] or "",
                              folder / f"clip_{item['id']}.mp4", cta, emphasis=extras.get("emphasis", []),
-                             labels=extras.get("labels", []), frame=frame_mode(), look=extras["look"])
+                             labels=extras.get("labels", []), frame=frame_mode(), look=extras["look"],
+                             punch=extras.get("punch"), reaction=extras.get("reaction") or "")
     except Exception as e:
         _x("UPDATE clip_items SET status = 'failed' WHERE id = ?", (item["id"],))
         db.event(AGENT["editor"], f"knippen mislukt: {type(e).__name__}: {str(e)[:100]}")

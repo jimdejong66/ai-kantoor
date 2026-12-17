@@ -5,7 +5,9 @@
 - the hook is a short tweet-like sentence (black on a white rounded box, may end with one emoji), on screen
   for the whole clip;
 - now and then a sound label such as *RECEIVES A CALL* (chosen by the clip-scout, true to the transcript);
-- the campaign's call-to-action in the last 4 seconds."""
+- the campaign's call-to-action in the last 4 seconds;
+- our own touch (Jim, 17 Dec: TikTok favours clips that add something): a slight zoom that trims overlays and
+  logos at the edges, a punch-zoom on the punchline and our own short reaction line popping up there."""
 import re
 import textwrap
 from pathlib import Path
@@ -21,6 +23,11 @@ BOX_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 EMOJI_FONT = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"  # package fonts-noto-color-emoji
 HOOK_TOP = 200     # top of the hook box (whole clip)
 CTA_BOTTOM = 250   # distance from the bottom of the call-to-action box (last 4 s)
+EDGE_ZOOM = 1.08   # always a little closer: trims stream overlays, tickers and logos at the edges
+PUNCH_ZOOM = 1.3   # sudden zoom on the punchline (classic clip edit)
+PUNCH_S = 2.5      # how long the punch-zoom and the reaction line stay
+PUNCH_FACE_Y = 0.35  # zoom towards the upper middle, where faces usually are
+REACTION_TOP = 760  # our reaction box sits in the middle, clear of hook, captions and call-to-action
 CAP_BOTTOM = 640   # distance of the one-word captions from the bottom (a bit below the middle, like Liu)
 EMOJI = re.compile("[☀-➿\U0001F000-\U0001FAFF]")
 EMOJI_EXTRA = re.compile("[️‍\U0001F3FB-\U0001F3FF]")
@@ -175,8 +182,10 @@ def big_text_image(text: str, out: Path, size: int = 84, wrap: int = 18, top: in
 
 
 def render(source: Path, start: float, end: float, words: list[dict], hook: str, out: Path, cta: str = "",
-           emphasis=(), labels=(), frame: str = "fill", look: dict | None = None) -> Path:
-    """look: the variant being tested, e.g. {'cap': 'word'|'phrase', 'hook': 'box'|'big'} (default: word + box)."""
+           emphasis=(), labels=(), frame: str = "fill", look: dict | None = None, punch: float | None = None,
+           reaction: str = "") -> Path:
+    """look: the variant being tested, e.g. {'cap': 'word'|'phrase', 'hook': 'box'|'big'} (default: word + box).
+    punch: second in the source of the punchline (zoom + reaction there); without it the middle of the clip."""
     look = look or {}
     out.parent.mkdir(parents=True, exist_ok=True)
     ass = captions(words, start, end, out.with_suffix(".ass"), emphasis, labels, style=look.get("cap", "word"))
@@ -187,6 +196,12 @@ def render(source: Path, start: float, end: float, words: list[dict], hook: str,
         hook_png = out.with_name(out.stem + "_hook.png")
         boxes.append((big_text_image(hook, hook_png) if look.get("hook") == "big"
                       else box_image(hook, hook_png, 50, 30, top=HOOK_TOP), ""))
+    at = (punch - start) if punch is not None and start + 1 <= punch < end - 0.5 else dur / 2
+    until = min(at + PUNCH_S, dur)
+    if reaction.strip():
+        until_r = min(until, max(at + 1.2, dur - 4.0))  # gone before the call-to-action box comes in
+        boxes.append((box_image(reaction, out.with_name(out.stem + "_react.png"), 50, 24, top=REACTION_TOP),
+                      f"between(t,{at:.2f},{until_r:.2f})"))
     if cta.strip():
         boxes.append((box_image(cta, out.with_name(out.stem + "_cta.png"), 54, 26, bottom=CTA_BOTTOM),
                       f"gte(t,{max(3.2, dur - 4.0):.2f})"))
@@ -195,7 +210,12 @@ def render(source: Path, start: float, end: float, words: list[dict], hook: str,
                  f"boxblur=24:2,eq=brightness=-0.18[bg];[b]scale={SW}:{SH}:force_original_aspect_ratio=decrease[fg];"
                  f"[bg][fg]overlay=(W-w)/2:(H-h)/2")
     else:  # fill the screen: centre crop, like the big clip accounts
-        graph = f"[0:v]scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},setsar=1"
+        def zoomed(z: float, fy: float) -> str:
+            w, h = int(SW * z) // 2 * 2, int(SH * z) // 2 * 2
+            return (f"scale={w}:{h}:force_original_aspect_ratio=increase,"
+                    f"crop={SW}:{SH}:(iw-{SW})/2:(ih-{SH})*{fy},setsar=1")
+        graph = (f"[0:v]split[v0][v1];[v0]{zoomed(EDGE_ZOOM, 0.5)}[base];[v1]{zoomed(EDGE_ZOOM * PUNCH_ZOOM, PUNCH_FACE_Y)}[pz];"
+                 f"[base][pz]overlay=0:0:enable='between(t,{at:.2f},{until:.2f})'")
     graph += f",ass={ass.name}:fontsdir={FONTS_DIR}[s0]"
     for i, (png, when) in enumerate(boxes, start=1):
         inputs += ["-i", png.name]
