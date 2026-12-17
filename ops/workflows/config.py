@@ -185,8 +185,8 @@ CLIP_PICK_MODEL = os.environ.get("CLIP_PICK_MODEL", MODEL_CHECKER)  # Haiku choo
 CLIP_MAX_REPLACEMENTS = int(os.environ.get("CLIP_MAX_REPLACEMENTS", "3"))  # a ❌ clip gets a stand-in, at most this many a day
 CLIP_BEST_TIME = os.environ.get("CLIP_BEST_TIME", "19:00–23:00")  # NL time: UK evening + US afternoon (Buffer 2026 data)
 CLIP_MOMENTS_PER_SOURCE = int(os.environ.get("CLIP_MOMENTS_PER_SOURCE", "10"))  # chosen once, rendered over the days
-CLIP_MIN_S = float(os.environ.get("CLIP_MIN_S", "15"))  # viral clips are mostly 15-40 s
-CLIP_MAX_S = float(os.environ.get("CLIP_MAX_S", "45"))
+CLIP_MIN_S = float(os.environ.get("CLIP_MIN_S", "10"))  # Jim 17 Dec: short and sharp, 10-20 s, joke in the first 2 s
+CLIP_MAX_S = float(os.environ.get("CLIP_MAX_S", "20"))
 YOUTUBE_COOKIES_FILE = os.environ.get("YOUTUBE_COOKIES_FILE", str(ROOT / "secrets" / "youtube_cookies.txt"))
 CLIP_FRAME = os.environ.get("CLIP_FRAME", "fill")  # fill = whole screen (centre crop); fit = whole picture, blurred sides
 CLIP_MAX_SOURCE_GB = int(os.environ.get("CLIP_MAX_SOURCE_GB", "8"))  # bigger source files are refused (small disk)

@@ -842,3 +842,16 @@ def test_tiktok_caption_always_has_brand_tag():
     assert "#Clipdropdaily" in cap and cap.count("#Clipdropdaily") == 1 and "#Lacy" in cap
     assert "#Clipdropdaily" not in clipping.social_caption(item, "instagram")
     clipping.stop_campaign(str(cid))
+
+
+def test_short_clips_get_punch_zoom_and_own_reaction():
+    from ops.workflows import clipping
+    assert config.CLIP_MIN_S == 10 and config.CLIP_MAX_S == 20
+    words = [{"w": "w", "start": i * 0.5, "end": i * 0.5 + 0.4} for i in range(120)]
+    out = clipping.clean_moments([
+        {"start": 2, "end": 16, "hook": "he SAID that 😭", "title": "t", "punch": 9.5,
+         "reaction": "he did NOT see that coming 💀 at all no way really"},
+        {"start": 300 / 10 + 120, "end": 175, "hook": "other", "title": "u", "punch": 999}], words)
+    assert out[0]["punch"] == 9.5 and out[0]["reaction"].split()[:3] == ["he", "did", "NOT"]
+    assert len(out[0]["reaction"].split()) <= 8 and all(m["end"] - m["start"] <= 20.3 for m in out)
+    assert all(m["punch"] is None for m in out[1:])  # a punch outside the clip is dropped

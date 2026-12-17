@@ -1,6 +1,6 @@
 ---
 name: clip-picker
-description: Choose the best self-contained 15-45 second moments from a campaign transcript and write a hook and title per clip for the clipping channel.
+description: Choose the best self-contained 10-20 second moments from a campaign transcript and write a hook and title per clip for the clipping channel.
 ---
 # Clip picker
 
@@ -12,12 +12,18 @@ Look for those first (the transcript shows them as exclamations, laughter, "WHAT
 - **Self-contained:** the clip makes sense without context. Start at the beginning of a sentence, end right after
   the payoff (punchline, reaction, surprising number, strong opinion, clear answer). No slow ending.
 - **First 2 seconds decide:** start in the action. Skip greetings, "so", "um", set-up.
-- **Length:** 15–45 seconds; 20–35 is the sweet spot. Shorter is better if the payoff lands.
+- **Length:** 10–20 seconds (Jim, 17 Dec: our longer clips lost viewers halfway). The payoff must land
+  before second 15; cut everything around it. If the moment needs more than 20 seconds of set-up, skip it.
 - **Variety:** different topics per clip; never two clips from the same minute.
 - **Skip music:** avoid moments where a song or background music is clearly playing (copyright mutes).
 - **Hook:** a tweet-like sentence of 6–14 words, as a fan would post it, lower case allowed, with one word in CAPS
   for the key moment and at most one emoji at the end. Example: "no way she really SAID that to his face 😭".
   It must be true to what is said: curiosity without lying, no claims about real people the footage does not support.
+- **Punch:** the second in the source where the punchline or biggest reaction happens (inside the clip, at
+  least 1 s after the start). The picture zooms in there.
+- **Reaction:** our own short reaction to the moment, 3–8 words, as a fan in the comments would say it, at most
+  one emoji, e.g. "he did NOT see that coming 💀" or "the silence after this 😭". It appears at the punch. It must
+  add something (a feeling, a joke), not repeat the hook. Never pose as an expert or as someone who was there.
 - **Emphasis:** 1–4 single words from the clip that should pop bigger in the captions (the punch words).
 - **Labels:** 0–2 short sound or action labels (max 4 words) at the moment they happen, only when the transcript
   makes them clear, e.g. {"at": 734.2, "text": "LAUGHS"} or {"at": 801.0, "text": "RECEIVES A CALL"}. Times are
@@ -37,4 +43,4 @@ Look for those first (the transcript shows them as exclamations, laughter, "WHAT
 
 Answer as a JSON array, best first:
 [{"start": 12.4, "end": 38.0, "hook": "...", "title": "...", "why": "one line", "score": 8, "mentions": ["@handle"],
-  "emphasis": ["WHAT"], "labels": [{"at": 20.1, "text": "LAUGHS"}], "tags": ["streamhousela", "roast"]}]
+  "punch": 30.2, "reaction": "the silence after this 😭", "emphasis": ["WHAT"], "labels": [{"at": 20.1, "text": "LAUGHS"}], "tags": ["streamhousela", "roast"]}]
