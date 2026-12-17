@@ -374,7 +374,11 @@ def social_caption(item_id: int, platform: str = "tiktok") -> str:
     if platform == "instagram":
         tags = list(dict.fromkeys(rule_tags + own))[:max(5, len(rule_tags))]
     else:
-        tags = [t for t in dict.fromkeys(rule_tags + own + TIKTOK_REACH_TAGS) if t.lower() != BRAND_TAG.lower()]
+        seen, tags = {BRAND_TAG.lower()}, []
+        for t in rule_tags + own + TIKTOK_REACH_TAGS:  # #Lacy and #lacy are the same tag
+            if t.lower() not in seen:
+                seen.add(t.lower())
+                tags.append(t)
         tags = tags[:max(9, len(rule_tags))] + [BRAND_TAG]  # 10 in all, our own tag always last
     cta = cta_for(it["cta"], item_id)
     return "\n\n".join(x for x in [title, cta, mentions, " ".join(tags)] if x)
@@ -821,6 +825,10 @@ def run() -> None:
     except Exception as e:
         print("TikTok-kaartjes bijwerken mislukt:", e)
     try:
+        restore_lost_restyles()
+    except Exception as e:
+        print("Herknip-herstel mislukt:", e)
+    try:
         recover_missing()
     except Exception as e:
         print("Gemiste plaatsingen herstellen mislukt:", e)
@@ -1195,7 +1203,7 @@ def restyle() -> str:
             by_id[int(a["id"])] = a
         except (KeyError, TypeError, ValueError):
             continue
-    done = []
+    done, failed = [], []
     for it, s, e in plans:
         a, ex = by_id.get(it["id"], {}), _extras(it)
         try:
@@ -1209,12 +1217,41 @@ def restyle() -> str:
         new = _x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, why, score, mentions, tags, "
                  "extras) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (it["source_id"], it["campaign_id"], s, e, it["hook"], it["title"],
                                                             it["why"], it["score"], it["mentions"], it["tags"], json.dumps(ex)))
+        try:
+            render_and_send(_q("SELECT * FROM clip_items WHERE id = ?", (new,))[0])
+        except Exception as err:  # e.g. Telegram refused the video: the old clip stays
+            db.event(AGENT["editor"], f"herknip {it['id']} niet verstuurd: {str(err)[:100]}")
+        if _q("SELECT status FROM clip_items WHERE id = ?", (new,))[0][0] != "awaiting_jim" or not card(new).get("msg"):
+            _x("UPDATE clip_items SET status = 'failed' WHERE id = ?", (new,))
+            failed.append(it["id"])
+            continue  # only replace the old clip once the new one is really in Telegram
         _x("UPDATE clip_items SET status = 'replaced' WHERE id = ?", (it["id"],))
         card_set(it["id"], new=new)
         refresh_card(it["id"])
-        render_and_send(_q("SELECT * FROM clip_items WHERE id = ?", (new,))[0])
         done.append(new)
-    return f"♻️ {len(done)} clip(s) opnieuw geknipt in de nieuwe stijl."
+    msg = f"♻️ {len(done)} clip(s) opnieuw geknipt in de nieuwe stijl."
+    if failed:
+        msg += f"\n⚠️ Clip {', '.join(map(str, failed))} lukte niet opnieuw; de oude versie blijft staan."
+    return msg
+
+
+def restore_lost_restyles() -> int:
+    """Before 17 Dec evening /herknip marked the old clip 'replaced' before the new one was made. When the new one
+    failed, the clip disappeared (Jim: 'clip 21 ontbreekt'). Put such clips back, with their old card and buttons."""
+    back = 0
+    for r in _q("SELECT id FROM clip_items WHERE status = 'replaced'"):
+        new = card(r["id"]).get("new")
+        row = _q("SELECT status FROM clip_items WHERE id = ?", (new,)) if new else []
+        if not row or row[0][0] == "failed" or not card(new).get("msg"):
+            _x("UPDATE clip_items SET status = 'awaiting_jim' WHERE id = ?", (r["id"],))
+            if new and row:
+                _x("UPDATE clip_items SET status = 'failed' WHERE id = ?", (new,))
+            card_set(r["id"], new=None)
+            refresh_card(r["id"])
+            back += 1
+    if back:
+        telegram.send(f"↩️ {back} clip(s) die bij /herknip verdwenen waren, staan weer klaar (in de oude stijl).")
+    return back
 
 
 # ---------- counting and learning ----------
