@@ -32,7 +32,8 @@ MOB_ENABLED = os.environ.get("MOB_ENABLED", "0") == "1"            # Made or Bro
 CLIPPING_ENABLED = os.environ.get("CLIPPING_ENABLED", "1") == "1"  # Clip Drop Daily (Jim 17 Dec: keeps running)
 SOCIAL_ENABLED = os.environ.get("SOCIAL_ENABLED", "0") == "1"      # TikTok + Meta/Instagram APIs (also for Emberfall)
 CLIPPING_OFF_FLAG = DATA / "clipping_off"  # /clipdrop uit creates it, /clipdrop aan removes it
-UPDATE_REQUEST_FLAG = DATA / "update_requested"  # /update_server + Bevestigen -> the server updates itself once
+UPDATE_REQUEST_FLAG = DATA / "update_requested"
+AUTOUPDATE_OFF_FLAG = DATA / "autoupdate_off"  # /autoupdate uit: no automatic update every 10 min (Jim 17 Dec: on)  # /update_server + Bevestigen -> the server updates itself once
 
 
 def clipping_on() -> bool:

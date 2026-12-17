@@ -218,7 +218,13 @@ def test_update_server_only_after_jims_confirm():
         bot.telegram.send = old_send
         config.UPDATE_REQUEST_FLAG.unlink(missing_ok=True)
     units = sorted(p.name for p in (config.ROOT / "deploy" / "systemd").iterdir())
-    assert "ai-kantoor-update.timer" not in units and "ai-kantoor-clips.timer" in units
+    assert "ai-kantoor-update.timer" in units and "ai-kantoor-clips.timer" in units  # automatic again (Jim 17 Dec)
+    config.AUTOUPDATE_OFF_FLAG.unlink(missing_ok=True)
+    assert "AAN" in bot.autoupdate_switch("")
+    bot.autoupdate_switch(" uit")
+    assert config.AUTOUPDATE_OFF_FLAG.exists() and "UIT" in bot.autoupdate_switch("")
+    bot.autoupdate_switch(" aan")
+    assert not config.AUTOUPDATE_OFF_FLAG.exists()
     assert "ai-kantoor-update.path" in units
 
 

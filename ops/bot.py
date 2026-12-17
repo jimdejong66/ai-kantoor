@@ -22,7 +22,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n\n"
         "Algemeen:\n/kantoor – dashboard\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/nu – volgende stap direct starten (niet wachten op het halfuur)\n"
-        "/update_server – nieuwste versie van GitHub installeren (na jouw Bevestigen)\n"
+        "/update_server – nu meteen de nieuwste versie installeren (na jouw Bevestigen)\n"
+        "/autoupdate aan|uit – automatisch bijwerken elke 10 minuten (staat aan)\n"
         "/tegoed <saldo> – Claude API-saldo doorgeven na opwaarderen\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard\n"
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop\n\n"
@@ -357,6 +358,21 @@ def clipdrop_switch(rest: str) -> str:
             "Stuur /clipdrop aan of /clipdrop uit.")
 
 
+def autoupdate_switch(rest: str) -> str:
+    """/autoupdate aan|uit (Jim, 17 Dec: on). Off = only /update_server + Bevestigen installs a new version."""
+    word = rest.strip().lower()
+    if word == "uit":
+        config.AUTOUPDATE_OFF_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        config.AUTOUPDATE_OFF_FLAG.touch()
+        return "⏸️ Automatisch bijwerken staat UIT. Een nieuwe versie komt er alleen op met /update_server."
+    if word == "aan":
+        config.AUTOUPDATE_OFF_FLAG.unlink(missing_ok=True)
+        return ("▶️ Automatisch bijwerken staat AAN: elke 10 minuten kijkt de server of er een nieuwe versie is "
+                "en installeert die als de tests slagen.")
+    return (f"Automatisch bijwerken staat {'UIT' if config.AUTOUPDATE_OFF_FLAG.exists() else 'AAN'}. "
+            "Stuur /autoupdate aan of /autoupdate uit.")
+
+
 def update_question() -> str:
     """/update_server: what is new on GitHub (main) compared with what runs here."""
     import subprocess
@@ -476,6 +492,8 @@ def handle(update: dict) -> None:
         telegram.send(update_question(), buttons=[[("✅ Bevestigen", "up:ok:"), ("Annuleren", "up:no:")]])
     elif text.startswith("/test_emberfall_dry"):
         telegram.send(start_dry_run(text[len("/test_emberfall_dry"):]))
+    elif text.startswith("/autoupdate"):
+        telegram.send(autoupdate_switch(text[len("/autoupdate"):]))
     elif text.startswith("/clipdrop"):
         telegram.send(clipdrop_switch(text[len("/clipdrop"):]))
     elif text.startswith("/karakter"):
