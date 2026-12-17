@@ -886,7 +886,7 @@ def test_herknip_recuts_waiting_clips_without_a_new_pick(monkeypatch):
     assert new["end_s"] == 50 and 30 <= new["start_s"] < 40 and ex["punch"] == 45.0 and ex["reaction"] == "no WAY 💀"
     assert clipping._q("SELECT status FROM clip_items WHERE id = ?", (old,))[0][0] == "replaced"
     assert "Vervangen" in clipping.card_text(old) and clipping.card_buttons(old) == []
-    assert clipping.offered_today() == today  # the replaced one does not count; the new one does
+    assert clipping.offered_today() == today - 1  # neither the replaced one nor its /herknip version is a new clip
     assert "geen clips" in clipping.restyle()  # nothing old-style left
     clipping.stop_campaign(str(cid))
 
