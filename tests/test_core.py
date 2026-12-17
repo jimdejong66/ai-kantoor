@@ -855,3 +855,33 @@ def test_short_clips_get_punch_zoom_and_own_reaction():
     assert out[0]["punch"] == 9.5 and out[0]["reaction"].split()[:3] == ["he", "did", "NOT"]
     assert len(out[0]["reaction"].split()) <= 8 and all(m["end"] - m["start"] <= 20.3 for m in out)
     assert all(m["punch"] is None for m in out[1:])  # a punch outside the clip is dropped
+
+
+def test_herknip_recuts_waiting_clips_without_a_new_pick(monkeypatch):
+    import json
+    from ops.workflows import clipping
+    monkeypatch.setattr(clipping.telegram, "send", lambda *a, **k: None)
+    monkeypatch.setattr(clipping.telegram, "edit", lambda *a, **k: True)
+    rendered = []
+    monkeypatch.setattr(clipping, "render_and_send", lambda item: rendered.append(dict(item)))
+    monkeypatch.setattr(clipping.llm, "ask_json", lambda *a, **k: [{"id": -1}])
+    clipping.add_campaign(" https://contentrewards.com/h https://example.com/h.mp4 1 Herknip")
+    cid = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    sid = clipping._x("INSERT INTO clip_sources(campaign_id, url, status) VALUES (?, 'x', 'picked')", (cid,))
+    folder = config.DATA / clipping.FOLDER / f"source_{sid}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "source.mp4").write_bytes(b"x")
+    (folder / "words.json").write_text(json.dumps([{"w": "w", "start": i * 0.5, "end": i * 0.5 + 0.4} for i in range(200)]))
+    old = clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, status, rendered_at, "
+                      "extras) VALUES (?,?,10,50,'h','t','awaiting_jim',datetime('now'),'{}')", (sid, cid))
+    monkeypatch.setattr(clipping.llm, "ask_json", lambda *a, **k: [{"id": old, "punch": 45.0, "reaction": "no WAY 💀"}])
+    today = clipping.offered_today()
+    assert "1 clip" in clipping.restyle()
+    new = rendered[0]
+    ex = json.loads(new["extras"])
+    assert new["end_s"] == 50 and 30 <= new["start_s"] < 40 and ex["punch"] == 45.0 and ex["reaction"] == "no WAY 💀"
+    assert clipping._q("SELECT status FROM clip_items WHERE id = ?", (old,))[0][0] == "replaced"
+    assert "Vervangen" in clipping.card_text(old) and clipping.card_buttons(old) == []
+    assert clipping.offered_today() == today - 1  # the replaced one does not count; the new one counts when rendered
+    assert "geen clips" in clipping.restyle()  # nothing old-style left
+    clipping.stop_campaign(str(cid))

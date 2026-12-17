@@ -613,6 +613,8 @@ def card_text(item_id: int) -> str:
         return "\n".join(lines)
     if st == "skipped":
         return f"{head}\n<s>{title}</s>\n❌ Overgeslagen"
+    if st == "replaced":
+        return f"{head}\n<s>{title}</s>\n♻️ Vervangen door de kortere versie{' (clip ' + str(c['new']) + ')' if c.get('new') else ''} hieronder"
     if st in ("planned", "failed"):
         return f"{head}\n<b>{title}</b>\n{esc(c.get('note') or st)}"
     # Posted: a short checklist. ✅ = done, ⬜ = still for Jim, ⏳ = busy, ⚠️ = went wrong (with the fix).
@@ -817,7 +819,7 @@ def offered_today() -> int:
     """Clips Jim got today from campaigns that still run (clips of a stopped campaign leave room for new ones).
     A clip Jim rejected (❌) does not count either, so a stand-in follows; at most CLIP_MAX_REPLACEMENTS a day,
     so a day full of ❌ cannot run up the costs."""
-    kept, skipped = _q("SELECT COALESCE(SUM(i.status != 'skipped'), 0), COALESCE(SUM(i.status = 'skipped'), 0) "
+    kept, skipped = _q("SELECT COALESCE(SUM(i.status NOT IN ('skipped', 'replaced')), 0), COALESCE(SUM(i.status = 'skipped'), 0) "
                        "FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
                        "WHERE date(i.rendered_at) = date('now') AND c.active = 1")[0]
     return kept + max(0, skipped - config.CLIP_MAX_REPLACEMENTS)
@@ -959,7 +961,7 @@ def similar(a: str, b: str) -> bool:
 def is_duplicate(item) -> bool:
     """A planned clip that is (almost) the same as one from this source Jim already got."""
     done = _q("SELECT start_s, end_s, hook, title FROM clip_items WHERE source_id = ? AND id != ? "
-              "AND status NOT IN ('planned', 'failed')", (item["source_id"], item["id"]))
+              "AND status NOT IN ('planned', 'failed', 'replaced')", (item["source_id"], item["id"]))
     return any(too_close(item["start_s"], item["end_s"], d["start_s"], d["end_s"]) or
                similar(f"{item['hook']} {item['title']}", f"{d['hook']} {d['title']}") for d in done)
 
@@ -1104,6 +1106,92 @@ def render_and_send(item) -> None:
     db.event(AGENT["editor"], f"clip klaar: {item['hook'] or item['title']}")
     msg = telegram.send_video(out, card_text(item["id"]), buttons=card_buttons(item["id"]), html=True)
     card_set(item["id"], msg=msg, media=True)
+
+
+# ---------- /herknip: clips that wait for Jim again in the new style (Jim, 17 Dec: cheapest = adjust, no new pick) ----------
+RESTYLE_PROMPT = """These are clips from a stream for a clip channel. For each clip, give:
+- "punch": the second (from the list, inside the clip) where the punchline or biggest reaction happens;
+- "reaction": our own short reaction, 3-8 words, as a fan in the comments would say it, max one emoji,
+  e.g. "he did NOT see that coming 💀". Add a feeling or a joke; do not repeat the hook; never pose as an expert.
+Answer as a JSON array: [{"id": 12, "punch": 431.2, "reaction": "..."}]
+
+"""
+
+
+def restyle_candidates() -> list:
+    """Clips that wait for Jim, of a running campaign, made before the new style (no reaction line yet)."""
+    rows = _q("SELECT i.* FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
+              "WHERE i.status = 'awaiting_jim' AND c.active = 1 ORDER BY i.id")
+    out = []
+    for r in rows:
+        folder = config.DATA / FOLDER / f"source_{r['source_id']}"
+        has_video = any(p.suffix in (".mp4", ".mkv", ".webm", ".mov") for p in folder.glob("source.*"))
+        if has_video and (folder / "words.json").exists() and not _extras(r).get("reaction"):
+            out.append(r)
+    return out
+
+
+def _extras(item) -> dict:
+    try:
+        return json.loads(item["extras"] or "{}")
+    except (ValueError, TypeError):
+        return {}
+
+
+def shorter_window(start: float, end: float, words: list[dict]) -> tuple[float, float]:
+    """Keep the end (the payoff), cut the start so the clip is at most CLIP_MAX_S, starting on a word."""
+    if end - start <= config.CLIP_MAX_S:
+        return start, end
+    starts = [w["start"] for w in words if end - config.CLIP_MAX_S <= w["start"] < end - config.CLIP_MIN_S]
+    return (round(min(starts), 2) if starts else round(end - config.CLIP_MAX_S, 2)), end
+
+
+def restyle() -> str:
+    """Re-cut every waiting clip: max 20 s, zoom on the punchline, our own reaction line. One small Haiku call."""
+    items = restyle_candidates()
+    if not items:
+        return "Er wachten geen clips die nog in de oude stijl zijn."
+    plans, text = [], []
+    for it in items:
+        words = json.loads((config.DATA / FOLDER / f"source_{it['source_id']}" / "words.json").read_text())
+        s, e = shorter_window(it["start_s"], it["end_s"], words)
+        inside = [w for w in words if s <= w["start"] < e]
+        plans.append((it, s, e))
+        text.append(f"Clip {it['id']} (hook: {it['hook']}):\n" + " ".join(f"[{w['start']:.1f}] {w['w']}" for w in inside))
+    try:
+        answer = llm.ask_json("clip-scout", "clipping", RESTYLE_PROMPT + "\n\n".join(text), model=config.CLIP_PICK_MODEL,
+                              max_tokens=1500, estimate_eur=0.02, service="clipping")
+    except costs.BudgetStop:
+        raise
+    except Exception as ex:
+        db.event(AGENT["scout"], f"reactiezinnen mislukt: {str(ex)[:100]}")
+        answer = []
+    by_id = {}
+    for a in answer if isinstance(answer, list) else []:
+        try:
+            by_id[int(a["id"])] = a
+        except (KeyError, TypeError, ValueError):
+            continue
+    done = []
+    for it, s, e in plans:
+        a, ex = by_id.get(it["id"], {}), _extras(it)
+        try:
+            punch = float(a.get("punch"))
+            punch = punch if s + 1 <= punch < e - 0.5 else None
+        except (TypeError, ValueError):
+            punch = None
+        ex.update(punch=round(punch if punch is not None else max(s + 1, e - 3.0), 2),
+                  reaction=" ".join(str(a.get("reaction") or "").split()[:8])[:60],
+                  labels=[lb for lb in ex.get("labels", []) if s <= lb.get("at", -1) < e - 1], restyled_from=it["id"])
+        new = _x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, why, score, mentions, tags, "
+                 "extras) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (it["source_id"], it["campaign_id"], s, e, it["hook"], it["title"],
+                                                            it["why"], it["score"], it["mentions"], it["tags"], json.dumps(ex)))
+        _x("UPDATE clip_items SET status = 'replaced' WHERE id = ?", (it["id"],))
+        card_set(it["id"], new=new)
+        refresh_card(it["id"])
+        render_and_send(_q("SELECT * FROM clip_items WHERE id = ?", (new,))[0])
+        done.append(new)
+    return f"♻️ {len(done)} clip(s) opnieuw geknipt in de nieuwe stijl."
 
 
 # ---------- counting and learning ----------
