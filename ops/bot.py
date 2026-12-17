@@ -24,7 +24,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "/tegoed <saldo> – Claude API-saldo doorgeven na opwaarderen\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard\n"
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop\n\n"
-        "Made or Broke, de clip-afdeling, TikTok en Instagram staan uit (16 dec).")
+        "Emberfall op TikTok: als een deel live gaat, krijg je de video hier met de tekst om zelf te plaatsen.\nMade or Broke, de clip-afdeling, de TikTok-koppeling en Instagram staan uit (16 dec).")
 OLD_HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"

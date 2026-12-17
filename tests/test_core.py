@@ -115,8 +115,16 @@ def test_emberfall_part_card_schedule_youtube_only():
     bot.handle({"update_id": 95, "callback_query": {"id": "x", "from": {"id": 42}, "data": "ef:ok:2"}})
     part = emberfall.load()["parts"]["2"]
     assert part["status"] == "scheduled" and part["youtube_id"].startswith("MOCKEF_") and "tiktok" not in part
-    emberfall.due(dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc))
+    sent = []
+    old_video = emberfall.telegram.send_video
+    emberfall.telegram.send_video = lambda path, caption="", **kw: sent.append(caption)
+    try:
+        emberfall.due(dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc))
+        emberfall.due(dt.datetime(2030, 1, 2, tzinfo=dt.timezone.utc))  # only once
+    finally:
+        emberfall.telegram.send_video = old_video
     assert emberfall.load()["parts"]["2"]["status"] == "online"
+    assert len(sent) == 1 and "TikTok" in sent[0] and "#emberfall" in sent[0]
     assert any(r["state"].startswith("online") for r in emberfall.overview()["parts"])
 
 

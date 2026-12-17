@@ -4,7 +4,8 @@ Schedule: Mon, Wed, Fri, Sun at 19:00 Amsterdam (EMBERFALL_DAYS). Every tick che
 new part (fewer than EMBERFALL_AHEAD parts planned ahead and nothing waiting for Jim); then the scriptwriter
 writes the next part when it has no script yet and the render engine makes it. The finished video comes to Telegram
 as a card with its planned time; only Jim's ✅ Goedkeuren uploads it to the Emberfall YouTube channel (scheduled,
-YouTube puts it live itself). ❌ = not like this. No TikTok, no Instagram (Jim, 16 Dec 2026).
+YouTube puts it live itself). ❌ = not like this. No TikTok API and no Instagram (Jim, 16 Dec 2026); at publish
+time Jim gets the video + caption in Telegram to post on TikTok himself (17 Dec).
 Budget: Emberfall's own cap per budget month (EMBERFALL_MONTHLY_CAP_EUR, €25); at the cap production pauses until
 the next budget month (21st). State in data/emberfall/series.json; costs are logged by the render engine."""
 import datetime as dt
@@ -121,16 +122,30 @@ def reject(n: int) -> str:
 
 
 def due(now: dt.datetime | None = None) -> None:
-    """Every tick: parts whose YouTube time has come are marked online (YouTube publishes them itself)."""
+    """Every tick: parts whose YouTube time has come are marked online (YouTube publishes them itself), and Jim gets
+    the video in Telegram with the TikTok text to paste: he posts it himself in the TikTok app (Jim 17 Dec; no
+    TikTok API, so no sandbox error, no 5-a-day limit and no stuck drafts)."""
     now_iso = (now or dt.datetime.now(dt.timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     st = load()
     changed = False
-    for part in st["parts"].values():
+    for n, part in st["parts"].items():
         if part.get("status") == "scheduled" and part.get("publish_at", "9") <= now_iso:
             part["status"] = "online"
             changed = True
+            video = Path(part.get("video") or "")
+            if video.is_file():
+                telegram.send_video(video, f"🐉 Part {n} staat nu live op YouTube Shorts.\n📱 Voor TikTok: bewaar deze "
+                                    "video, open TikTok → + → kies de video en plak deze tekst:\n\n"
+                                    f"{tiktok_caption(int(n))}")
     if changed:
         save(st)
+
+
+def tiktok_caption(n: int) -> str:
+    """Text Jim pastes in the TikTok app (he posts Emberfall there himself)."""
+    from ops.experiments.emberfall_story import episode, has_script
+    t = episode(n)["yt_title"].replace("#shorts", "").strip() if has_script(n) else "Emberfall"
+    return f"Part {n}: {t} 🐉 #emberfall #dragon #animation #fantasy #story #fyp"
 
 
 def next_day_label(n: int) -> str:

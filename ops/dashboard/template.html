@@ -563,7 +563,7 @@ const P = D.pipeline || {stages: [], failed: [], stock: 0};
 const EF = D.emberfall;
 $('emberfall').innerHTML = !EF ? '<p class="empty">Nog geen gegevens.</p>' :
   `<ul class="feed">${EF.parts.map(p => `<li><b>Part ${p.n}</b> · ${esc(p.title)}<br><small>${esc(p.state)}</small></li>`).join('')}</ul>
-   <p class="note">YouTube Shorts ${EF.youtube ? 'gekoppeld ✓' : 'niet gekoppeld (/koppelemberfall)'} · TikTok en Instagram staan uit<br>
+   <p class="note">YouTube Shorts ${EF.youtube ? 'gekoppeld ✓' : 'niet gekoppeld (/koppelemberfall)'} · TikTok: je krijgt elk deel in Telegram om zelf te plaatsen<br>
    Ritme: ${esc(EF.days.join(', '))} om ${EF.hour}:00; delen worden vanzelf gemaakt en wachten op jouw ✅. Proefrun: /test_emberfall_dry.</p>`;
 const Y = (D.growth || {}).ypp;
 const waitN = D.waiting.length + (K.waiting || 0);
