@@ -140,12 +140,12 @@ def set_text(text: str) -> str:
             f"Ik waarschuw je als er nog {WARN_DAYS} dagen over zijn. Na een volgende opwaardering: weer /tegoed <saldo>.")
 
 
-def check_warn(send=None) -> bool:
+def check_warn(send=None, now: dt.datetime | None = None) -> bool:
     """Eén waarschuwing per doorgegeven saldo, zodra er nog WARN_DAYS dagen of minder over zijn."""
     s = saved()
     if not s or s.get("warned"):
         return False
-    st = status()
+    st = status(now=now)
     if not low(st):
         return False
     if send is None:
