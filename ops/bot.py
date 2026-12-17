@@ -20,7 +20,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "/koppelemberfall – Emberfall-kanaal koppelen\n\n"
         "📎 Clip Drop Daily (clips naar YouTube; TikTok zelf plaatsen): /clipdrop uit – stoppen; /clipdrop aan – weer aan\n"
         "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n"
-        "/herknip – wachtende clips opnieuw knippen in de nieuwe stijl (max 20 s, inzoom, eigen reactiezin)\n\n"
+        "/herknip – wachtende clips opnieuw knippen in de nieuwe stijl (max 20 s, inzoom, eigen reactiezin)\n"
+        "/plaktekst [nr] – de TikTok-tekst los, makkelijk te kopiëren (zonder nr: clips van de laatste 2 dagen)\n\n"
         "Algemeen:\n/kantoor – dashboard\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/nu – volgende stap direct starten (niet wachten op het halfuur)\n"
         "/update_server – nu meteen de nieuwste versie installeren (na jouw Bevestigen)\n"
@@ -49,7 +50,7 @@ OLD_HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest me
 # Commands of switched-off branches (Jim, 16 Dec 2026): answered with one line, nothing runs, nothing costs money.
 MOB_COMMANDS = ("/thumbs", "/overmaken", "/pauze", "/hervat", "/nieuweshorts", "/opnieuw", "/inkomsten", "/lessen")
 CLIP_COMMANDS = ("/campagne", "/cta", "/regels", "/volg", "/bron", "/plaatsalles", "/clipbeeld", "/clipsdoor",
-                 "/clipstijl", "/clips", "/koppelclips", "/weergaven", "/ytcookies", "/herknip")
+                 "/clipstijl", "/clips", "/koppelclips", "/weergaven", "/ytcookies", "/herknip", "/plaktekst")
 SOCIAL_COMMANDS = ("/insta", "/koppelinsta", "/tiktokapp", "/koppeltiktok", "/tiktok")
 
 
@@ -589,6 +590,10 @@ def handle(update: dict) -> None:
         telegram.send(clipping.resume())
     elif text.startswith("/clipstijl"):
         telegram.send(clips_branding())
+    elif text.startswith("/plaktekst"):
+        from ops.workflows import clipping
+        for part in clipping.paste_text(text[len("/plaktekst"):]).split("\n\n— — —\n\n"):
+            telegram.send(part)
     elif text.startswith("/clips"):
         from ops.workflows import clipping
         telegram.send(clipping.status_text())
