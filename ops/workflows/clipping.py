@@ -852,7 +852,8 @@ def offered_today() -> int:
     so a day full of ❌ cannot run up the costs."""
     kept, skipped = _q("SELECT COALESCE(SUM(i.status NOT IN ('skipped', 'replaced')), 0), COALESCE(SUM(i.status = 'skipped'), 0) "
                        "FROM clip_items i JOIN clip_campaigns c ON c.id = i.campaign_id "
-                       "WHERE date(i.rendered_at) = date('now') AND c.active = 1")[0]
+                       "WHERE date(i.rendered_at) = date('now') AND c.active = 1 "
+                       "AND COALESCE(i.extras, '') NOT LIKE '%restyled_from%'")[0]  # /herknip versions are no new clips
     return kept + max(0, skipped - config.CLIP_MAX_REPLACEMENTS)
 
 
