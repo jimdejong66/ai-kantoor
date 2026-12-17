@@ -11,7 +11,21 @@ import time
 from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db, pinned
 
-HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
+HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (YouTube Shorts, ma/wo/vr/zo 19:00):\n"
+        "/emberfall <nr> – een deel nu (opnieuw) maken; je krijgt het hier met ✅ Goedkeuren / ❌ Afkeuren\n"
+        "/test_emberfall_dry [nr] – gratis proefrun: script + kostenberekening, zonder beelden of stem "
+        "(/test_emberfall_dry <nr> nieuw = script opnieuw laten schrijven)\n"
+        "/karakter <naam> – stuur een foto met dit bijschrift als vast referentieplaatje "
+        "(rook, cinder, aldric, tomas, warden, elowen)\n"
+        "/koppelemberfall – Emberfall-kanaal koppelen\n\n"
+        "Algemeen:\n/kantoor – dashboard\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
+        "/nu – volgende stap direct starten (niet wachten op het halfuur)\n"
+        "/update_server – nieuwste versie van GitHub installeren (na jouw Bevestigen)\n"
+        "/tegoed <saldo> – Claude API-saldo doorgeven na opwaarderen\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard\n"
+        "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n\n"
+        "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop\n\n"
+        "Made or Broke, de clip-afdeling, TikTok en Instagram staan uit (16 dec).")
+OLD_HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"
         "/nu – volgende productiestap direct starten (niet wachten op het halfuur)\n"
@@ -26,7 +40,27 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n
         "\nClip-afdeling (apart clipkanaal):\n/campagne <campagnelink> <video-link> <$ per 1000> – nieuwe campagne\n"
         "/bron <nr> <link> [vanaf u:mm:ss] – extra video voor een campagne (vanaf = alleen dat stuk gebruiken)\n/volg <nr> <kanaal> – bot pakt zelf de nieuwste stream als de clips op zijn (bv. /volg 4 twitch.tv/lacy)\n/regels <nr> <tekst> – regels van de campagne (hashtags e.d.)\n/cta <nr> <tekst> – oproep in beeld aan het eind van elke clip (meerdere: zet | ertussen)\n/clips – stand van de clips\n"
         "/campagnestop <nr> – campagne stoppen\n/koppelclips – clipkanaal koppelen\n/clipstijl – banner, beschrijving en logo voor het clipkanaal\n/koppelinsta <token> – Instagram-clipaccount koppelen\n/insta – laatste clip opnieuw naar Instagram\n/weergaven tiktok <aantal> instagram <aantal> – totaal weergaven doorgeven voor het dashboard\n/tiktok – waar is de laatste clip op TikTok? (/tiktok alles = alle clips van de laatste 3 dagen nalopen en zo nodig opnieuw sturen)\n/tiktokapp <key> <secret> en /koppeltiktok – TikTok koppelen\n/plaatsalles – alle wachtende clips in één keer plaatsen\n/clipbeeld vol|breed – clips vullen het scherm of tonen het hele beeld\n/ytcookies – stuur cookies.txt met dit bijschrift als YouTube de server blokkeert\n/clipsdoor – doorgaan na de test\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard (alleen-lezen sleutel)\n/tegoed <saldo> – Claude API-saldo doorgeven na opwaarderen (dan zie je hoelang het nog meegaat)\n\n"
-        "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")
+        "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop")  # Made or Broke + clipping era (kept for when they are switched back on)
+
+# Commands of switched-off branches (Jim, 16 Dec 2026): answered with one line, nothing runs, nothing costs money.
+MOB_COMMANDS = ("/thumbs", "/overmaken", "/pauze", "/hervat", "/nieuweshorts", "/opnieuw", "/inkomsten", "/lessen")
+CLIP_COMMANDS = ("/campagne", "/cta", "/regels", "/volg", "/bron", "/plaatsalles", "/clipbeeld", "/clipsdoor",
+                 "/clipstijl", "/clips", "/koppelclips", "/weergaven", "/ytcookies")
+SOCIAL_COMMANDS = ("/insta", "/koppelinsta", "/tiktokapp", "/koppeltiktok", "/tiktok")
+
+
+def switched_off(text: str) -> str | None:
+    """One line for a command of a branch that is switched off, else None."""
+    cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
+    if not config.MOB_ENABLED and cmd in MOB_COMMANDS:
+        return "⏹️ Made or Broke staat uit (sinds 16 dec draait alleen Emberfall). Dit commando doet niets meer."
+    if not config.CLIPPING_ENABLED and cmd in CLIP_COMMANDS:
+        return "⏹️ De clip-afdeling staat uit op deze server (sinds 16 dec). Dit commando doet niets meer."
+    if not config.SOCIAL_ENABLED and cmd in SOCIAL_COMMANDS:
+        return "⏹️ TikTok en Instagram staan uit (sinds 16 dec gaat Emberfall alleen naar YouTube Shorts)."
+    return None
+
+
 PENDING_NOTE = config.DATA / "pending_note.json"
 
 
@@ -260,12 +294,91 @@ def post_all_clips() -> str:
     return f"🚀 {ok} van {len(ids)} clips geplaatst; bij de andere staat op het kaartje wat er misging."
 
 
+CHARACTER_NAMES = ("rook", "cinder", "aldric", "tomas", "warden", "elowen")
+
+
+def _background(arg: str, part: int) -> None:
+    """Emberfall work takes minutes: run it next to the bot (its messages come back by themselves)."""
+    import subprocess
+    import sys
+    log = open(config.DATA / "emberfall-pilot.log", "a")
+    subprocess.Popen([sys.executable, "-m", "ops.experiments.emberfall_pilot", arg, str(part)], cwd=config.ROOT,
+                     start_new_session=True, stdout=log, stderr=log)
+
+
+def start_dry_run(rest: str) -> str:
+    """/test_emberfall_dry [nr] [nieuw]: script + cost estimate, no fal.ai and no ElevenLabs."""
+    from ops.experiments.emberfall_story import has_script
+    from ops.workflows import emberfall
+    words = rest.lower().split()
+    part = next((int(w) for w in words if w.isdigit()), 0) or emberfall.next_part(emberfall.load())
+    new = "nieuw" in words
+    _background("dry-new" if new else "dry", part)
+    if new or not has_script(part):
+        return (f"🧪 Proefrun Part {part}: Claude schrijft het script (± €0,05-0,15, verder niets betaald). "
+                "Over ± 1-2 minuten krijg je het script en de kostenberekening.")
+    return f"🧪 Proefrun Part {part}: het script bestaat al. Je krijgt het zo met de kostenberekening (gratis)."
+
+
+def save_character(msg: dict) -> str:
+    """/karakter <naam> with a photo: Jim's fixed reference picture for that character (data/characters/)."""
+    words = (msg.get("caption") or "").split()
+    name = words[1].lower() if len(words) > 1 else ""
+    if name not in CHARACTER_NAMES:
+        return "Welk personage is dit? Zet in het bijschrift: /karakter <naam>. Namen: " + ", ".join(CHARACTER_NAMES) + "."
+    file_id = (msg["photo"][-1]["file_id"] if msg.get("photo") else msg["document"]["file_id"])
+    folder = config.DATA / "characters"
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob(f"{name}.*"):
+        old.unlink()
+    ext = ".png" if (msg.get("document") or {}).get("mime_type") == "image/png" else ".jpg"
+    telegram.download_file(file_id, folder / f"{name}{ext}")
+    db.event("editor", f"referentieplaatje {name} ontvangen")
+    return (f"✅ Referentieplaatje voor {name} opgeslagen. Vanaf het volgende deel gebruikt Emberfall dit plaatje "
+            "voor elke scène met dit personage. (Al gemaakte beelden blijven zoals ze zijn.)")
+
+
+def update_question() -> str:
+    """/update_server: what is new on GitHub (main) compared with what runs here."""
+    import subprocess
+    try:
+        subprocess.run(["git", "fetch", "-q", "origin", "main"], cwd=config.ROOT, timeout=60, check=True)
+        log = subprocess.run(["git", "log", "--format=• %s", "HEAD..origin/main"], cwd=config.ROOT, timeout=30,
+                             capture_output=True, text=True, check=True).stdout.strip()
+    except Exception as e:
+        return (f"Ik kon GitHub nu niet bekijken ({str(e)[:120]}). Wil je toch een update proberen? "
+                "Tik op Bevestigen.")
+    if not log:
+        return "De server draait al de nieuwste versie. Bijwerken is niet nodig (Bevestigen kan wel, dan gebeurt er niets)."
+    lines = log.splitlines()
+    more = f"\n… en nog {len(lines) - 8} wijziging(en)" if len(lines) > 8 else ""
+    return ("🔄 Nieuwe versie op GitHub:\n" + "\n".join(lines[:8]) + more +
+            "\n\nInstalleren? De server test de nieuwe versie eerst; slaagt de test niet, dan blijft alles zoals het "
+            "is. Een deel dat nu gemaakt wordt, maakt hij eerst af.")
+
+
+def confirm_update() -> str:
+    """Jim tapped Bevestigen: drop the request file; the server's update service (root) sees it and updates once."""
+    config.UPDATE_REQUEST_FLAG.parent.mkdir(parents=True, exist_ok=True)
+    config.UPDATE_REQUEST_FLAG.write_text(dt.datetime.now(dt.timezone.utc).isoformat())
+    return ("⏳ Update aangevraagd. De server test de nieuwe versie en installeert hem binnen een paar minuten "
+            "(wacht als er net iets gemaakt wordt). Je krijgt bericht als het klaar is.")
+
+
 def handle(update: dict) -> None:
     if not telegram.is_owner(update):
         return  # strangers get no answer at all
     if "callback_query" in update:
         q = update["callback_query"]
         kind, decision, video_id = (q.get("data", "") + "::").split(":")[:3]
+        if kind == "up":  # /update_server: only Jim's ✅ Bevestigen asks the server to update itself
+            telegram.answer_callback(q["id"], "Oké")
+            telegram.send(confirm_update() if decision == "ok" else "Geen update. Alles blijft zoals het is.")
+            return
+        off = ((kind in ("th", "g3") and not config.MOB_ENABLED) or (kind == "cl" and not config.CLIPPING_ENABLED))
+        if off:
+            telegram.answer_callback(q["id"], "Dit onderdeel staat uit (sinds 16 dec).")
+            return
         if kind == "th":
             from ops.integrations import youtube
             v = db.video(video_id)
@@ -305,7 +418,7 @@ def handle(update: dict) -> None:
             try:
                 msg = emberfall.approve(n) if decision == "ok" else emberfall.reject(n)
             except Exception as e:
-                msg = f"⚠️ Inplannen lukte niet: {str(e)[:200]}. Tik later nog eens op 🚀."
+                msg = f"⚠️ Inplannen lukte niet: {str(e)[:200]}. Tik later nog eens op ✅."
             telegram.send(msg)
             return
         if kind == "g3":
@@ -314,7 +427,18 @@ def handle(update: dict) -> None:
             telegram.answer_callback(q["id"], msg[:190])
             telegram.send(msg)
         return
-    doc = (update.get("message") or {}).get("document")
+    msg = update.get("message") or {}
+    if msg.get("photo") and (msg.get("caption") or "").strip().lower().startswith("/karakter"):
+        telegram.send(save_character(msg))
+        return
+    doc = msg.get("document")
+    if doc and (doc.get("mime_type") or "").startswith("image/") \
+            and (msg.get("caption") or "").strip().lower().startswith("/karakter"):
+        telegram.send(save_character(msg))
+        return
+    if doc and not config.CLIPPING_ENABLED and ("cookies" in ((msg.get("caption") or "") + (doc.get("file_name") or "")).lower()):
+        telegram.send("⏹️ De clip-afdeling staat uit; cookies zijn niet meer nodig.")
+        return
     if doc and "ytcookies" in ((update["message"].get("caption") or "") + (doc.get("file_name") or "")).lower() \
             or doc and (doc.get("file_name") or "").lower().endswith("cookies.txt"):
         from ops.workflows import clipping
@@ -326,7 +450,17 @@ def handle(update: dict) -> None:
             tmp.unlink(missing_ok=True)
         return
     text = (update.get("message", {}).get("text") or "").strip()
-    if text.startswith("/stop"):
+    off = switched_off(text)
+    if off:
+        telegram.send(off)
+    elif text.startswith("/update_server"):
+        telegram.send(update_question(), buttons=[[("✅ Bevestigen", "up:ok:"), ("Annuleren", "up:no:")]])
+    elif text.startswith("/test_emberfall_dry"):
+        telegram.send(start_dry_run(text[len("/test_emberfall_dry"):]))
+    elif text.startswith("/karakter"):
+        telegram.send("Stuur een foto (of afbeeldingsbestand) met als bijschrift /karakter <naam>, bijvoorbeeld "
+                      "/karakter cinder. Namen: " + ", ".join(CHARACTER_NAMES) + ".")
+    elif text.startswith("/stop"):
         config.STOP_FLAG.parent.mkdir(parents=True, exist_ok=True)
         config.STOP_FLAG.touch()
         telegram.send("⛔ Noodstop aan. Er worden geen betaalde stappen meer gezet. /start om verder te gaan.")
@@ -349,21 +483,18 @@ def handle(update: dict) -> None:
         config.MOB_ACTIVE_FLAG.touch()
         telegram.send("▶️ Made or Broke loopt weer: het team maakt nieuwe video's.")
     elif text.startswith("/emberfall"):
-        import subprocess
-        import sys
+        from ops.workflows import emberfall
         words = text.split()[1:]
-        part = next((int(w) for w in words if w.isdigit()), 1)
-        arg = next((w for w in words if w in ("cartoon", "realistic")), "cartoon" if part > 1 else "both")
-        from ops.experiments.emberfall_story import EPISODES
-        if part not in EPISODES:
-            telegram.send(f"Part {part} heeft nog geen script. Beschikbaar: {', '.join(map(str, EPISODES))}.")
+        part = next((int(w) for w in words if w.isdigit()), 0) or emberfall.next_part(emberfall.load())
+        if part in emberfall.MANUAL:
+            telegram.send(f"Part {part} staat al online. Kies een later deel, bijvoorbeeld /emberfall {part + 1}.")
             return
-        log = open(config.DATA / "emberfall-pilot.log", "a")
-        subprocess.Popen([sys.executable, "-m", "ops.experiments.emberfall_pilot", arg, str(part)], cwd=config.ROOT,
-                         start_new_session=True, stdout=log, stderr=log)
-        telegram.send(f"🐉 Emberfall Part {part} wordt gemaakt (" + ("cartoon én realistisch" if arg == "both" else arg) +
-                      "). Duurt ± 10-40 min; al gemaakte beelden worden hergebruikt. "
-                      + ("Je krijgt hem hier met een 🚀-knop om in te plannen." if part > 1 else "Je krijgt de video hier."))
+        if (emberfall.load()["parts"].get(str(part)) or {}).get("youtube_id"):
+            telegram.send(f"Part {part} staat al ingepland op YouTube; ik maak hem niet opnieuw.")
+            return
+        _background("cartoon", part)
+        telegram.send(f"🐉 Emberfall Part {part} wordt gemaakt. Duurt ± 15-40 min; al gemaakte beelden worden "
+                      "hergebruikt. Je krijgt hem hier met ✅ Goedkeuren / ❌ Afkeuren.")
     elif text.startswith("/nieuweshorts"):
         from ops.run import remake
         telegram.send(remake(keep_voice=True))

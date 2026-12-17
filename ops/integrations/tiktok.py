@@ -10,9 +10,11 @@ import time
 import urllib.parse
 from pathlib import Path
 
-import requests
+from ops.integrations.switched_off import http
 
 from ops.workflows import config
+
+requests = http("TikTok")  # TikTok/Meta switched off unless SOCIAL_ENABLED=1 (Jim, 16 Dec 2026)
 
 AUTH = "https://www.tiktok.com/v2/auth/authorize/"
 API = "https://open.tiktokapis.com/v2"

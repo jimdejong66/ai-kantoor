@@ -1,4 +1,4 @@
-# Extra system packages; auto_update.sh installs them when this file changes.
+# Extra system packages; update_server.sh installs them when this file changes.
 ffmpeg
 fonts-dejavu
 fonts-inter

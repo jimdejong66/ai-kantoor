@@ -138,6 +138,9 @@ def take_lock():
 
 
 def clips() -> None:
+    if not config.CLIPPING_ENABLED:  # Jim, 16 Dec 2026: Clip Drop Daily moved off this server
+        print("Clip-afdeling staat uit (CLIPPING_ENABLED=0); niets gedaan.")
+        return
     from ops.workflows import clipping
     lock = take_lock()
     if not lock:
@@ -160,45 +163,8 @@ def tick() -> None:
         print("Noodstop staat aan; niets gedaan.")
         return
     try:
-        # One video at a time keeps the server light and the costs predictable.
-        if not in_progress() and config.mob_paused():
-            print("Made or Broke staat op pauze (/hervat in Telegram); geen nieuwe video gestart.")
-        elif not in_progress() and ahead() < config.BUFFER_VIDEOS and escalated_today() >= config.MAX_SKIPS_PER_DAY:
-            flag = config.DATA / f"skip_pause_{dt.date.today().isoformat()}"
-            if not flag.exists():
-                flag.write_text("1")
-                telegram.send(f"⏸️ Vandaag zijn {escalated_today()} scripts niet door de fact-check gekomen. Om geen geld te "
-                              "verspillen pauzeert het team tot morgen; dan gaat het vanzelf verder.")
-            return
-        if not in_progress() and not config.mob_paused() and ahead() < config.BUFFER_VIDEOS \
-                and started_this_month() < config.MAX_VIDEOS_PER_MONTH:
-            if not db.next_topic():
-                wf1_topics.run()
-            vid = wf2_script.start_next_video()
-            if not vid:
-                telegram.send("⚠️ Het team vond deze week geen onderwerp dat 20/30 haalt. Ik probeer het bij de volgende ronde opnieuw.")
-                return
-        for v in in_progress()[:1]:
-            status = v["status"]
-            if status == "rendered" and wf5_gate3.upload_wait_active():
-                print(f"{v['id']}: wacht op YouTube-uploadlimiet")
-                continue
-            if status == "rendered" and not config.FORCE_MOCK and config.mock("youtube"):
-                # Wait instead of failing: the video is finished, only the YouTube link is missing.
-                flag = config.ROOT / "data" / v["id"] / "waiting_for_youtube"
-                if not flag.exists():
-                    flag.write_text("1")
-                    telegram.send(f"🎬 Video '{v['title']}' is klaar, maar YouTube is nog niet gekoppeld. "
-                                  "Ik wacht tot de koppeling er is en upload hem dan.")
-                print(f"{v['id']}: wacht op YouTube-koppeling")
-                continue
-            STEPS[status](v["id"])
-            new = db.video(v["id"])["status"]
-            (config.DATA / v["id"] / "temp_errors").unlink(missing_ok=True)  # stap gelukt: teller tijdelijke storingen op 0
-            print(f"{v['id']}: {status} -> {new}")
-            if new == "escalated":
-                telegram.send(f"⚠️ Script '{v['title']}' overgeslagen: {skip_reason(v['id'])} "
-                              "Het team kiest een ander onderwerp; je hoeft niets te doen.")
+        if config.MOB_ENABLED:
+            made_or_broke()
     except costs.BudgetStop as e:
         telegram.send(f"⛔ Gepauzeerd om binnen budget te blijven: {e}")
         db.event("general-manager", f"budgetstop: {e}")
@@ -206,31 +172,82 @@ def tick() -> None:
         traceback.print_exc()
         handle_error((in_progress() or [None])[0], e)
     finally:
+        after_tick()
+
+
+def made_or_broke() -> None:
+    """One Made or Broke step (switched off since 16 Dec 2026: config.MOB_ENABLED)."""
+    # One video at a time keeps the server light and the costs predictable.
+    if not in_progress() and config.mob_paused():
+        print("Made or Broke staat op pauze (/hervat in Telegram); geen nieuwe video gestart.")
+    elif not in_progress() and ahead() < config.BUFFER_VIDEOS and escalated_today() >= config.MAX_SKIPS_PER_DAY:
+        flag = config.DATA / f"skip_pause_{dt.date.today().isoformat()}"
+        if not flag.exists():
+            flag.write_text("1")
+            telegram.send(f"⏸️ Vandaag zijn {escalated_today()} scripts niet door de fact-check gekomen. Om geen geld te "
+                          "verspillen pauzeert het team tot morgen; dan gaat het vanzelf verder.")
+        return
+    if not in_progress() and not config.mob_paused() and ahead() < config.BUFFER_VIDEOS \
+            and started_this_month() < config.MAX_VIDEOS_PER_MONTH:
+        if not db.next_topic():
+            wf1_topics.run()
+        vid = wf2_script.start_next_video()
+        if not vid:
+            telegram.send("⚠️ Het team vond deze week geen onderwerp dat 20/30 haalt. Ik probeer het bij de volgende ronde opnieuw.")
+            return
+    for v in in_progress()[:1]:
+        status = v["status"]
+        if status == "rendered" and wf5_gate3.upload_wait_active():
+            print(f"{v['id']}: wacht op YouTube-uploadlimiet")
+            continue
+        if status == "rendered" and not config.FORCE_MOCK and config.mock("youtube"):
+            # Wait instead of failing: the video is finished, only the YouTube link is missing.
+            flag = config.ROOT / "data" / v["id"] / "waiting_for_youtube"
+            if not flag.exists():
+                flag.write_text("1")
+                telegram.send(f"🎬 Video '{v['title']}' is klaar, maar YouTube is nog niet gekoppeld. "
+                              "Ik wacht tot de koppeling er is en upload hem dan.")
+            print(f"{v['id']}: wacht op YouTube-koppeling")
+            continue
+        STEPS[status](v["id"])
+        new = db.video(v["id"])["status"]
+        (config.DATA / v["id"] / "temp_errors").unlink(missing_ok=True)  # stap gelukt: teller tijdelijke storingen op 0
+        print(f"{v['id']}: {status} -> {new}")
+        if new == "escalated":
+            telegram.send(f"⚠️ Script '{v['title']}' overgeslagen: {skip_reason(v['id'])} "
+                          "Het team kiest een ander onderwerp; je hoeft niets te doen.")
+
+
+def after_tick() -> None:
+    """Every tick: Emberfall (the only active series), then the light checks and the dashboard."""
+    try:  # Emberfall: mark parts that went live, and make the next part when the schedule needs one
+        from ops.workflows import emberfall
+        emberfall.due()
+        emberfall.produce_next()
+    except Exception as e:
+        traceback.print_exc()
+        print("Emberfall-stap mislukt:", e)
+    if config.MOB_ENABLED:
         try:
             wf5_gate3.retry_pending_shorts()
         except Exception as e:
             print("shorts later uploaden mislukt:", e)
-        try:  # Emberfall: parts whose YouTube time has come go to the TikTok inbox
-            from ops.workflows import emberfall
-            emberfall.due()
-        except Exception as e:
-            print("Emberfall naar TikTok mislukt:", e)
         try:  # once a day: thumbnail test on live videos (free, only reads YouTube numbers)
             from ops.workflows import thumb_test
             thumb_test.run()
         except Exception as e:
             print("thumbnailtest mislukt:", e)
-        try:  # Claude API-tegoed: één waarschuwing als het binnen 7 dagen op is
-            from ops.workflows import apicredit
-            apicredit.check_warn()
-        except Exception as e:
-            print("tegoedwaarschuwing mislukt:", e)
-        refresh_dashboard()
-        try:
-            from ops.workflows import pinned
-            pinned.refresh()
-        except Exception as e:
-            print("vastgepind bericht mislukt:", e)
+    try:  # Claude API-tegoed: één waarschuwing als het binnen 7 dagen op is
+        from ops.workflows import apicredit
+        apicredit.check_warn()
+    except Exception as e:
+        print("tegoedwaarschuwing mislukt:", e)
+    refresh_dashboard()
+    try:
+        from ops.workflows import pinned
+        pinned.refresh()
+    except Exception as e:
+        print("vastgepind bericht mislukt:", e)
 
 
 def trimmable(video_id: str) -> bool:
@@ -340,7 +357,8 @@ def main() -> None:
         from ops import bot
         bot.main()
     elif cmd == "report":
-        print(report.run())
+        # The weekly report and training round are about Made or Broke and cost Claude API money: off with it.
+        print(report.run() if config.MOB_ENABLED else "Weekrapport staat uit (Made or Broke is uitgeschakeld).")
     elif cmd == "train":
         from ops.workflows import training
         print(training.run() or "Niets nieuws geleerd.")

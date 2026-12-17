@@ -1,0 +1,9 @@
+[Unit]
+Description=AI Kantoor - bijwerken zodra Jim /update_server bevestigt (geen automatische updates meer)
+
+[Path]
+PathExists=/home/aikantoor/ai-kantoor/data/update_requested
+Unit=ai-kantoor-update.service
+
+[Install]
+WantedBy=paths.target

@@ -1,20 +1,19 @@
-"""Emberfall pilot (Jim, 16 Dec 2026): one test episode of the new animated shorts series, NOT part of the pipeline.
+"""Emberfall render engine (Jim, 16 Dec 2026; hybrid version 16-17 Dec). Makes one part of the series as a 9:16 short.
 
-Part 1 "THE TAILOR'S EGG" (script from the concept doc), made twice from the same voice-over:
-a stylised 3D-cartoon version and a realistic cinematic version, so Jim can choose a style on screen.
-
-Per style: 1 character reference of Rook (FLUX dev), Rook's shots made from that reference (FLUX Kontext, keeps
-the face the same), the other shots with FLUX dev, and 1 animated moment (Kling 2.6 Pro, 5 s, the egg hatching).
+Hybrid image-to-video (Emberfall v2): every shot first gets a still in the fixed cartoon style; only the hook (shot
+1), the cliffhanger (last shot) and at most one action shot in the middle become real 5 s video (image-to-video on
+fal.ai, Kling 2.6 Pro). The other shots are stills joined with soft cross-fades. Fixed characters (Rook, Cinder,
+Aldric...) are drawn from their reference picture every time (assets/characters/ or /karakter in Telegram; without
+one, a portrait is made once and reused), so they look the same in every part.
 Voice: narrator (George) + Rook (Liam), ElevenLabs subscription credits. Big titles like @arcadia.rpg.
-Every paid call goes through costs.guard/record (video id 'emberfall-pilot'); files already made are reused,
-so a second run only pays for what is missing. Started with /emberfall in Telegram; the result goes to Telegram.
+Every paid call goes through guard() (general budget stop + Emberfall cap per budget month) and costs.record with
+units 'emberfall: ...'; files already made are reused, so a second run only pays for what is missing.
 
-Run: python -m ops.experiments.emberfall_pilot [cartoon|realistic|both]"""
+Run: python -m ops.experiments.emberfall_pilot [cartoon|dry] [part number]   (dry = script + cost estimate, free)"""
 import base64
 import json
 import re
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -32,17 +31,19 @@ GEN = (720, 1280)  # 0.92 MP = billed as 1 MP on FLUX dev
 FONTS = config.ROOT / "assets" / "fonts"
 NARRATOR = "JBFqnCBsd6RMkjVDRZzb"  # George: British, warm storyteller
 ROOK = "TX3LPaxmHKxFdv7VOQHJ"      # Liam: young
-KONTEXT_USD, KLING_USD_PER_S = 0.04, 0.07
+KONTEXT_USD = 0.04
+ANIM_S = 5
+XFADE = 0.35  # soft cross-fade between shots (seconds)
 
-from ops.experiments.emberfall_story import ROOK_LOOK, WORLD, episode
+from ops.experiments.emberfall_story import CHARACTERS, episode, has_script, shots
 
-EP, N, PART = episode(1), 1, OUT  # set by select()
+EP, SH_, N, PART = {}, [], 1, OUT  # set by select()
 
 
 def select(n: int) -> None:
     """Work on part n. Part 1 keeps its first folder (data/emberfall-pilot), later parts get partN/."""
-    global EP, N, PART
-    EP, N, PART = episode(n), n, (OUT if n == 1 else OUT / f"part{n}")
+    global EP, SH_, N, PART
+    EP, SH_, N, PART = episode(n), shots(n), n, (OUT if n == 1 else OUT / f"part{n}")
 
 
 STYLES = {
@@ -54,21 +55,23 @@ STYLES = {
 
 
 
-CAP_EUR = 35.0  # Emberfall per calendar month (concept: ±€31), on top of the €90 monthly stop
-
-
 def spent() -> float:
-    """Costs are logged without a video id (a videos row would enter the production pipeline)."""
+    """Emberfall costs (fal.ai images/video, Claude scriptwriter) in this budget month (21st to 20th).
+    Logged without a video id (a videos row would enter the Made or Broke pipeline)."""
+    where, args = costs.in_budget_month()
     with db.connect() as con:
-        row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE units LIKE 'emberfall:%' "
-                          "AND strftime('%Y-%m', at) = strftime('%Y-%m', 'now')").fetchone()
+        row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE units LIKE 'emberfall%' "
+                          f"AND {where}", args).fetchone()
     return float(row[0])
 
 
 def guard(est: float) -> None:
+    """Hard limits before every paid call: the general monthly stop and Emberfall's own cap (€25, Jim 16 Dec)."""
     costs.guard(est)
-    if spent() + est > CAP_EUR:
-        raise costs.BudgetStop(f"Emberfall-maandgrens: €{spent():.2f} + €{est:.2f} > €{CAP_EUR:.2f}.")
+    cap = config.EMBERFALL_MONTHLY_CAP_EUR
+    if spent() + est > cap:
+        raise costs.BudgetStop(f"Emberfall-maandgrens: €{spent():.2f} + €{est:.2f} > €{cap:.2f} "
+                               "(budgetmaand vanaf de 21e).")
 
 
 def log(msg: str) -> None:
@@ -79,7 +82,36 @@ def data_uri(path: Path) -> str | None:
     """fal accepts images inline, so a saved picture can be reused without its (expiring) fal link."""
     if not path.exists() or config.mock("fal"):
         return None
-    return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
+    mime = {".png": "image/png", ".webp": "image/webp"}.get(path.suffix.lower(), "image/jpeg")
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+REF_EXT = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def uploaded_ref(char: str) -> Path | None:
+    """Jim's own reference picture of a fixed character, if there is one."""
+    for d in (config.DATA / "characters", config.ROOT / "assets" / "characters"):
+        for ext in REF_EXT:
+            if (d / f"{char}{ext}").exists():
+                return d / f"{char}{ext}"
+    return None
+
+
+def ref_for(char: str, look: str, seed: int) -> Path:
+    """The fixed reference picture of a character: Jim's upload, else Rook's portrait from part 1, else a portrait
+    made once (FLUX dev, ±€0.03) and kept in data/characters/auto/, so every later part reuses the same face."""
+    up = uploaded_ref(char)
+    if up:
+        return up
+    legacy = OUT / "cartoon" / "ref_rook.jpg"
+    if char == "rook" and legacy.exists():
+        return legacy
+    auto = config.DATA / "characters" / "auto" / f"{char}.jpg"
+    auto.parent.mkdir(parents=True, exist_ok=True)
+    image(f"{look}, character reference portrait of {CHARACTERS[char]}, waist-up, facing the camera, "
+          "plain soft background", auto, seed + sum(map(ord, char)))
+    return auto
 
 
 # ---------- paid calls ----------
@@ -128,7 +160,7 @@ def kontext(ref_url: str | None, prompt: str, out: Path, seed: int) -> str | Non
         _mock_image("KONTEXT " + prompt, out)
         costs.record("fal", 0.0, "emberfall: " + "mock kontext")
         return None
-    body = {"prompt": "Keep this exact same young man (same face, hair, scar and clothes). " + prompt +
+    body = {"prompt": "Keep this exact same character (same face, colours, markings, hair and clothes). " + prompt +
             ". Vertical composition, no text.", "image_url": ref_url, "aspect_ratio": "9:16",
             "output_format": "jpeg", "seed": seed}
     url = _fal_post("fal-ai/flux-pro/kontext", body)["images"][0]["url"]
@@ -138,24 +170,28 @@ def kontext(ref_url: str | None, prompt: str, out: Path, seed: int) -> str | Non
     return url
 
 
+def anim_eur() -> float:
+    return costs.usd_to_eur_incl_vat(config.EMBERFALL_I2V_USD_PER_S * ANIM_S)
+
+
 def animate(start_url: str | None, still: Path, prompt: str, out: Path) -> Path:
-    """Kling 2.6 Pro image-to-video, 5 s, no audio (queue API: submit, poll, fetch)."""
+    """Image-to-video (default Kling 2.6 Pro), 5 s, no audio (queue API: submit, poll, fetch)."""
     if out.exists():
         return out
-    est = costs.usd_to_eur_incl_vat(KLING_USD_PER_S * 5)
+    est = anim_eur()
     guard(est)
     if config.mock("fal") or not start_url:
         ff("-loop", "1", "-i", str(still), "-t", "5", "-vf", f"scale={SW}:{SH}", *ENC, "-an", str(out))
         costs.record("fal", 0.0, "emberfall: " + "mock animation")
         return out
-    model = "fal-ai/kling-video/v2.6/pro/image-to-video"
+    model = config.EMBERFALL_I2V_MODEL
     head = {"Authorization": f"Key {config.FAL_KEY}"}
     r = requests.post(f"https://queue.fal.run/{model}", headers=head, timeout=60, json={
         "prompt": prompt, "start_image_url": start_url, "duration": "5", "generate_audio": False,
         "negative_prompt": "blur, distort, low quality, text, extra fingers, morphing face"})
     r.raise_for_status()
     job = r.json()
-    costs.record("fal", est, "emberfall: " + "emberfall animation 5s (Kling 2.6 Pro)")  # billed once submitted
+    costs.record("fal", est, "emberfall: " + f"emberfall animation {ANIM_S}s ({model.split('/')[1]})")  # billed once submitted
     for _ in range(120):  # up to 20 minutes
         time.sleep(10)
         s = requests.get(job["status_url"], headers=head, timeout=60).json()
@@ -199,13 +235,10 @@ def speak(text: str, voice: str, out: Path) -> list[dict]:
 
 # ---------- montage ----------
 def plan(voice_lens: list[float]) -> list[tuple[float, float]]:
-    """(start, length) per shot: the line plus a breath; the animated shot is at least its 5 s; a punch line
-    like 'Rank: Ember.' gets room to land."""
+    """(start, length) per shot: the line plus a breath; the punch line and the cliffhanger get room to land."""
     out, t = [], 0.0
     for i, d in enumerate(voice_lens):
         length = d + 0.55
-        if EP['shots'][i][3] == "anim":
-            length = max(length, 5.0)
         if i >= len(voice_lens) - 2:
             length = max(length + 1.0, 3.2)
         length = max(length, 2.6)
@@ -260,23 +293,36 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return out
 
 
-MOVES = ["min(1+0.0009*on,1.18)", "max(1.18-0.0009*on,1)", "1.12", "min(1+0.0012*on,1.22)"]
-
-
-def still_shot(img: Path, seconds: float, i: int, out: Path) -> Path:
-    n = max(1, round(seconds * FPS))
-    z = MOVES[i % len(MOVES)]
-    x = "(iw-iw/zoom)*on/%d" % n if z == "1.12" else "iw/2-(iw/zoom/2)"
-    vf = (f"scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},scale={SW * 3 // 2}:{SH * 3 // 2},"
-          f"zoompan=z='{z}':x='{x}':y='ih/2-(ih/zoom/2)':d={n}:s={SW}x{SH}:fps={FPS},setsar=1")
-    ff("-loop", "1", "-i", str(img), "-vf", vf, "-frames:v", str(n), *ENC, "-an", str(out))
+def still_shot(img: Path, seconds: float, out: Path) -> Path:
+    """A still that fills the 9:16 frame (no Ken Burns zoom: Jim 16 Dec, hybrid version)."""
+    vf = f"scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},fps={FPS},setsar=1"
+    ff("-loop", "1", "-i", str(img), "-vf", vf, "-t", f"{seconds:.2f}", *ENC, "-an", str(out))
     return out
 
 
 def clip_shot(video: Path, seconds: float, out: Path) -> Path:
+    """A 5 s animation fitted to the shot: cut when the line is shorter, last frame held when it is longer."""
     vf = (f"scale={SW}:{SH}:force_original_aspect_ratio=increase,crop={SW}:{SH},fps={FPS},"
-          f"tpad=stop_mode=clone:stop_duration={max(0.0, seconds - 4.9):.2f},setsar=1")
+          f"tpad=stop_mode=clone:stop_duration={max(0.0, seconds - ANIM_S + 0.1):.2f},setsar=1")
     ff("-i", str(video), "-vf", vf, "-t", f"{seconds:.2f}", *ENC, "-an", str(out))
+    return out
+
+
+def crossfade(parts: list[Path], timing: list[tuple[float, float]], out: Path) -> Path:
+    """Joins the shots with soft cross-fades. Every part except the last is XFADE longer than its slot, and each fade
+    starts exactly at the next shot's start, so pictures and voice lines stay in sync."""
+    if len(parts) == 1:
+        shutil.copy(parts[0], out)
+        return out
+    args, graph = [], []
+    for i, p in enumerate(parts):
+        args += ["-i", str(p)]
+        graph.append(f"[{i}:v]settb=AVTB,fps={FPS},format=yuv420p[v{i}]")
+    last = "v0"
+    for k in range(1, len(parts)):
+        graph.append(f"[{last}][v{k}]xfade=transition=fade:duration={XFADE}:offset={timing[k][0]:.3f}[x{k}]")
+        last = f"x{k}"
+    ff(*args, "-filter_complex", ";".join(graph), "-map", f"[{last}]", *ENC, "-an", str(out))
     return out
 
 
@@ -301,117 +347,155 @@ def mix_audio(voices: list[Path], starts: list[float], total: float, out: Path) 
         graph += (f";[{n}:a]aresample=44100,volume=0.12,afade=t=out:st={total - 2:.2f}:d=2[mu];"
                   "[vo][mu]amix=inputs=2:normalize=0[a]")
     else:
-        graph += ";[vo]anull[a]"
+        graph += ";[vo]apad[a]"  # pad with silence to the full length (video is never cut short)
     ff(*args, "-filter_complex", graph, "-map", "[a]", "-t", f"{total:.2f}", "-ac", "2", "-c:a", "aac", "-b:a", "160k",
        str(out))
     return out
 
 
-def build_style(style: str, styles_run: list[str], voices: list[Path], lines: list[list[dict]], timing: list[tuple[float, float]]) -> Path:
+def build(style: str, voices: list[Path], lines: list[list[dict]], timing: list[tuple[float, float]]) -> Path:
+    """Stills for every shot (fixed characters from their reference), 5 s video for the hook, the cliffhanger and at
+    most one action shot, then cross-fade montage, captions and sound."""
     look = STYLES[style]
     d = PART / style
     d.mkdir(parents=True, exist_ok=True)
     seed = 7100 if style == "cartoon" else 7200
-    ref = OUT / style / "ref_rook.jpg"  # one Rook for the whole series: always part 1's reference
-    ref.parent.mkdir(parents=True, exist_ok=True)
-    image(f"{look}, character portrait of {ROOK_LOOK}, standing in a doorway of {WORLD}, "
-          "waist-up, looking at the camera", ref, seed)
-    ref_url = data_uri(ref)
+    refs: dict[str, str | None] = {}
     imgs, urls = [], {}
-    for i, (_, _, pic, kind) in enumerate(EP['shots']):
+    for i, sh in enumerate(SH_):
         p = d / f"shot_{i + 1:02d}.jpg"
-        if kind == "rook":
-            urls[i] = kontext(ref_url, f"{look}. {pic}", p, seed + i)
-        elif kind == "img":
-            urls[i] = image(f"{look}, {pic}", p, seed + i)
+        if sh["still_from"] is not None:
+            imgs.append(None)  # filled below from the other shot's still (no extra cost)
+            continue
+        if sh["char"]:
+            if sh["char"] not in refs:
+                ref = ref_for(sh["char"], look, seed)
+                refs[sh["char"]] = data_uri(ref) or (ref.with_suffix(".url").read_text()
+                                                     if ref.with_suffix(".url").exists() else None)
+            urls[i] = kontext(refs[sh["char"]], f"{look}. {sh['picture']}", p, seed + i)
+        else:
+            urls[i] = image(f"{look}, {sh['picture']}", p, seed + i)
         imgs.append(p)
-    ai = next(i for i, sh in enumerate(EP["shots"]) if sh[3] == "anim")
-    src = EP["anim_from"]
-    anim = animate(urls.get(src) or data_uri(imgs[src]), imgs[src], EP["shots"][ai][2] + f". {look}",
-                   d / f"anim_{ai + 1:02d}.mp4")
-    imgs[ai] = imgs[src]
-    log(f"{style}: beelden klaar, montage")
+    for i, sh in enumerate(SH_):
+        if sh["still_from"] is not None:
+            imgs[i], urls[i] = imgs[sh["still_from"]], urls.get(sh["still_from"])
+    anims = {}
+    for i, sh in enumerate(SH_):
+        if sh["animate"]:
+            anims[i] = animate(urls.get(i) or data_uri(imgs[i]), imgs[i], f"{sh['motion']}. {look}",
+                               d / f"anim_{i + 1:02d}.mp4")
+    log(f"{style}: beelden klaar ({len(anims)} bewegend), montage")
     parts = []
     for i, (start, length) in enumerate(timing):
+        seconds = length + (XFADE if i < len(timing) - 1 else 0)
         part = d / f"part_{i:02d}.mp4"
-        clip_shot(anim, length, part) if EP['shots'][i][3] == "anim" else still_shot(imgs[i], length, i, part)
+        clip_shot(anims[i], seconds, part) if i in anims else still_shot(imgs[i], seconds, part)
         parts.append(part)
-    (d / "parts.txt").write_text("".join(f"file '{p.name}'\n" for p in parts))
-    ff("-f", "concat", "-safe", "0", "-i", "parts.txt", "-c", "copy", "silent.mp4", cwd=d)
+    silent = crossfade(parts, timing, d / "silent.mp4")
     total = sum(t[1] for t in timing)
     ass = captions(lines, [t[0] for t in timing], total, d / "captions.ass")
-    audio = PART / "audio.m4a"
-    if style == styles_run[0]:  # remix every run (free): a changed line must reach both versions
-        mix_audio(voices, [t[0] for t in timing], total, audio)
+    audio = mix_audio(voices, [t[0] for t in timing], total, PART / "audio.m4a")
     final = PART / f"emberfall_part{N}_{style}.mp4"
-    ff("-i", str(d / "silent.mp4"), "-i", str(audio), "-vf", f"ass={ass.name}:fontsdir={FONTS}",
+    ff("-i", silent.name, "-i", str(audio), "-vf", f"ass={ass.name}:fontsdir={FONTS}",
        "-map", "0:v", "-map", "1:a", *ENC, "-c:a", "copy", "-shortest", str(final), cwd=d)
     return final
 
 
-def comparison(styles: list[str], out: Path) -> Path | None:
-    """Same 3 shots side by side: top row cartoon, bottom row realistic."""
-    from PIL import Image, ImageDraw, ImageFont
-    rows = [s for s in styles if (OUT / s / "shot_03.jpg").exists()]
-    if len(rows) < 2:
-        return None
-    cw, ch, lab = 360, 640, 70
-    sheet = Image.new("RGB", (cw * 3, (ch + lab) * len(rows)), (12, 12, 16))
-    font = ImageFont.truetype(str(FONTS / "Anton-Regular.ttf"), 48)
-    for r, s in enumerate(rows):
-        ImageDraw.Draw(sheet).text((20, r * (ch + lab) + 8), s.upper(), font=font, fill=(255, 220, 0))
-        for c, n in enumerate((3, 6, 9)):
-            im = Image.open(OUT / s / f"shot_{n:02d}.jpg").convert("RGB").resize((cw, ch))
-            sheet.paste(im, (c * cw, r * (ch + lab) + lab))
-    sheet.save(out, quality=88)
-    return out
+# ---------- cost estimate and dry run ----------
+def estimate(n: int, script_eur: float = 0.0) -> dict:
+    """What part n will cost (EUR incl. VAT), without any paid call. Files already made count as free."""
+    select(n)
+    d = PART / "cartoon"
+    img_eur = costs.usd_to_eur_incl_vat(costs.image_cost_usd(*GEN))
+    kon_eur = costs.usd_to_eur_incl_vat(KONTEXT_USD)
+    rows = {"stills": 0, "stills_eur": 0.0, "character_stills": 0, "character_stills_eur": 0.0,
+            "new_references": [], "references_eur": 0.0, "animations": 0, "animations_eur": 0.0,
+            "script_eur": round(script_eur, 2), "voice_chars": sum(len(s["line"]) for s in SH_)}
+    for i, sh in enumerate(SH_):
+        if sh["still_from"] is None and not (d / f"shot_{i + 1:02d}.jpg").exists():
+            key = "character_stills" if sh["char"] else "stills"
+            rows[key] += 1
+            rows[key + "_eur"] += kon_eur if sh["char"] else img_eur
+        if sh["animate"] and not (d / f"anim_{i + 1:02d}.mp4").exists():
+            rows["animations"] += 1
+            rows["animations_eur"] += anim_eur()
+    for char in sorted({s["char"] for s in SH_ if s["char"]}):
+        has_auto = (config.DATA / "characters" / "auto" / f"{char}.jpg").exists()
+        if not uploaded_ref(char) and not has_auto and not (char == "rook" and (OUT / "cartoon" / "ref_rook.jpg").exists()):
+            rows["new_references"].append(char)
+            rows["references_eur"] += img_eur
+    rows["total_eur"] = round(sum(v for k, v in rows.items() if k.endswith("_eur")), 2)
+    return {k: round(v, 2) if isinstance(v, float) else v for k, v in rows.items()}
 
 
-def run(styles: list[str]) -> list[Path]:
+def dry_run(n: int, rewrite: bool = False) -> str:
+    """/test_emberfall_dry: the full script of part n and what it will cost. Calls NO fal.ai and NO ElevenLabs.
+    Only when part n has no script yet, Claude writes it (±€0.05-0.15); it is saved and used for the real part."""
+    from ops.experiments import emberfall_writer
+    from ops.workflows import emberfall
+    before = spent()
+    if rewrite or not has_script(n):
+        emberfall_writer.write(n, emberfall.next_day_label(n), force=rewrite)
+    script_eur = spent() - before
+    est = estimate(n, script_eur)
+    sh = shots(n)
+    lines = []
+    for i, s in enumerate(sh):
+        who = "ROOK" if s["voice"] == "r" else "Verteller"
+        tag = " 🎬 bewegend" if s["animate"] else ""
+        char = f" [{s['char']}]" if s["char"] else ""
+        lines.append(f"{i + 1}. {who}: \"{s['line']}\"{char}{tag}")
+    refs = (", ".join(est["new_references"]) + " (eenmalig, of upload een eigen plaatje)") if est["new_references"] else "geen"
+    left = config.EMBERFALL_MONTHLY_CAP_EUR - spent()
+    return (f"🧪 Emberfall Part {n} – proefrun (gratis: geen fal.ai, geen ElevenLabs)\n"
+            f"Titel: {EP['title']}\nYouTube-titel: {EP['yt_title']}\n\n" + "\n".join(lines) +
+            f"\n\n💶 Verwachte kosten Part {n}:\n"
+            f"• {est['stills']} gewone beelden: €{est['stills_eur']:.2f}\n"
+            f"• {est['character_stills']} beelden met vaste personages: €{est['character_stills_eur']:.2f}\n"
+            f"• nieuwe referentieportretten: {refs}: €{est['references_eur']:.2f}\n"
+            f"• {est['animations']} bewegende scènes van {ANIM_S} s: €{est['animations_eur']:.2f}\n"
+            f"• stem ({est['voice_chars']} tekens): binnen het ElevenLabs-abonnement, €0\n"
+            f"• script door Claude (deze proefrun): €{est['script_eur']:.2f}\n"
+            f"Totaal: ± €{est['total_eur']:.2f} (incl. btw)\n"
+            f"Emberfall-budget deze budgetmaand: €{spent():.2f} van €{config.EMBERFALL_MONTHLY_CAP_EUR:.0f} "
+            f"gebruikt, nog €{max(0.0, left):.2f}.\n\nGoed zo? Het echte deel wordt vanzelf gemaakt volgens het schema, "
+            f"of meteen met /emberfall {n}.")
+
+
+def run(style: str = "cartoon") -> Path:
     PART.mkdir(parents=True, exist_ok=True)
     before = spent()
     voices, lines = [], []
-    for i, (who, text, _, _) in enumerate(EP['shots']):
+    for i, sh in enumerate(SH_):
         v = PART / f"line_{i + 1:02d}.mp3"
-        lines.append(speak(text, NARRATOR if who == "n" else ROOK, v))
+        lines.append(speak(sh["line"], NARRATOR if sh["voice"] == "n" else ROOK, v))
         voices.append(v)
     timing = plan([duration(v) for v in voices])
     log(f"stem klaar, lengte {sum(t[1] for t in timing):.1f} s")
-    finals = [build_style(s, styles, voices, lines, timing) for s in styles]
+    final = build(style, voices, lines, timing)
     paid = spent()
-    if N > 1:  # the series: approval card with the planned time (🚀 = YouTube + TikTok)
-        from ops.workflows import emberfall
-        emberfall.offer(N, finals[0], paid - before)
-        log(f"klaar: {finals[0]} | €{paid - before:.2f}")
-        return finals
-    sheet = comparison(styles, OUT / "vergelijking.jpg")
-    if sheet:
-        telegram.send_photo(sheet, "🐉 Emberfall stijlvoorbeeld: boven cartoon, onder realistisch (zelfde 3 scènes).")
-    for f in finals:
-        style = "cartoon" if "cartoon" in f.name else "realistisch"
-        telegram.send_video(f, f"🐉 Emberfall Part 1, proef ({style}). Nog niet gepubliceerd.")
-    telegram.send(f"🐉 Emberfall-proef klaar ({len(finals)} versies, {sum(t[1] for t in timing):.0f} s).\n"
-                  f"Kosten deze run: €{paid - before:.2f} (totaal proef €{paid:.2f}, incl. btw). "
-                  "Stem viel binnen het ElevenLabs-abonnement.\nZeg in de Claude-thread welke stijl je wilt.")
-    log(f"klaar: {', '.join(str(f) for f in finals)} | €{paid:.2f}")
-    return finals
+    from ops.workflows import emberfall
+    emberfall.offer(N, final, paid - before)  # approval card in Telegram: ✅ Goedkeuren = upload to YouTube Shorts
+    log(f"klaar: {final} | €{paid - before:.2f}")
+    return final
 
 
 def main() -> None:
-    """python -m ops.experiments.emberfall_pilot [both|cartoon|realistic] [part number]"""
-    arg = sys.argv[1] if len(sys.argv) > 1 else "both"
-    select(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
-    styles = list(STYLES) if arg == "both" else [arg]
+    """python -m ops.experiments.emberfall_pilot [cartoon|dry|dry-new] [part number]"""
+    arg = sys.argv[1] if len(sys.argv) > 1 else "cartoon"
+    n = int(sys.argv[2]) if len(sys.argv) > 2 else 2
     db.init()
-    try:
-        run(styles)
-    except costs.BudgetStop as e:
-        telegram.send(f"⛔ Emberfall Part {N} gestopt door de budgetgrens: {e}")
-    except Exception as e:  # tell Jim instead of failing silently
-        telegram.send(f"⚠️ Emberfall Part {N} liep vast: {str(e)[:300]}\n"
-                      f"Al betaald: €{spent():.2f}. Opnieuw proberen met /emberfall "
-                      "(al gemaakte beelden worden hergebruikt).")  # noqa
-        raise
+    if arg.startswith("dry"):
+        try:
+            telegram.send(dry_run(n, rewrite=arg == "dry-new"))
+        except costs.BudgetStop as e:
+            telegram.send(f"⛔ Proefrun Part {n} gestopt door de budgetgrens: {e}")
+        except Exception as e:
+            telegram.send(f"⚠️ Proefrun Part {n} lukte niet: {str(e)[:300]}")
+            raise
+        return
+    from ops.workflows import emberfall
+    emberfall.make(n)
 
 
 if __name__ == "__main__":

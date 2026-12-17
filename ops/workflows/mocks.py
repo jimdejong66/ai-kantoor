@@ -36,6 +36,12 @@ def llm(role: str, user: str) -> str:
                                        "note": "ok"} for i in range(1, 6)]})
     if role == "researcher-sources":
         return "# Sources — mock\n[1] Mock source. https://example.com (fact; number 5.83)\n"
+    if role == "emberfall-writer":
+        shots = [{"voice": "r" if i in (2, 7) else "n", "line": f"Mock line {i} about Rook and Cinder.",
+                  "picture": f"mock scene {i} in the snowy square", "char": ["rook", "cinder", None][i % 3],
+                  "action": i == 5, "motion": "camera pushes in" if i in (0, 5, 9) else ""} for i in range(10)]
+        return json.dumps({"title": "THE FIRST TRIAL", "yt_title": "Mock title… #shorts", "next": "PART 4\\NWEDNESDAY",
+                           "slam": [6, "ROUND\\NONE"], "keywords": ["ROOK", "CINDER"], "shots": shots})
     if role in ("scriptwriter", "scriptwriter-revise"):
         return json.dumps(_script("Mock Video"))
     if role == "fact-checker":

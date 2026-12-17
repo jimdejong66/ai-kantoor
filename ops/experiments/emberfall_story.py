@@ -2,7 +2,12 @@
 
 Shot = (voice, line, picture, kind). voice: n = narrator, r = Rook. kind: img = new picture, rook = Rook from his
 fixed reference picture (same face every part), anim = 5 s animation that starts from the picture of shot `anim_from`.
+Parts 1-2 are written here by hand; later parts are written by Claude (emberfall_writer) and saved as JSON in
+data/emberfall/scripts/partN.json, in the same shape plus a 'char' and 'motion' per shot. `shots(n)` turns both
+into one list of dicts for the render engine (hybrid: only the hook, the cliffhanger and 1 action shot move).
 Our own world: no names, places, looks or lines from existing series or games."""
+import json
+from pathlib import Path
 
 WORLD = ("a cold medieval mountain kingdom, slate roofs dusted with snow, stone town square, "
          "heraldic banners, torchlight and grey winter sky")
@@ -16,6 +21,35 @@ CINDER_LOOK = ("Cinder, a tiny newborn dragon hatchling the size of a cat, charc
                "ember cracks, bright amber eyes")
 FATHER_LOOK = "Rook's father Tomas, a thin grey-bearded tailor in a worn apron, spectacles, needle cushion on his wrist"
 EGG = "a plain dull grey egg the size of a melon, with faint hairline cracks"
+ELOWEN_LOOK = ("Princess Elowen, 18, long copper-red braid, freckles, sharp green eyes, dark green riding coat with a "
+               "silver ember brooch, a sleek silver dragon the size of a horse at her side")
+
+# Fixed characters (Jim 16 Dec: same look in every part). Key = file name of the reference picture in
+# assets/characters/ (or sent with /karakter in Telegram). Without a picture, the engine makes one portrait once
+# from this description and keeps reusing it.
+CHARACTERS = {
+    "rook": ROOK_LOOK,
+    "cinder": CINDER_LOOK,
+    "aldric": ALDRIC_LOOK,
+    "tomas": FATHER_LOOK,
+    "warden": WARDEN_LOOK,
+    "elowen": ELOWEN_LOOK,
+}
+
+# Story bible for the scriptwriter (Jim's own story, 16 Dec 2026; kept in the concept doc too).
+BIBLE = """EMBERFALL: an original animated fantasy series for YouTube Shorts (60-75 s per part, 9:16).
+World: Emberfall, a cold medieval mountain kingdom. Every child is born with an egg; on the 18th birthday it hatches
+and the creature decides your rank for life: Dust (worms), Iron (beetles, wolves), Silver (hawks), Gold (great beasts),
+Ember (dragons, only ever nobles). The Bone Wardens (bone-white armour) keep order; the High Warden leads them.
+Hero: Rook (18), a tailor's son from the lower town, dry humour, stubborn, always looked down on for his birth.
+His egg hatched Cinder, a tiny charcoal-grey dragon with glowing ember cracks: the first dragon a commoner ever got.
+Rival: Aldric Vane, cold noble with a slate-blue dragon, accuses Rook of stealing the egg.
+Father: Tomas, the tailor. Later love interest: Princess Elowen (silver dragon), who sees Rook as a person.
+Arc over 4 seasons: from tailor to king. Season 1 = the Ascension Trials (to prove the dragon chose him and to join the
+elite Ember Court). Secret revealed slowly: for centuries the Hatchery has swapped dragon eggs away from common
+children to keep dragons for the nobles. Rook is NOT a hidden prince; the point is that commoners were robbed.
+Tone: fast, emotional, a cliffhanger at the end of every part, simple words, no gore, family friendly."""
+
 
 EPISODES = {
     1: {
@@ -95,5 +129,62 @@ EPISODES = {
 }
 
 
+def script_file(n: int) -> Path:
+    from ops.workflows import config
+    return config.DATA / "emberfall" / "scripts" / f"part{n}.json"
+
+
+def has_script(n: int) -> bool:
+    return n in EPISODES or script_file(n).exists()
+
+
 def episode(n: int) -> dict:
-    return EPISODES[n]
+    if n in EPISODES:
+        return EPISODES[n]
+    ep = json.loads(script_file(n).read_text())
+    ep["slam"] = tuple(ep["slam"]) if ep.get("slam") else (-1, "")
+    ep["keywords"] = set(ep.get("keywords") or [])
+    ep["shots"] = [tuple(s) if isinstance(s, list) else s for s in ep["shots"]]
+    return ep
+
+
+def _char_of(kind: str, picture: str) -> str | None:
+    if kind in CHARACTERS:
+        return kind
+    for key, look in CHARACTERS.items():
+        if look in picture:
+            return key
+    low = picture.lower()
+    return "cinder" if "dragon hatchling" in low or "cinder" in low else None
+
+
+def shots(n: int) -> list[dict]:
+    """The shots of part n as dicts: voice, line, picture (still prompt), char (fixed character on the picture or
+    None), still_from (reuse the still of another shot), animate (True = 5 s image-to-video) and motion (what moves).
+    Hybrid (Jim 16 Dec): the first shot (hook) and the last shot (cliffhanger) always move, plus at most one action
+    shot in the middle; the rest are stills with soft cross-fades."""
+    ep = episode(n)
+    out = []
+    for i, s in enumerate(ep["shots"]):
+        if isinstance(s, dict):  # written by Claude
+            out.append({"voice": s["voice"], "line": s["line"], "picture": s["picture"],
+                        "char": s.get("char") if s.get("char") in CHARACTERS else None, "still_from": None,
+                        "animate": bool(s.get("action")), "motion": s.get("motion") or ""})
+            continue
+        voice, line, picture, kind = s
+        if kind == "anim":  # hand-written parts: the animation starts from the picture of shot anim_from
+            src = ep["anim_from"]
+            k = ep["shots"][src][3]
+            out.append({"voice": voice, "line": line, "picture": ep["shots"][src][2], "char": _char_of(k, ep["shots"][src][2]),
+                        "still_from": src, "animate": True, "motion": picture})
+        else:
+            out.append({"voice": voice, "line": line, "picture": picture, "char": _char_of(kind, picture),
+                        "still_from": None, "animate": False, "motion": ""})
+    middle = [i for i, s in enumerate(out) if s["animate"] and 0 < i < len(out) - 1]
+    for i in middle[1:]:  # at most one action shot in the middle
+        out[i]["animate"] = False
+    for i in (0, len(out) - 1):
+        out[i]["animate"] = True
+        out[i]["motion"] = out[i]["motion"] or ("slow cinematic camera push-in, subtle natural movement, "
+                                                "hair and cloth moving, embers drifting")
+    return out
