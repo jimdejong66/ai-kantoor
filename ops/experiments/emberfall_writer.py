@@ -47,8 +47,9 @@ def write(n: int, next_day: str = "SOON", force: bool = False) -> dict:
         return story.episode(n)
     guard(WRITER_EST_EUR)
     chars = "\n".join(f"- {k}: {v}" for k, v in story.CHARACTERS.items())
+    from ops.workflows import outliers  # weekly lessons from outlier Shorts (Jim, 18 Dec)
     text = prompt("emberfall_script", bible=story.BIBLE, characters=chars, previous=_previous(n), n=n,
-                  next_n=n + 1, next_day=next_day)
+                  next_n=n + 1, next_day=next_day, inspiration=outliers.inspiration() or "(none yet)")
     ep = _check(llm.ask_json("emberfall-writer", "emberfall", text, model=config.MODEL_WRITER,
                              estimate_eur=WRITER_EST_EUR, max_tokens=8000))
     f.parent.mkdir(parents=True, exist_ok=True)

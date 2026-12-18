@@ -570,6 +570,37 @@ def test_budget_month_runs_from_the_21st_and_buffer_lifts_stop_to_max_100():
     assert costs.hard_stop_eur(-20) == 90
 
 
+
+def test_emberfall_outliers_pick_lessons_and_weekly_once():
+    import datetime as dt
+    from unittest import mock
+    from ops.workflows import outliers
+    vids = [{"id": "a", "title": "Dragon egg cracks", "channel": "A", "channel_id": "ca", "views": 900_000, "subs": 20_000,
+             "channel_started": dt.date.today().isoformat(), "published": "", "query": "", "description": ""},
+            {"id": "b", "title": "Big channel", "channel": "B", "channel_id": "cb", "views": 900_000, "subs": 2_000_000,
+             "channel_started": "2015-01-01", "published": "", "query": "", "description": ""},
+            {"id": "c", "title": "Tiny lucky", "channel": "C", "channel_id": "cc", "views": 60_000, "subs": 3,
+             "channel_started": "2020-01-01", "published": "", "query": "", "description": ""}]
+    top = outliers.pick([dict(v) for v in vids])
+    assert [v["id"] for v in top] == ["c", "a"]  # big channel is no outlier; 3 subs counts as 1,000
+    saved = _budget_room()
+    try:
+        with mock.patch.object(outliers, "search", return_value=[dict(v) for v in vids]), \
+                mock.patch.object(outliers, "_token", return_value="x"):
+            msg = outliers.run()
+            assert "Outliers deze week" in msg and "🆕" in msg and "Mock lesson" in outliers.inspiration()
+            from ops.integrations import telegram
+            with mock.patch.object(telegram, "send") as send:
+                sunday = dt.datetime(2026, 12, 20, 10, 30, tzinfo=outliers.NL)
+                assert not outliers.weekly(sunday.replace(hour=9))
+                assert outliers.weekly(sunday) and not outliers.weekly(sunday.replace(hour=11))
+                assert send.call_count == 1
+    finally:
+        config.MONTHLY_HARD_STOP_EUR, config.MONTHLY_BUDGET_EUR = saved
+    from ops.workflows.context import prompt
+    assert "Mock lesson" in prompt("emberfall_script", inspiration=outliers.inspiration())
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
@@ -936,3 +967,4 @@ def test_paste_text_always_on_card_without_tiktok_link(monkeypatch):
     assert "Plaktekst" in t and "zelf uploaden" in t and clipping._visible(t) <= 1024
     assert "Lacy loses it" in clipping.paste_text(str(iid)) and f"Clip {iid}" in clipping.paste_text("")
     clipping.stop_campaign(str(cid))
+
