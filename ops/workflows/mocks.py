@@ -36,6 +36,8 @@ def llm(role: str, user: str) -> str:
                                        "note": "ok"} for i in range(1, 6)]})
     if role == "researcher-sources":
         return "# Sources — mock\n[1] Mock source. https://example.com (fact; number 5.83)\n"
+    if role == "emberfall-outliers":
+        return json.dumps([f"Mock lesson {i}: open on the moment everything goes wrong." for i in range(1, 6)])
     if role == "emberfall-writer":
         shots = [{"voice": "r" if i in (2, 7) else "n", "line": f"Mock line {i} about Rook and Cinder.",
                   "picture": f"mock scene {i} in the snowy square", "char": ["rook", "cinder", None][i % 3],

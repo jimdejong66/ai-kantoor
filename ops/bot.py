@@ -17,7 +17,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "(/test_emberfall_dry <nr> nieuw = script opnieuw laten schrijven)\n"
         "/karakter <naam> – stuur een foto met dit bijschrift als vast referentieplaatje "
         "(rook, cinder, aldric, tomas, warden, elowen)\n"
-        "/koppelemberfall – Emberfall-kanaal koppelen\n\n"
+        "/koppelemberfall – Emberfall-kanaal koppelen\n"
+        "/outliers – nu zoeken welke fantasy-shorts ontploffen (gebeurt ook elke zondag 10:00; ± €0,02)\n\n"
         "📎 Clip Drop Daily (clips naar YouTube; TikTok zelf plaatsen): /clipdrop uit – stoppen; /clipdrop aan – weer aan\n"
         "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n"
         "/herknip – wachtende clips opnieuw knippen in de nieuwe stijl (max 20 s, inzoom, eigen reactiezin)\n"
@@ -494,6 +495,11 @@ def handle(update: dict) -> None:
         telegram.send(update_question(), buttons=[[("✅ Bevestigen", "up:ok:"), ("Annuleren", "up:no:")]])
     elif text.startswith("/test_emberfall_dry"):
         telegram.send(start_dry_run(text[len("/test_emberfall_dry"):]))
+    elif text.startswith("/outliers"):
+        import subprocess
+        import sys
+        subprocess.Popen([sys.executable, "-m", "ops.run", "outliers"], cwd=config.ROOT, start_new_session=True)
+        telegram.send("🔎 Ik zoek welke fantasy- en verhaalshorts nu ontploffen. Over ± 1 minuut krijg je de lijst.")
     elif text.startswith("/autoupdate"):
         telegram.send(autoupdate_switch(text[len("/autoupdate"):]))
     elif text.startswith("/clipdrop"):

@@ -247,6 +247,12 @@ def after_tick() -> None:
     except Exception as e:
         traceback.print_exc()
         print("Emberfall-stap mislukt:", e)
+    try:  # Sunday 10:00 NL: weekly outlier scan, lessons for the Emberfall scriptwriter (free search + ~€0.02)
+        from ops.workflows import outliers
+        outliers.weekly()
+    except Exception as e:
+        traceback.print_exc()
+        print("outlier-scan mislukt:", e)
     if config.MOB_ENABLED:
         try:
             wf5_gate3.retry_pending_shorts()
@@ -391,6 +397,14 @@ def main() -> None:
         print(retry())
     elif cmd == "clips":
         clips()
+    elif cmd == "outliers":  # /outliers in Telegram: the weekly scan now
+        from ops.integrations import telegram
+        from ops.workflows import outliers
+        db.init()
+        try:
+            telegram.send(outliers.run(), html=True)
+        except Exception as e:
+            telegram.send(f"🔎 Outlier-zoeker mislukt: {str(e)[:300]}")
     elif cmd == "restyle":
         restyle()
     elif cmd == "demo":

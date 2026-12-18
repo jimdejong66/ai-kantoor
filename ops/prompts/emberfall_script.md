@@ -14,6 +14,12 @@ only the scene, pose and expression (the engine adds the fixed look from a refer
 {{previous}}
 </previous_parts>
 
+<what_works_now>
+Patterns from this week's outlier Shorts in our corner (other channels). Use them for the hook, the title and the
+cliffhanger where they fit our story; never copy their names, plots, characters, looks or titles.
+{{inspiration}}
+</what_works_now>
+
 Write PART {{n}}. Rules:
 - 9 to 11 shots, 60-75 seconds spoken in total. Each shot has ONE short spoken line (max ~18 words).
 - voice: "n" = narrator (warm British storyteller), "r" = Rook speaking. Mostly narrator, 2-3 Rook lines.
