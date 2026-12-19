@@ -15,6 +15,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "/emberfall <nr> – een deel nu (opnieuw) maken; je krijgt het hier met ✅ Goedkeuren / ❌ Afkeuren\n"
         "/test_emberfall_dry [nr] – gratis proefrun: script + kostenberekening, zonder beelden of stem "
         "(/test_emberfall_dry <nr> nieuw = script opnieuw laten schrijven)\n"
+        "/proef_beweging [nr] – proef: één deel waarin álle scènes bewegen (± €3-5, niets wordt geüpload)\n"
         "/karakter <naam> – stuur een foto met dit bijschrift als vast referentieplaatje "
         "(rook, cinder, aldric, tomas, warden, elowen)\n"
         "/koppelemberfall – Emberfall-kanaal koppelen\n"
@@ -326,6 +327,20 @@ def start_dry_run(rest: str) -> str:
     return f"🧪 Proefrun Part {part}: het script bestaat al. Je krijgt het zo met de kostenberekening (gratis)."
 
 
+def start_motion_proef(rest: str) -> str:
+    """/proef_beweging [nr]: one part with every shot moving (Jim 19 Dec), as a proef next to the normal version."""
+    from ops.experiments import emberfall_motion
+    from ops.experiments.emberfall_story import has_script
+    part = next((int(w) for w in rest.split() if w.isdigit()), 0) or emberfall_motion.default_part()
+    if not has_script(part):
+        return (f"Part {part} heeft nog geen script. Stuur eerst /test_emberfall_dry {part} (gratis) of kies een deel "
+                "dat al gemaakt is, bijvoorbeeld /proef_beweging 2.")
+    est = emberfall_motion.estimate(part)
+    _background("motion", part)
+    return (f"🧪 Proef volledig bewegend: Part {part}. Elke scène wordt echte video (± €{est:.2f}, harde grens "
+            f"€{config.EMBERFALL_PROEF_CAP_EUR:.0f}). Duurt ± 20-60 min. Je krijgt hem hier; er wordt niets geüpload.")
+
+
 def save_character(msg: dict) -> str:
     """/karakter <naam> with a photo: Jim's fixed reference picture for that character (data/characters/)."""
     words = (msg.get("caption") or "").split()
@@ -495,6 +510,8 @@ def handle(update: dict) -> None:
         telegram.send(update_question(), buttons=[[("✅ Bevestigen", "up:ok:"), ("Annuleren", "up:no:")]])
     elif text.startswith("/test_emberfall_dry"):
         telegram.send(start_dry_run(text[len("/test_emberfall_dry"):]))
+    elif text.startswith("/proef_beweging"):
+        telegram.send(start_motion_proef(text[len("/proef_beweging"):]))
     elif text.startswith("/outliers"):
         import subprocess
         import sys

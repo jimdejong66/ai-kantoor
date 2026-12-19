@@ -179,6 +179,13 @@ EMBERFALL_AHEAD = int(os.environ.get("EMBERFALL_AHEAD", "2"))  # parts scheduled
 # Image-to-video for the hook, the cliffhanger and at most one action scene (Kling 2.6 Pro: $0.07/s, 5 s = $0.35).
 EMBERFALL_I2V_MODEL = os.environ.get("EMBERFALL_I2V_MODEL", "fal-ai/kling-video/v2.6/pro/image-to-video")
 EMBERFALL_I2V_USD_PER_S = float(os.environ.get("EMBERFALL_I2V_USD_PER_S", "0.07"))
+# Proef "volledig bewegend" (Jim 19 Dec 2026, /proef_beweging): every shot becomes video, like the framethesis.studio
+# reel Jim sent. A cheaper model than Kling Pro (Kling 2.5 Turbo Standard, $0.042/s per the fal.ai price list as
+# copied by LiteLLM on 19 Dec; check on fal.ai). The proef stops hard at its own cap.
+EMBERFALL_FULL_I2V_MODEL = os.environ.get("EMBERFALL_FULL_I2V_MODEL",
+                                          "fal-ai/kling-video/v2.5-turbo/standard/image-to-video")
+EMBERFALL_FULL_I2V_USD_PER_S = float(os.environ.get("EMBERFALL_FULL_I2V_USD_PER_S", "0.042"))
+EMBERFALL_PROEF_CAP_EUR = float(os.environ.get("EMBERFALL_PROEF_CAP_EUR", "6"))
 CLIP_MONTHLY_CAP_EUR = float(os.environ.get("CLIP_MONTHLY_CAP_EUR", "5"))
 CLIPS_PER_DAY = int(os.environ.get("CLIPS_PER_DAY", "3"))  # clips offered to Jim per day (14 Dec evening: back to 3, saves costs)
 CLIP_PICK_MODEL = os.environ.get("CLIP_PICK_MODEL", MODEL_CHECKER)  # Haiku chooses clip moments (cheaper, Jim 14 Dec)

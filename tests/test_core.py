@@ -601,6 +601,38 @@ def test_emberfall_outliers_pick_lessons_and_weekly_once():
     assert "Mock lesson" in prompt("emberfall_script", inspiration=outliers.inspiration())
 
 
+def test_emberfall_motion_proef_moves_every_shot_and_stays_under_its_cap():
+    """/proef_beweging (Jim 19 Dec): every shot becomes video with the cheaper model, hard cuts, own cap."""
+    from ops.experiments import emberfall_motion as motion
+    from ops.experiments import emberfall_pilot as pilot
+    from ops.media_engine.render import duration
+    assert pilot._image_key("fal-ai/kling-video/v2.6/pro/image-to-video") == "start_image_url"
+    assert pilot._image_key(config.EMBERFALL_FULL_I2V_MODEL) == "image_url"
+    assert motion.clip_seconds(4.0) == 5 and motion.clip_seconds(5.5) == 5 and motion.clip_seconds(6.5) == 10
+    est = motion.estimate(1)
+    assert 2.0 < est < config.EMBERFALL_PROEF_CAP_EUR  # 10 shots x 5 s x $0.042, incl. VAT
+    saved = _budget_room()
+    try:
+        final, paid = motion.run(1)
+    finally:
+        config.MONTHLY_HARD_STOP_EUR, config.MONTHLY_BUDGET_EUR = saved
+    moves = sorted((pilot.OUT / "motion").glob("move_*.mp4"))
+    assert final.exists() and len(moves) == len(pilot.shots(1)) and paid == 0.0  # mock mode: nothing paid
+    assert abs(duration(final) - sum(t[1] for t in pilot.plan([duration(v) for v in
+                                                              sorted(pilot.OUT.glob("line_*.mp3"))]))) < 0.5
+    saved_cap = config.EMBERFALL_PROEF_CAP_EUR
+    config.EMBERFALL_PROEF_CAP_EUR = 0.5
+    try:
+        for m in moves:
+            m.unlink()
+        motion.run(1)
+        assert False, "should stop at the proef cap"
+    except costs.BudgetStop:
+        pass
+    finally:
+        config.EMBERFALL_PROEF_CAP_EUR = saved_cap
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
@@ -967,4 +999,5 @@ def test_paste_text_always_on_card_without_tiktok_link(monkeypatch):
     assert "Plaktekst" in t and "zelf uploaden" in t and clipping._visible(t) <= 1024
     assert "Lacy loses it" in clipping.paste_text(str(iid)) and f"Clip {iid}" in clipping.paste_text("")
     clipping.stop_campaign(str(cid))
+
 
