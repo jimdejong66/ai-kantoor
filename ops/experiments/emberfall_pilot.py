@@ -9,7 +9,8 @@ Voice: narrator (George) + Rook (Liam), ElevenLabs subscription credits. Big tit
 Every paid call goes through guard() (general budget stop + Emberfall cap per budget month) and costs.record with
 units 'emberfall: ...'; files already made are reused, so a second run only pays for what is missing.
 
-Run: python -m ops.experiments.emberfall_pilot [cartoon|dry] [part number]   (dry = script + cost estimate, free)"""
+Run: python -m ops.experiments.emberfall_pilot [cartoon|dry|motion] [part number]   (dry = script + cost estimate, free;
+motion = proef with every shot moving, see emberfall_motion.py)"""
 import base64
 import json
 import re
@@ -170,28 +171,36 @@ def kontext(ref_url: str | None, prompt: str, out: Path, seed: int) -> str | Non
     return url
 
 
-def anim_eur() -> float:
-    return costs.usd_to_eur_incl_vat(config.EMBERFALL_I2V_USD_PER_S * ANIM_S)
+def anim_eur(seconds: int = ANIM_S, usd_per_s: float | None = None) -> float:
+    return costs.usd_to_eur_incl_vat((usd_per_s or config.EMBERFALL_I2V_USD_PER_S) * seconds)
 
 
-def animate(start_url: str | None, still: Path, prompt: str, out: Path) -> Path:
+def _image_key(model: str) -> str:
+    """Kling 2.6 and newer take 'start_image_url'; older Kling, Hailuo, Wan and Seedance take 'image_url'."""
+    return "start_image_url" if re.search(r"kling-video/(v2\.6|v3|o1|o3)", model) else "image_url"
+
+
+def animate(start_url: str | None, still: Path, prompt: str, out: Path, model: str | None = None,
+            seconds: int = ANIM_S, usd_per_s: float | None = None, label: str = "emberfall animation") -> Path:
     """Image-to-video (default Kling 2.6 Pro), 5 s, no audio (queue API: submit, poll, fetch)."""
     if out.exists():
         return out
-    est = anim_eur()
+    est = anim_eur(seconds, usd_per_s)
     guard(est)
     if config.mock("fal") or not start_url:
-        ff("-loop", "1", "-i", str(still), "-t", "5", "-vf", f"scale={SW}:{SH}", *ENC, "-an", str(out))
+        ff("-loop", "1", "-i", str(still), "-t", str(seconds), "-vf", f"scale={SW}:{SH}", *ENC, "-an", str(out))
         costs.record("fal", 0.0, "emberfall: " + "mock animation")
         return out
-    model = config.EMBERFALL_I2V_MODEL
+    model = model or config.EMBERFALL_I2V_MODEL
     head = {"Authorization": f"Key {config.FAL_KEY}"}
-    r = requests.post(f"https://queue.fal.run/{model}", headers=head, timeout=60, json={
-        "prompt": prompt, "start_image_url": start_url, "duration": "5", "generate_audio": False,
-        "negative_prompt": "blur, distort, low quality, text, extra fingers, morphing face"})
+    body = {"prompt": prompt, _image_key(model): start_url, "duration": str(seconds),
+            "negative_prompt": "blur, distort, low quality, text, extra fingers, morphing face"}
+    if "v2.6" in model:
+        body["generate_audio"] = False
+    r = requests.post(f"https://queue.fal.run/{model}", headers=head, timeout=60, json=body)
     r.raise_for_status()
     job = r.json()
-    costs.record("fal", est, "emberfall: " + f"emberfall animation {ANIM_S}s ({model.split('/')[1]})")  # billed once submitted
+    costs.record("fal", est, "emberfall: " + f"{label} {seconds}s ({model.split('/')[1]})")  # billed once submitted
     for _ in range(120):  # up to 20 minutes
         time.sleep(10)
         s = requests.get(job["status_url"], headers=head, timeout=60).json()
@@ -353,9 +362,8 @@ def mix_audio(voices: list[Path], starts: list[float], total: float, out: Path) 
     return out
 
 
-def build(style: str, voices: list[Path], lines: list[list[dict]], timing: list[tuple[float, float]]) -> Path:
-    """Stills for every shot (fixed characters from their reference), 5 s video for the hook, the cliffhanger and at
-    most one action shot, then cross-fade montage, captions and sound."""
+def stills(style: str) -> tuple[list[Path], dict[int, str | None]]:
+    """A still for every shot (fixed characters from their reference). Files already made are reused for free."""
     look = STYLES[style]
     d = PART / style
     d.mkdir(parents=True, exist_ok=True)
@@ -379,6 +387,15 @@ def build(style: str, voices: list[Path], lines: list[list[dict]], timing: list[
     for i, sh in enumerate(SH_):
         if sh["still_from"] is not None:
             imgs[i], urls[i] = imgs[sh["still_from"]], urls.get(sh["still_from"])
+    return imgs, urls
+
+
+def build(style: str, voices: list[Path], lines: list[list[dict]], timing: list[tuple[float, float]]) -> Path:
+    """Stills for every shot, 5 s video for the hook, the cliffhanger and at most one action shot, then cross-fade
+    montage, captions and sound."""
+    look = STYLES[style]
+    d = PART / style
+    imgs, urls = stills(style)
     anims = {}
     for i, sh in enumerate(SH_):
         if sh["animate"]:
@@ -481,10 +498,14 @@ def run(style: str = "cartoon") -> Path:
 
 
 def main() -> None:
-    """python -m ops.experiments.emberfall_pilot [cartoon|dry|dry-new] [part number]"""
+    """python -m ops.experiments.emberfall_pilot [cartoon|dry|dry-new|motion] [part number]"""
     arg = sys.argv[1] if len(sys.argv) > 1 else "cartoon"
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 2
     db.init()
+    if arg == "motion":  # /proef_beweging: one part fully moving, as a proef (Jim 19 Dec)
+        from ops.experiments import emberfall_motion
+        emberfall_motion.main(int(sys.argv[2]) if len(sys.argv) > 2 else None)
+        return
     if arg.startswith("dry"):
         try:
             telegram.send(dry_run(n, rewrite=arg == "dry-new"))
