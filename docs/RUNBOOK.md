@@ -8,6 +8,8 @@
   5 s echte video (fal.ai). Vaste personages uit `assets/characters/` of via `/karakter <naam>` met een foto.
 - **Budget:** Emberfall max €25 per budgetmaand (21e t/m 20e, Claude + fal.ai); bij de grens pauzeert het tot de 21e.
 - **Proefrun:** `/test_emberfall_dry [nr]` = script + kostenberekening, zonder fal.ai en ElevenLabs.
+- **Proef volledig bewegend:** `/proef_beweging [nr]` = één deel waarin álle scènes video zijn (goedkoper
+  videomodel, beeldwissel ± elke 2-3 s), ± €3-5, harde grens €6. Alleen ter vergelijking; er wordt niets geüpload.
 - **Uit:** Made or Broke, de clip-afdeling, TikTok en Instagram/Meta (config: `MOB_ENABLED`, `CLIPPING_ENABLED`,
   `SOCIAL_ENABLED`; de code staat er nog, maar doet niets en kost niets).
 - **Server bijwerken:** automatisch elke 10 minuten als de tests slagen (Jim, 17 dec). `/autoupdate uit` zet dat
