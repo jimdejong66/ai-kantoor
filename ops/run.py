@@ -9,6 +9,7 @@
   python -m ops.run status    # print status of all videos
   python -m ops.run retry     # put the newest failed video back where it stopped
   python -m ops.run clips     # clipping branch: next clips for Jim (the server runs this every 20 minutes)
+  python -m ops.run sitescan  # outdated websites of building companies around Eindhoven (free; or give urls)
   python -m ops.run demo      # free test run with fake AI/voice/images: makes a real mp4 in data/
 
 Order per video: topic_selected -> script_final -> assets_done -> rendered -> awaiting_gate3
@@ -405,6 +406,15 @@ def main() -> None:
             telegram.send(outliers.run(), html=True)
         except Exception as e:
             telegram.send(f"🔎 Outlier-zoeker mislukt: {str(e)[:300]}")
+    elif cmd == "sitescan":  # /sitescan in Telegram: outdated websites of building companies (free)
+        from ops.integrations import telegram
+        from ops.workflows import sitescan
+        try:
+            text, path = sitescan.run(sys.argv[2:] or None)
+            telegram.send(text, html=True)
+            telegram.send_document(path, "Websitescan (open in Excel of Numbers)")
+        except Exception as e:
+            telegram.send(f"🏗️ Websitescan mislukt: {str(e)[:300]}")
     elif cmd == "restyle":
         restyle()
     elif cmd == "demo":
