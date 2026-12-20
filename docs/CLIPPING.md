@@ -101,3 +101,8 @@ YouTube vraagt servers in datacenters om in te loggen. Daarom stuur je één kee
 3. Klik op het extensie-icoon en kies **Export**. Er komt een bestand `www.youtube.com_cookies.txt` in Downloads.
 4. Sleep dat bestand in de chat met de bot en zet als bijschrift `/ytcookies`.
 De bot zet geblokkeerde video's dan opnieuw in de rij. Werken ze na een paar weken niet meer, herhaal dan stap 2-4.
+
+## Gesplitst scherm en Kick-kanalen (20 dec 2026)
+- De looktest heeft een derde onderdeel: **beeld** = vol scherm of gesplitst scherm (clip boven, bewegend vulbeeld onder). De bot wisselt af en kiest na 5 gemeten clips per variant zelf de winnaar (zie /clips).
+- Vulbeeld: `/vulbeeld <link>` haalt gameplay op (zonder geluid, max 20 min). Gebruik alleen beeld dat vrij te gebruiken is ("no copyright gameplay") of dat je zelf hebt opgenomen. Zonder vulbeeld gebruikt de bot een gratis animatie. `/vulbeeld wis` haalt alles weg.
+- `/campagne` mag nu ook alleen een kanaal krijgen, bijvoorbeeld `/campagne https://kick.com/cartier2real 1 Cartier2Real`: de bot volgt dat kanaal en pakt zelf de nieuwste afgelopen stream. Volgt de bot meerdere kanalen, dan wisselen ze om de beurt.

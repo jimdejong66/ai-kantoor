@@ -23,7 +23,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "📎 Clip Drop Daily (clips naar YouTube; TikTok zelf plaatsen): /clipdrop uit – stoppen; /clipdrop aan – weer aan\n"
         "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n"
         "/herknip – wachtende clips opnieuw knippen in de nieuwe stijl (max 20 s, inzoom, eigen reactiezin)\n"
-        "/plaktekst [nr] – de TikTok-tekst los, makkelijk te kopiëren (zonder nr: clips van de laatste 2 dagen)\n\n"
+        "/plaktekst [nr] – de TikTok-tekst los, makkelijk te kopiëren (zonder nr: clips van de laatste 2 dagen)\n"
+        "/vulbeeld <link> – gameplay voor het gesplitste scherm (clip boven, gameplay onder); /vulbeeld wis = weg\n\n"
         "🏗️ Bouwpakket: /sitescan – verouderde websites van bouwbedrijven rond Eindhoven zoeken (gratis; "
         "of /sitescan <site> <site> voor je eigen lijst)\n\n"
         "Algemeen:\n/kantoor – dashboard\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
@@ -54,7 +55,8 @@ OLD_HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest me
 # Commands of switched-off branches (Jim, 16 Dec 2026): answered with one line, nothing runs, nothing costs money.
 MOB_COMMANDS = ("/thumbs", "/overmaken", "/pauze", "/hervat", "/nieuweshorts", "/opnieuw", "/inkomsten", "/lessen")
 CLIP_COMMANDS = ("/campagne", "/cta", "/regels", "/volg", "/bron", "/plaatsalles", "/clipbeeld", "/clipsdoor",
-                 "/clipstijl", "/clips", "/koppelclips", "/weergaven", "/ytcookies", "/herknip", "/plaktekst")
+                 "/clipstijl", "/clips", "/koppelclips", "/weergaven", "/ytcookies", "/herknip", "/plaktekst",
+                 "/vulbeeld")
 SOCIAL_COMMANDS = ("/insta", "/koppelinsta", "/tiktokapp", "/koppeltiktok", "/tiktok")
 
 
@@ -614,6 +616,17 @@ def handle(update: dict) -> None:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         telegram.send("♻️ Ik knip de wachtende clips opnieuw: max 20 s, inzoom op de grap en een eigen reactiezin. "
                       "Over een paar minuten krijg je de nieuwe versies; de oude kaartjes krijgen een streep.")
+    elif text.startswith("/vulbeeld"):
+        from ops.workflows import clipping
+        arg = text[len("/vulbeeld"):].strip()
+        if arg.startswith("http"):
+            import subprocess
+            import sys
+            subprocess.Popen([sys.executable, "-m", "ops.run", "filler", arg.split()[0]], cwd=config.ROOT,
+                             start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            telegram.send("🎮 Ik haal het vulbeeld op (zonder geluid, max 20 min). Dat duurt een paar minuten; je krijgt bericht.")
+        else:
+            telegram.send(clipping.add_filler(arg))
     elif text.startswith("/plaatsalles"):
         telegram.send(post_all_clips())
     elif text.startswith("/clipbeeld"):
