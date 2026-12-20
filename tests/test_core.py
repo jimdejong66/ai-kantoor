@@ -591,7 +591,7 @@ def test_emberfall_outliers_pick_lessons_and_weekly_once():
             assert "Outliers deze week" in msg and "🆕" in msg and "Mock lesson" in outliers.inspiration()
             from ops.integrations import telegram
             with mock.patch.object(telegram, "send") as send:
-                sunday = dt.datetime(2026, 12, 20, 10, 30, tzinfo=outliers.NL)
+                sunday = dt.datetime(2030, 1, 6, 10, 30, tzinfo=outliers.NL)  # week waarin de tick nooit draait (anders faalt dit op zondag na 10:00)
                 assert not outliers.weekly(sunday.replace(hour=9))
                 assert outliers.weekly(sunday) and not outliers.weekly(sunday.replace(hour=11))
                 assert send.call_count == 1
