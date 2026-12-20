@@ -7,8 +7,12 @@
 - now and then a sound label such as *RECEIVES A CALL* (chosen by the clip-scout, true to the transcript);
 - the campaign's call-to-action in the last 4 seconds;
 - our own touch (Jim, 17 Dec: TikTok favours clips that add something): a gentle punch-zoom on the punchline
-  and our own short reaction line popping up there."""
+  and our own short reaction line popping up there;
+- a look to test (Jim, 20 Dec): split screen, the clip on top and moving 'filler' below (gameplay Jim sends with
+  /vulbeeld, else a free code-made animation), which keeps the eye busy and makes the clip less of a copy."""
+import random
 import re
+import subprocess
 import textwrap
 from pathlib import Path
 
@@ -29,6 +33,13 @@ PUNCH_S = 2.5      # how long the punch-zoom and the reaction line stay
 PUNCH_FACE_Y = 0.35  # zoom towards the upper middle, where faces usually are
 REACTION_TOP = 760  # our reaction box sits in the middle, clear of hook, captions and call-to-action
 CAP_BOTTOM = 640   # distance of the one-word captions from the bottom (a bit below the middle, like Liu)
+SPLIT_H = SH // 2  # split screen: the clip fills the top half, the filler the bottom half
+SPLIT_CAP_BOTTOM = SH - SPLIT_H - 70  # captions sit on the seam between the two halves
+SPLIT_REACTION_TOP = SPLIT_H + 190    # our reaction line goes in the bottom half, clear of the captions
+FILLER_DIR = config.DATA / "filler"   # Jim's own gameplay videos (/vulbeeld)
+# free fallback: a colourful 'game of life' animation, made by FFmpeg itself (no one else's footage)
+FILLER_LIFE = ("life=s=180x160:mold=20:r=30:ratio=0.12:death_color=#101018:life_color=#ffd400:mold_color=#1c1640,"
+               "scale={w}:{h}:flags=neighbor")
 EMOJI = re.compile("[☀-➿\U0001F000-\U0001FAFF]")
 EMOJI_EXTRA = re.compile("[️‍\U0001F3FB-\U0001F3FF]")
 
@@ -47,7 +58,8 @@ def _key(w: str) -> str:
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
-def captions(words: list[dict], t0: float, t1: float, out: Path, emphasis=(), labels=(), style: str = "word") -> Path:
+def captions(words: list[dict], t0: float, t1: float, out: Path, emphasis=(), labels=(), style: str = "word",
+             cap_bottom: int = CAP_BOTTOM) -> Path:
     """ASS file: one word at a time (pop-in), bigger punch words, and the sound labels (absolute times in `labels`).
     style 'phrase' (a look to test): up to three white words at a time instead of one big yellow word."""
     head = f"""[Script Info]
@@ -58,8 +70,8 @@ WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,{CAP_FONT},150,&H0000DCFF,&H0000DCFF,&H00000000,&H96000000,0,0,0,0,100,100,2,0,1,9,4,2,40,40,{CAP_BOTTOM},1
-Style: Phr,{CAP_FONT},115,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,1,0,1,7,3,2,60,60,{CAP_BOTTOM},1
+Style: Cap,{CAP_FONT},150,&H0000DCFF,&H0000DCFF,&H00000000,&H96000000,0,0,0,0,100,100,2,0,1,9,4,2,40,40,{cap_bottom},1
+Style: Phr,{CAP_FONT},115,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,1,0,1,7,3,2,60,60,{cap_bottom},1
 Style: Lbl,{CAP_FONT},72,&H00E6E6E6,&H00E6E6E6,&H00000000,&H96000000,0,0,0,0,100,100,3,0,1,6,2,8,60,60,560,1
 Style: Cta,DejaVu Sans,54,&H00FFFFFF,&H00FFFFFF,&H00E85C3F,&H00E85C3F,-1,0,0,0,100,100,0,0,3,18,0,2,80,80,250,1
 
@@ -181,16 +193,45 @@ def big_text_image(text: str, out: Path, size: int = 84, wrap: int = 18, top: in
     return out
 
 
+def filler_files() -> list[Path]:
+    return sorted(p for p in FILLER_DIR.glob("*.mp4") if p.stat().st_size > 0) if FILLER_DIR.exists() else []
+
+
+def _length(video: Path) -> float:
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
+                           capture_output=True, text=True, timeout=30)
+        return float(r.stdout.strip() or 0)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return 0.0
+
+
+def filler_input(dur: float, rand=random) -> list[str]:
+    """FFmpeg input for the bottom half: a random stretch of one of Jim's filler videos (sound is never used),
+    or the free code-made animation when there are none."""
+    files = filler_files()
+    if files:
+        f = rand.choice(files)
+        at = rand.uniform(0, max(0.0, _length(f) - dur - 1))
+        return ["-stream_loop", "-1", "-ss", f"{at:.2f}", "-t", f"{dur:.2f}", "-i", str(f.resolve())]
+    return ["-f", "lavfi", "-t", f"{dur:.2f}", "-i", FILLER_LIFE.format(w=SW // 2 * 2, h=SPLIT_H)]
+
+
 def render(source: Path, start: float, end: float, words: list[dict], hook: str, out: Path, cta: str = "",
            emphasis=(), labels=(), frame: str = "fill", look: dict | None = None, punch: float | None = None,
            reaction: str = "") -> Path:
-    """look: the variant being tested, e.g. {'cap': 'word'|'phrase', 'hook': 'box'|'big'} (default: word + box).
+    """look: the variant being tested, e.g. {'cap': 'word'|'phrase', 'hook': 'box'|'big', 'layout': 'full'|'split'}
+    (default: word + box + full screen).
     punch: second in the source of the punchline (zoom + reaction there); without it the middle of the clip."""
     look = look or {}
     out.parent.mkdir(parents=True, exist_ok=True)
-    ass = captions(words, start, end, out.with_suffix(".ass"), emphasis, labels, style=look.get("cap", "word"))
+    split = look.get("layout") == "split" and frame != "fit"
+    ass = captions(words, start, end, out.with_suffix(".ass"), emphasis, labels, style=look.get("cap", "word"),
+                   cap_bottom=SPLIT_CAP_BOTTOM if split else CAP_BOTTOM)
     dur = end - start
     inputs = ["-ss", f"{start:.2f}", "-t", f"{dur:.2f}", "-i", str(source.resolve())]
+    if split:
+        inputs += filler_input(dur)
     boxes = []  # (png, enable-expression or '' for the whole clip)
     if hook.strip():
         hook_png = out.with_name(out.stem + "_hook.png")
@@ -200,7 +241,8 @@ def render(source: Path, start: float, end: float, words: list[dict], hook: str,
     until = min(at + PUNCH_S, dur)
     if reaction.strip():
         until_r = min(until, max(at + 1.2, dur - 4.0))  # gone before the call-to-action box comes in
-        boxes.append((box_image(reaction, out.with_name(out.stem + "_react.png"), 50, 24, top=REACTION_TOP),
+        boxes.append((box_image(reaction, out.with_name(out.stem + "_react.png"), 50, 24,
+                                top=SPLIT_REACTION_TOP if split else REACTION_TOP),
                       f"between(t,{at:.2f},{until_r:.2f})"))
     if cta.strip():
         boxes.append((box_image(cta, out.with_name(out.stem + "_cta.png"), 54, 26, bottom=CTA_BOTTOM),
@@ -210,16 +252,23 @@ def render(source: Path, start: float, end: float, words: list[dict], hook: str,
                  f"boxblur=24:2,eq=brightness=-0.18[bg];[b]scale={SW}:{SH}:force_original_aspect_ratio=decrease[fg];"
                  f"[bg][fg]overlay=(W-w)/2:(H-h)/2")
     else:  # fill the screen: centre crop, like the big clip accounts
+        th = SPLIT_H if split else SH  # height of the clip's own part of the screen
+
         def zoomed(z: float, fy: float) -> str:
-            w, h = int(SW * z) // 2 * 2, int(SH * z) // 2 * 2
+            w, h = int(SW * z) // 2 * 2, int(th * z) // 2 * 2
             return (f"scale={w}:{h}:force_original_aspect_ratio=increase,"
-                    f"crop={SW}:{SH}:(iw-{SW})/2:(ih-{SH})*{fy},setsar=1")
-        graph = (f"[0:v]split[v0][v1];[v0]{zoomed(EDGE_ZOOM, 0.5)}[base];[v1]{zoomed(EDGE_ZOOM * PUNCH_ZOOM, PUNCH_FACE_Y)}[pz];"
+                    f"crop={SW}:{th}:(iw-{SW})/2:(ih-{th})*{fy},setsar=1")
+        top_fy = PUNCH_FACE_Y if split else 0.5  # a half-height crop keeps the faces, which sit in the upper middle
+        graph = (f"[0:v]split[v0][v1];[v0]{zoomed(EDGE_ZOOM, top_fy)}[base];[v1]{zoomed(EDGE_ZOOM * PUNCH_ZOOM, PUNCH_FACE_Y)}[pz];"
                  f"[base][pz]overlay=0:0:enable='between(t,{at:.2f},{until:.2f})'")
+        if split:
+            graph += (f"[top];[1:v]scale={SW}:{SH - SPLIT_H}:force_original_aspect_ratio=increase,"
+                      f"crop={SW}:{SH - SPLIT_H},setsar=1,fps=30[low];[top][low]vstack=inputs=2:shortest=1")
     graph += f",ass={ass.name}:fontsdir={FONTS_DIR}[s0]"
+    first = 2 if split else 1  # input 1 is the filler in split screen
     for i, (png, when) in enumerate(boxes, start=1):
         inputs += ["-i", png.name]
-        graph += f";[s{i - 1}][{i}:v]overlay=0:0" + (f":enable='{when}'" if when else "") + f"[s{i}]"
+        graph += f";[s{i - 1}][{i + first - 1}:v]overlay=0:0" + (f":enable='{when}'" if when else "") + f"[s{i}]"
     ff(*inputs, "-filter_complex", graph,
        "-map", f"[s{len(boxes)}]", "-map", "0:a?", *ENC, "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
        "-movflags", "+faststart", out.name, cwd=out.parent)

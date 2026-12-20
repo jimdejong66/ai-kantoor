@@ -841,7 +841,7 @@ def test_looks_alternate_then_prefer_the_winner():
     clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
     sid = clipping._q("SELECT MAX(id) FROM clip_sources")[0][0]
     first = clipping.choose_look(rand=lambda: 0.9)
-    assert set(first) == {"cap", "hook"} and first["cap"] in clipping.LOOKS["cap"]
+    assert set(first) == {"cap", "hook", "layout"} and first["cap"] in clipping.LOOKS["cap"]
     for i in range(12):  # 6 clips per caption look; 'phrase' gets far more views
         look = {"cap": "phrase" if i % 2 else "word", "hook": "box" if i % 2 else "big"}
         clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, status, youtube_id, views, tt_views, "
@@ -1009,3 +1009,62 @@ def test_paste_text_always_on_card_without_tiktok_link(monkeypatch):
     clipping.stop_campaign(str(cid))
 
 
+
+
+def test_split_screen_look_renders_clip_on_top_and_filler_below(tmp_path, monkeypatch):
+    import subprocess
+    from ops.media_engine import clip
+    monkeypatch.setattr(clip, "FILLER_DIR", tmp_path / "filler")
+    src = tmp_path / "s.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=8",
+                    "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                    "-shortest", str(src)], check=True)
+    words = [{"w": w, "start": 1 + i * 0.4, "end": 1.35 + i * 0.4} for i, w in enumerate("no way he did that".split())]
+    assert clip.filler_input(5)[:2] == ["-f", "lavfi"]  # no gameplay yet: the free animation
+    out = clip.render(src, 1, 6, words, "he did NOT 😭", tmp_path / "c.mp4", look={"layout": "split"}, punch=3,
+                      reaction="chat lost it")
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "csv=p=0",
+                            str(out)], capture_output=True, text=True).stdout
+    assert "video,1080,1920" in probe and "audio" in probe
+    ass = clip.captions(words, 1, 6, tmp_path / "a.ass", cap_bottom=clip.SPLIT_CAP_BOTTOM).read_text()
+    assert f",{clip.SPLIT_CAP_BOTTOM},1" in ass
+    (tmp_path / "filler").mkdir()
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=4",
+                    str(tmp_path / "filler" / "filler_01.mp4")], check=True)
+    assert clip.filler_input(2)[-1].endswith("filler_01.mp4")
+    clip.render(src, 1, 6, words, "", tmp_path / "d.mp4", look={"layout": "split"})  # short filler loops
+    assert (tmp_path / "d.mp4").stat().st_size > 0
+
+
+def test_campaign_with_only_a_kick_channel_follows_it(monkeypatch):
+    from ops.integrations import clipsource
+    from ops.workflows import clipping
+    monkeypatch.setattr(clipping.telegram, "send", lambda *a, **k: None)
+    assert clipping.is_channel("https://kick.com/cartier2real") and clipping.is_channel("https://www.youtube.com/@x")
+    assert not clipping.is_channel("https://kick.com/cartier2real/videos/0a1b2c3d-1111-2222-3333-444455556666")
+    assert not clipping.is_channel("https://www.twitch.tv/videos/123")
+    assert clipsource.channel_listing("kick.com/cartier2real") == "https://kick.com/cartier2real/videos"
+    msg = clipping.add_campaign(" https://contentrewards.com/c/campaigns/k https://kick.com/cartier2real 1 Cartier")
+    a = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    assert "volgt https://kick.com/cartier2real" in msg
+    assert not clipping._q("SELECT 1 FROM clip_sources WHERE campaign_id = ?", (a,))
+    clipping.add_campaign(" https://kick.com/deenthegreat 1 Deen")
+    b = clipping._q("SELECT MAX(id) FROM clip_campaigns")[0][0]
+    seen = []
+    monkeypatch.setattr(clipsource, "latest_finished", lambda url: seen.append(url) or (url + "/videos/1", 3 * 3600))
+    for want in (a, b):  # both followed streamers take turns, the one without a stream first
+        clipping._save_state(follow_checked="")
+        assert clipping.follow_new_source()
+    assert {r[0] for r in clipping._q("SELECT campaign_id FROM clip_sources WHERE campaign_id IN (?, ?)", (a, b))} == {a, b}
+    clipping.stop_campaign(str(a))
+    clipping.stop_campaign(str(b))
+
+
+def test_vulbeeld_without_link_explains_and_wis_clears(tmp_path, monkeypatch):
+    from ops.media_engine import clip
+    from ops.workflows import clipping
+    monkeypatch.setattr(clip, "FILLER_DIR", tmp_path)
+    assert "gratis animatie" in clipping.add_filler("")
+    (tmp_path / "filler_01.mp4").write_bytes(b"x")
+    assert "1 vulbeeld" in clipping.add_filler("")
+    assert "gewist" in clipping.add_filler("wis") and not clip.filler_files()

@@ -75,11 +75,13 @@ def download(url: str, folder: Path, from_s: float = 0) -> Path:
 
 
 def channel_listing(url: str) -> str:
-    """The page that lists a channel's finished streams: twitch.tv/lacy -> its past broadcasts, a YouTube channel ->
+    """The page that lists a channel's finished streams: twitch.tv/lacy -> its past broadcasts, kick.com/name -> its videos, a YouTube channel ->
     its streams tab. Any other link is used as it is."""
     u = url.strip().rstrip("/")
     if not u.startswith("http"):
         u = "https://" + u
+    if "kick.com/" in u and "/videos" not in u:  # kick.com/name -> its list of past streams (yt-dlp kick:videos)
+        return u.split("?")[0] + "/videos"
     if "twitch.tv/" in u and "/videos" not in u:
         return u + "/videos?filter=archives&sort=time"
     if ("youtube.com/@" in u or "youtube.com/c/" in u or "youtube.com/channel/" in u) and not u.endswith(

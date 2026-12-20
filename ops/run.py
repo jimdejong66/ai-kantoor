@@ -407,6 +407,14 @@ def main() -> None:
             telegram.send(f"🔎 Outlier-zoeker mislukt: {str(e)[:300]}")
     elif cmd == "restyle":
         restyle()
+    elif cmd == "filler":  # /vulbeeld <link>: download gameplay for split-screen clips (in the background)
+        from ops.integrations import telegram
+        from ops.workflows import clipping
+        db.init()
+        try:
+            telegram.send(clipping.add_filler(" ".join(sys.argv[2:])))
+        except Exception as e:
+            telegram.send(f"⚠️ /vulbeeld mislukt: {type(e).__name__}: {str(e)[:150]}")
     elif cmd == "demo":
         demo()
     else:

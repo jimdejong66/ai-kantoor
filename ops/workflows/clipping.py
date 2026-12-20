@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 import json
 import random
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 from ops.integrations import clipsource, telegram
@@ -138,7 +140,9 @@ def add_campaign(text: str) -> str:
     # Since 8 Oct 2026 Content Rewards runs on its own site (contentrewards.com); older campaigns live on whop.com.
     whop = next((u for u in urls if "contentrewards.com" in u or "whop.com" in u), "")
     sources = [u for u in urls if u != whop]
-    if not sources:
+    channels = [u for u in sources if is_channel(u)]  # Jim 20 Dec: a channel link alone is enough (bot follows it)
+    sources = [u for u in sources if u not in channels]
+    if not sources and not channels:
         return ("Stuur de campagne zo (alles in één bericht):\n/campagne <campagnelink> <link naar de video> <$ per 1000 views>\n"
                 "Voorbeeld: /campagne https://contentrewards.com/... https://drive.google.com/... 1,25")
     if not 0 < cpm <= 20:
@@ -151,6 +155,9 @@ def add_campaign(text: str) -> str:
     cid = _x("INSERT INTO clip_campaigns(name, whop_url, cpm_usd) VALUES (?,?,?)", (name, whop, cpm))
     for u in sources:
         _x("INSERT INTO clip_sources(campaign_id, url, from_s) VALUES (?,?,?)", (cid, u, from_s))
+    if channels:
+        _x("UPDATE clip_campaigns SET follow = ? WHERE id = ?", (channels[0], cid))
+        _save_state(follow_checked="")  # look for the newest stream in the next round, not after an hour
     db.event(AGENT["scout"], f"nieuwe campagne '{name}' (${cpm:.2f}/1000 views, {len(sources)} bron(nen))")
     warn = "" if whop else "\n⚠️ Ik zag geen campagnelink (contentrewards.com of whop.com); stuur die later met /campagnelink " + str(cid) + " <link>."
     channel = "" if not config.mock("youtube_clips") or config.FORCE_MOCK else \
@@ -159,8 +166,21 @@ def add_campaign(text: str) -> str:
         f"\n💡 Deze campagne betaalt minder dan ${config.CLIP_GOOD_CPM_USD:.2f} per 1000 views. Hij doet gewoon mee, maar "
         "campagnes die beter betalen gaan voor. Tip: kies liever podcasts of streamers vanaf $1 per 1000 views.")
     part = f" Alleen het stuk vanaf {hms(from_s)} wordt gebruikt." if from_s else ""
+    if channels and not sources:
+        return (f"✂️ Campagne {cid} '{name}' staat erin (${cpm:.2f} per 1000 views) en volgt {channels[0]}. "
+                f"De bot pakt zelf de nieuwste afgelopen stream (vanaf {hms(FOLLOW_FROM_S)}) zodra de clips op zijn; "
+                f"de eerste clips komen binnen een paar uur.{warn}{channel}{low}")
     return (f"✂️ Campagne {cid} '{name}' staat erin (${cpm:.2f} per 1000 views, {len(sources)} video('s)).{part} "
             f"Het team kiest de beste momenten; je krijgt de eerste clips binnen ± 1 uur.{warn}{channel}{low}")
+
+
+def is_channel(url: str) -> bool:
+    """A streamer's channel page (kick.com/name, twitch.tv/name, youtube.com/@name), not one video."""
+    m = re.match(r"https?://(?:www\.|m\.)?(kick\.com|twitch\.tv)/([^/?#]+)/?(?:videos/?)?(?:[?#].*)?$", url, re.I)
+    if m:
+        return m.group(2).lower() not in ("videos", "video", "clip", "clips", "directory", "browse", "categories")
+    return bool(re.match(r"https?://(?:www\.)?youtube\.com/(@[^/?#]+|c/[^/?#]+|channel/[^/?#]+)/?(?:streams|videos)?/?$",
+                         url, re.I))
 
 
 def add_source(text: str) -> str:
@@ -207,8 +227,10 @@ def follow_new_source() -> bool:
     if (_state().get("follow_checked") or "") > hour_ago:
         return False
     _save_state(follow_checked=_now())
-    for c in _q("SELECT id, name, follow FROM clip_campaigns WHERE active = 1 AND follow IS NOT NULL AND follow != '' "
-                "ORDER BY cpm_usd DESC, id DESC"):
+    # the campaign whose last stream is oldest goes first, so two followed streamers take turns (Jim 20 Dec)
+    for c in _q("SELECT c.id, c.name, c.follow FROM clip_campaigns c WHERE c.active = 1 AND c.follow IS NOT NULL "
+                "AND c.follow != '' ORDER BY (SELECT MAX(s.id) FROM clip_sources s WHERE s.campaign_id = c.id) ASC, "
+                "c.cpm_usd DESC, c.id DESC"):
         try:
             found = clipsource.latest_finished(c["follow"])
         except Exception as e:
@@ -225,6 +247,45 @@ def follow_new_source() -> bool:
         telegram.send(f"👀 Nieuwe stream voor '{c['name']}' gevonden en in de rij gezet. Over 1 à 2 uur komen er clips.")
         return True
     return False
+
+
+FILLER_MAX_S = 20 * 60  # a filler video is cut to 20 minutes: plenty of different stretches, little disk
+
+
+def filler_status() -> str:
+    from ops.media_engine import clip as clipper
+    n = len(clipper.filler_files())
+    return ((f"🎮 {n} vulbeeld-video('s) klaar voor het gesplitste scherm. " if n else
+             "🎮 Nog geen eigen vulbeeld: het gesplitste scherm gebruikt nu een gratis animatie. ") +
+            "Toevoegen: /vulbeeld <link naar gameplay zonder copyright>. Alles wissen: /vulbeeld wis")
+
+
+def add_filler(text: str) -> str:
+    """'/vulbeeld <link>': gameplay for the bottom half of split-screen clips (sound dropped, max 20 min, 720p).
+    '/vulbeeld wis' removes them all (then the free animation is used)."""
+    from ops.media_engine import clip as clipper
+    arg = (text or "").strip()
+    if arg.lower() in ("wis", "leeg", "uit"):
+        for f in clipper.filler_files():
+            f.unlink(missing_ok=True)
+        return "🧹 Vulbeeld gewist; het gesplitste scherm gebruikt weer de gratis animatie."
+    m = re.search(r"https?://\S+", arg)
+    if not m:
+        return filler_status()
+    clipper.FILLER_DIR.mkdir(parents=True, exist_ok=True)
+    n = len(clipper.filler_files()) + 1
+    tmp = config.DATA / FOLDER / f"filler_dl_{n}"
+    try:
+        src = clipsource.download(m.group(0), tmp)
+        out = clipper.FILLER_DIR / f"filler_{n:02d}.mp4"
+        subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-t", str(FILLER_MAX_S),
+                        "-an", "-vf", "scale=-2:720,fps=30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                        str(out)], check=True, timeout=3600)
+    except Exception as e:
+        return f"⚠️ Vulbeeld lukte niet: {str(e)[:200]}"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return f"🎮 Vulbeeld {n} toegevoegd (zonder geluid, max 20 min). " + filler_status()
 
 
 def set_whop_link(text: str) -> str:
@@ -1044,7 +1105,8 @@ def clean_moments(raw: list, words: list[dict]) -> list[dict]:
 
 # ---------- looks: each clip gets a variant, the bot learns which one gets more views ----------
 LOOKS = {"cap": {"word": "1 geel woord", "phrase": "3 witte woorden"},
-         "hook": {"box": "tweet-balk", "big": "grote tekst"}}
+         "hook": {"box": "tweet-balk", "big": "grote tekst"},
+         "layout": {"full": "vol scherm", "split": "gesplitst scherm"}}  # Jim 20 Dec: test the split screen
 LOOK_EXPLORE = 0.3    # 3 in 10 clips try a variant that is not the winner yet
 LOOK_MIN_CLIPS = 5    # until each variant has this many measured clips, simply alternate
 
@@ -1100,7 +1162,7 @@ def look_lines() -> list[str]:
     """For /clips and the lessons: which look gets the most views so far."""
     stats, out = look_stats(), []
     names = {**LOOKS, "len": {"kort": "kort (≤25 s)", "lang": "lang (>25 s)"}}
-    for dim, label in (("cap", "Ondertitels"), ("hook", "Hook"), ("len", "Lengte")):
+    for dim, label in (("cap", "Ondertitels"), ("hook", "Hook"), ("layout", "Beeld"), ("len", "Lengte")):
         measured = {v: nm for v, nm in stats[dim].items() if nm[0]}
         if not measured:
             continue
