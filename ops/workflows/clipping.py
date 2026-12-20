@@ -417,7 +417,7 @@ def post(item_id: int) -> str:
 
 
 TIKTOK_REACH_TAGS = ["#fyp", "#foryou", "#viral"]
-BRAND_TAG = "#Clipdropdaily"  # Jim (16 Dec): always in the TikTok caption
+BRAND_TAG = "#ClipAndChill"  # always in the TikTok caption (Jim 16 Dec; new account @clipandchill since 20 Dec)
 
 
 def social_caption(item_id: int, platform: str = "tiktok") -> str:

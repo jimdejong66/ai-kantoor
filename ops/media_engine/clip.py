@@ -9,7 +9,7 @@
 - our own touch (Jim, 17 Dec: TikTok favours clips that add something): a gentle punch-zoom on the punchline
   and our own short reaction line popping up there;
 - a look to test (Jim, 20 Dec): split screen, the clip on top and moving 'filler' below (gameplay Jim sends with
-  /vulbeeld, else a free code-made animation), which keeps the eye busy and makes the clip less of a copy."""
+  /vulbeeld, else our own code-made satisfying loops), which keeps the eye busy and makes the clip less of a copy."""
 import random
 import re
 import subprocess
@@ -208,11 +208,17 @@ def _length(video: Path) -> float:
 
 def filler_input(dur: float, rand=random) -> list[str]:
     """FFmpeg input for the bottom half: a random stretch of one of Jim's filler videos (sound is never used),
-    or the free code-made animation when there are none."""
+    else one of our own code-made satisfying loops, else FFmpeg's 'life' animation."""
     files = filler_files()
     if files:
         f = rand.choice(files)
         at = rand.uniform(0, max(0.0, _length(f) - dur - 1))
+        return ["-stream_loop", "-1", "-ss", f"{at:.2f}", "-t", f"{dur:.2f}", "-i", str(f.resolve())]
+    from ops.media_engine import satisfying  # Jim 20 Dec: satisfying loops work better for doomscrollers
+    loops = satisfying.files(make_missing=not config.FORCE_MOCK)
+    if loops:
+        f = rand.choice(loops)
+        at = rand.uniform(0, max(0.0, satisfying.SECONDS - dur - 1))
         return ["-stream_loop", "-1", "-ss", f"{at:.2f}", "-t", f"{dur:.2f}", "-i", str(f.resolve())]
     return ["-f", "lavfi", "-t", f"{dur:.2f}", "-i", FILLER_LIFE.format(w=SW // 2 * 2, h=SPLIT_H)]
 

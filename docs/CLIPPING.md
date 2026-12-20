@@ -104,5 +104,5 @@ De bot zet geblokkeerde video's dan opnieuw in de rij. Werken ze na een paar wek
 
 ## Gesplitst scherm en Kick-kanalen (20 dec 2026)
 - De looktest heeft een derde onderdeel: **beeld** = vol scherm of gesplitst scherm (clip boven, bewegend vulbeeld onder). De bot wisselt af en kiest na 5 gemeten clips per variant zelf de winnaar (zie /clips).
-- Vulbeeld: `/vulbeeld <link>` haalt gameplay op (zonder geluid, max 20 min). Gebruik alleen beeld dat vrij te gebruiken is ("no copyright gameplay") of dat je zelf hebt opgenomen. Zonder vulbeeld gebruikt de bot een gratis animatie. `/vulbeeld wis` haalt alles weg.
+- Vulbeeld: `/vulbeeld <link>` haalt gameplay op (zonder geluid, max 20 min). Gebruik alleen beeld dat vrij te gebruiken is ("no copyright gameplay") of dat je zelf hebt opgenomen. Zonder vulbeeld gebruikt de bot eigen "satisfying" animaties (stuiterballen in een ring, slingergolf), door code gemaakt en dus gratis en zonder copyright. `/vulbeeld wis` haalt alles weg.
 - `/campagne` mag nu ook alleen een kanaal krijgen, bijvoorbeeld `/campagne https://kick.com/cartier2real 1 Cartier2Real`: de bot volgt dat kanaal en pakt zelf de nieuwste afgelopen stream. Volgt de bot meerdere kanalen, dan wisselen ze om de beurt.
