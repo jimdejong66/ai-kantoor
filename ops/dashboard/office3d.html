@@ -1,0 +1,280 @@
+<!-- 3D-kantoor (Jim 20 dec 2026): tabblad "Kantoor" boven op het dashboard. build.render() zet dit stuk vóór </body>.
+     Leest de gegevens via window.AIK (zelfde data als de cijfers). three.js laadt pas als het tabblad open is,
+     dus de Telegram-foto en de kopie zonder JavaScript blijven gewoon het cijferdashboard. -->
+<style>
+#k3d{position:fixed;inset:0;z-index:60;background:linear-gradient(#7fb6e8,#cfe5f5 70%);color:#1d2430;font:15px/1.4 Nunito,Inter,system-ui,sans-serif;overflow:hidden;display:none}
+#k3d.on{display:block}
+#k3d canvas{display:block;touch-action:none}
+#k3dLabels{position:absolute;inset:0;pointer-events:none}
+#k3d .lab{position:absolute;transform:translate(-50%,-50%);background:rgba(60,64,72,.8);color:#fff;font-weight:700;font-size:13px;padding:3px 10px;border-radius:999px;white-space:nowrap}
+#k3d .bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#1d2430;font-size:12px;font-weight:700;padding:4px 9px;border-radius:10px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+#k3d .bub::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:#fff}
+#k3d header{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0;pointer-events:none}
+#k3d header>*{pointer-events:auto}
+#k3d .kc{background:rgba(255,255,255,.92);border-radius:999px;padding:8px 14px;font-weight:800;box-shadow:0 2px 10px rgba(0,0,0,.12);white-space:nowrap}
+#k3d .kc.hot{background:#ffe1dc;color:#a3261a}
+.k3tabs{display:flex;background:rgba(255,255,255,.92);border-radius:999px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.k3tabs button{border:0;background:none;font:inherit;font-weight:800;padding:6px 14px;border-radius:999px;color:#5a6270;min-height:36px;cursor:pointer}
+.k3tabs button.on{background:#1d2430;color:#fff}
+#k3d .sp{flex:1}
+#k3d .kdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#2fbf5b;margin-right:6px}
+#k3dSide{position:absolute;left:12px;top:72px;width:min(320px,calc(100vw - 24px));max-height:calc(100% - 140px);overflow:auto;background:rgba(22,26,34,.88);color:#fff;border-radius:18px;padding:16px}
+#k3dSide h2{margin:0;font:800 20px/1.2 Nunito,Inter,sans-serif;color:#fff}
+#k3dSide .sub{color:#aab2c0;font-size:13px;margin-bottom:4px}
+#k3dSide .it{background:rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;margin-top:8px}
+#k3dSide .it b{display:block;font-size:15px}
+#k3dSide .it small{color:#aab2c0}
+#k3dSide .it.al{background:#5a1d18}
+#k3dSide .it a{color:#ffb020}
+#k3dSide .x{background:none;border:0;color:#aab2c0;font:inherit;float:right;cursor:pointer;min-height:32px}
+#k3dCard{position:absolute;right:12px;bottom:12px;width:min(340px,calc(100vw - 24px));max-height:60%;overflow:auto;background:#fff;border-radius:18px;padding:16px;box-shadow:0 6px 24px rgba(0,0,0,.2);display:none}
+#k3dCard h3{margin:0 0 2px;font:800 19px/1.2 Nunito,Inter,sans-serif;color:#1d2430}
+#k3dCard .role{color:#5a6270;font-size:13px}
+#k3dCard .now{margin:10px 0;padding:8px 10px;background:#fff4dc;border-radius:10px;font-weight:700}
+#k3dCard ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+#k3dCard .x{position:absolute;right:6px;top:4px;border:0;background:none;font-size:22px;cursor:pointer;min-width:40px;min-height:40px;color:#1d2430}
+#k3dMsg{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:18px;text-align:center;padding:20px}
+#k3dBack{position:fixed;right:16px;bottom:16px;z-index:59;border:0;border-radius:999px;padding:12px 18px;font:700 15px Inter,system-ui,sans-serif;background:#3fd6bd;color:#081117;box-shadow:0 4px 16px rgba(0,0,0,.35);cursor:pointer;min-height:44px}
+@media(max-width:700px){#k3dSide{top:auto;bottom:12px;max-height:36%}#k3dCard{bottom:auto;top:112px}}
+</style>
+<div id="k3d" aria-label="3D-kantoor">
+  <div id="k3dMsg">Kantoor wordt opgebouwd…</div>
+  <div id="k3dLabels"></div>
+  <header>
+    <div class="k3tabs"><button class="on" type="button">Kantoor</button><button type="button" id="k3dToNum">Cijfers</button></div>
+    <span class="sp"></span>
+    <span class="kc" id="k3dBusy"></span>
+    <span class="kc" id="k3dBudget"></span>
+  </header>
+  <aside id="k3dSide"><button class="x" type="button" id="k3dHide">verbergen</button><h2>Wacht op jou</h2><div class="sub" id="k3dSub"></div><div id="k3dItems"></div></aside>
+  <div id="k3dCard" role="dialog"><button class="x" type="button" id="k3dCx" aria-label="Sluiten">×</button><h3 id="k3dN"></h3><div class="role" id="k3dR"></div><div class="now" id="k3dW"></div><div id="k3dL"></div></div>
+</div>
+<button id="k3dBack" type="button">🏢 Naar 3D-kantoor</button>
+<script>
+{
+const D = window.AIK || {departments: [], waiting: [], costs: {}};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => '€' + Math.round(Number(n || 0));
+const $ = id => document.getElementById(id);
+const box = $('k3d'), back = $('k3dBack');
+const KEY = 'aikantoor.tab.v1';
+const store = v => { try { localStorage.setItem(KEY, v); } catch (e) {} };
+let started = false;
+
+/* ---------- gegevens: afdelingen, wie bezig is, wat op Jim wacht ---------- */
+const COL = {directie: 0xe8b04a, groei: 0x8e6cd8, redactie: 0xd9534f, productie: 0x5b8def, clipping: 0x2fbf5b, emberfall: 0xff7a2f};
+const ID = {'Directie': 'directie', 'Groei & Finance': 'groei', 'Research & Redactie': 'redactie', 'Productie': 'productie', 'Clipping': 'clipping'};
+const depts = (D.departments || []).map(d => ({id: ID[d.name] || d.name, name: d.name, staff: d.staff}));
+const EF = D.emberfall;
+if (EF && EF.parts) {
+  const making = EF.parts.find(p => /gemaakt/.test(p.state));
+  depts.push({id: 'emberfall', name: 'Emberfall-studio', staff: [{id: 'emberfall', label: 'Emberfall-maker', state: making ? 'bezig' : 'standby',
+    task: making ? `Maakt Part ${making.n}` : '', desc: 'Maakt elk deel van de Emberfall-serie: script, beelden, stem en montage.', lessons: []}]});
+}
+const K = D.clipping || {};
+const wait = [];
+(D.alerts || []).forEach(a => wait.push({al: true, t: a.text, s: a.action, url: a.url}));
+(D.waiting || []).forEach(v => wait.push({t: v.title, s: 'Video klaar · beslis in Telegram'}));
+if (EF && EF.parts) EF.parts.filter(p => /wacht op jou/.test(p.state)).forEach(p => wait.push({t: `Emberfall Part ${p.n}`, s: `${p.title} · ✅ in Telegram`}));
+if (K.waiting) wait.push({t: `${K.waiting} clip${K.waiting === 1 ? '' : 's'}`, s: '🚀 Plaatsen of ❌ Overslaan in Telegram'});
+const nWait = wait.filter(w => !w.al).length;
+$('k3dSub').textContent = nWait ? `${nWait} ding${nWait === 1 ? '' : 'en'} om te bekijken` : 'Niets, het team werkt door';
+$('k3dItems').innerHTML = wait.map(w => `<div class="it${w.al ? ' al' : ''}"><b>${w.al ? '⚠️ ' : ''}${esc(w.t)}</b><small>${esc(w.s)}</small>${w.url ? ` <a href="${esc(w.url)}" target="_blank" rel="noopener">Openen ›</a>` : ''}</div>`).join('');
+const C = D.costs || {};
+$('k3dBudget').textContent = `Budget ${eur(C.month)} van ${eur(C.stop)}`;
+if (C.stop && C.month >= .8 * C.stop) $('k3dBudget').classList.add('hot');
+const nBusy = depts.reduce((n, d) => n + d.staff.filter(s => s.state === 'bezig').length, 0);
+$('k3dBusy').innerHTML = `<span class="kdot"${nBusy ? '' : ' style="background:#ffb020"'}></span>${nBusy ? nBusy + ' aan het werk' : 'Iedereen wacht op werk'}`;
+
+/* ---------- tabbladen ---------- */
+function show(on) {
+  box.classList.toggle('on', on); back.style.display = on ? 'none' : 'block';
+  document.documentElement.style.overflow = on ? 'hidden' : '';
+  store(on ? 'kantoor' : 'cijfers');
+  if (on && !started) { started = true; load(); }
+}
+$('k3dToNum').onclick = () => { show(false); if (location.hash) history.replaceState(null, '', location.pathname); };
+back.onclick = () => show(true);
+$('k3dHide').onclick = () => { $('k3dSide').style.display = 'none'; };
+$('k3dCx').onclick = () => { $('k3dCard').style.display = 'none'; };
+let pref = 'kantoor'; try { pref = localStorage.getItem(KEY) || 'kantoor'; } catch (e) {}
+if (location.hash === '#cijfers') pref = 'cijfers'; else if (location.hash === '#kantoor') pref = 'kantoor';
+show(pref === 'kantoor');
+
+function load() {
+  if (window.THREE) return build();
+  const s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+  s.onload = build;
+  s.onerror = () => { $('k3dMsg').textContent = '3D kon niet laden (geen internet?). Kies Cijfers bovenaan.'; };
+  document.head.appendChild(s);
+}
+
+/* ---------- de 3D-scène ---------- */
+function build() {
+  const T = window.THREE;
+  let R;
+  try { R = new T.WebGLRenderer({antialias: true, alpha: true}); } catch (e) { $('k3dMsg').textContent = 'Deze browser kan geen 3D tonen. Kies Cijfers bovenaan.'; return; }
+  R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+  box.insertBefore(R.domElement, box.firstChild);
+  const S = new T.Scene();
+  const cam = new T.OrthographicCamera(-10, 10, 10, -10, -100, 200);
+  S.add(new T.HemisphereLight(0xffffff, 0xa9b6c8, .62));
+  const sun = new T.DirectionalLight(0xfff4e0, .6); sun.position.set(12, 22, 8); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -20, right: 20, top: 20, bottom: -20}); S.add(sun);
+
+  const M = c => new T.MeshLambertMaterial({color: c});
+  const add = (g, c, x, y, z, p = S) => { const m = new T.Mesh(g, typeof c === 'number' ? M(c) : c); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; p.add(m); return m; };
+  const B = (w, h, d) => new T.BoxGeometry(w, h, d);
+  const grp = (x, z, rot = 0) => { const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = rot; S.add(g); return g; };
+
+  // vloer en wolken
+  add(B(26, .6, 21), 0xe9dcc0, 0, -.3, 0);
+  add(B(26.4, .3, 21.4), 0xcdbd9c, 0, -.65, 0);
+  for (const [x, y, z] of [[-17, 3, -14], [-4, 4, -18], [-20, 2, 1]]) {
+    const g = grp(x, z); g.position.y = y;
+    for (let i = 0; i < 4; i++) add(new T.SphereGeometry(.8 + Math.random() * .6, 12, 10), 0xffffff, i * 1.3, Math.random() * .6, Math.random() * .8, g);
+  }
+  const plant = (x, z) => { add(new T.CylinderGeometry(.2, .15, .35, 10), 0xc98c5a, x, .18, z); add(new T.ConeGeometry(.3, .8, 7), 0x4caf50, x, .7, z); };
+  function desk(x, z, col, big) {
+    const g = grp(x, z), w = big ? 2.2 : 1.6;
+    add(B(w, .08, .8), big ? 0xe8b04a : 0xffffff, 0, .75, 0, g);
+    if (big) add(B(w - .2, .7, .6), 0xcf9a3a, 0, .37, 0, g);
+    else for (const [a, b] of [[-.7, -.32], [.7, -.32], [-.7, .32], [.7, .32]]) add(B(.06, .75, .06), 0x666666, a, .37, b, g);
+    add(B(.7, .45, .05), 0x222222, 0, 1.05, -.25, g);
+    const scr = add(B(.62, .37, .02), new T.MeshBasicMaterial({color: col}), 0, 1.05, -.22, g);
+    add(B(.08, .2, .08), 0x444444, 0, .85, -.25, g);
+    add(B(.5, .08, .5), 0x3a3a3a, 0, .45, .65, g); add(B(.5, .5, .08), 0x3a3a3a, 0, .7, .9, g);
+    return scr;
+  }
+
+  // afdelingen op vaste plekken; bureaus per medewerker
+  const SLOT = {directie: [-8, -6.5], redactie: [0, -6.5], productie: [8, -6.5], groei: [-8, 1], emberfall: [0, 1], clipping: [8, 1]};
+  const free = [[-8, 1], [0, 1], [8, 1]];
+  const labels = [], bots = [], screens = [];
+  const L = $('k3dLabels');
+  depts.forEach(d => {
+    const [zx, zz] = SLOT[d.id] || free.shift() || [0, 1];
+    const col = COL[d.id] || 0x999999;
+    add(B(6.6, .04, 5), new T.MeshLambertMaterial({color: col, transparent: true, opacity: .14}), zx, .02, zz);
+    const e = document.createElement('div'); e.className = 'lab'; e.textContent = d.name; L.appendChild(e);
+    labels.push({p: new T.Vector3(zx, .1, zz + 2.7), e});
+    const n = d.staff.length;
+    d.staff.forEach((s, i) => {
+      const cx = n === 1 ? zx : zx + ((i % 2) - .5) * 2.8, cz = n <= 2 ? zz - .3 : zz - 1.2 + Math.floor(i / 2) * 2.2;
+      const planned = s.state === 'gepland';
+      const scr = desk(cx, cz, planned ? 0x333333 : col, d.id === 'directie');
+      screens.push(scr);
+      if (!planned) bots.push({s, d, home: new T.Vector3(cx, 0, cz + .75), col});
+    });
+    if (d.id === 'redactie') { const g = grp(zx + 3.2, zz - 2.1, -.5); add(B(.06, 1.6, .06), 0x333333, -.7, .8, 0, g); add(B(.06, 1.6, .06), 0x333333, .7, .8, 0, g); add(B(1.6, 1, .06), 0xffffff, 0, 1.4, 0, g); }
+    if (d.id === 'productie') { add(B(.8, 2.2, .8), 0x222222, zx + 3, 1.1, zz - 2); for (let i = 0; i < 5; i++) add(B(.6, .05, .02), new T.MeshBasicMaterial({color: i % 2 ? 0x4caf50 : 0x5b8def}), zx + 3, .5 + i * .35, zz - 1.59); }
+    if (d.id === 'groei') for (let i = 0; i < 3; i++) add(B(.7, 1.2, .6), 0x9aa0a8, zx - 2.6 + i * .75, .6, zz + 2);
+    if (d.id === 'directie') { add(B(2.2, .5, .8), 0xe57373, zx - 2.2, .25, zz + 1.6); add(B(2.2, .5, .25), 0xe57373, zx - 2.2, .6, zz + 1.95); }
+    if (d.id === 'emberfall') { const g = grp(zx + 3, zz - 2, -.4); add(B(1.8, 1.1, .06), 0x3b2b4f, 0, 1.4, 0, g); add(B(.06, 1.6, .06), 0x333333, -.8, .8, 0, g); add(B(.06, 1.6, .06), 0x333333, .8, .8, 0, g); }
+  });
+  // pauzehoek, koffiebar en planten
+  add(B(2.6, .08, 1.5), 0x2c66c9, 1, .75, 7.6); add(B(.04, .15, 1.5), 0xffffff, 1, .86, 7.6); add(B(.9, .7, .6), 0x555555, 1, .36, 7.6);
+  add(B(2.4, .5, .8), 0x8b5a2b, 6, .25, 8.2); add(B(2.4, .5, .25), 0x8b5a2b, 6, .6, 8.55);
+  for (const [x, z] of [[-1.6, 8.6], [3.4, 6.4]]) add(new T.SphereGeometry(.45, 14, 10), 0xffd23f, x, .3, z).scale.set(1, .65, 1);
+  add(B(3, .9, .8), 0x333333, -7, .45, 8.8); add(B(.3, .4, .3), 0xbbbbbb, -7.8, 1.1, 8.8);
+  { const e = document.createElement('div'); e.className = 'lab'; e.textContent = 'Pauzehoek'; L.appendChild(e); labels.push({p: new T.Vector3(1, .1, 9.6), e}); }
+  for (const [x, z] of [[12, 9.5], [-12, 9.5], [12, -9.5], [-12, -9.5], [-4, -3], [4, -3]]) plant(x, z);
+
+  // robotjes
+  function robot(col) {
+    const g = new T.Group();
+    add(new T.CylinderGeometry(.22, .26, .42, 14), 0xf4f4f4, 0, .45, 0, g);
+    const head = add(new T.SphereGeometry(.3, 18, 14), 0xffffff, 0, .95, 0, g);
+    add(new T.SphereGeometry(.22, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), M(col), 0, .98, 0, g).scale.set(1.1, 1, 1.1);
+    add(B(.34, .14, .05), new T.MeshBasicMaterial({color: 0x111111}), 0, .92, .27, g);
+    for (const s of [-1, 1]) add(new T.SphereGeometry(.035, 8, 6), new T.MeshBasicMaterial({color: 0x7cf0ff}), s * .07, .92, .3, g);
+    add(new T.CylinderGeometry(.015, .015, .25, 6), 0x888888, 0, 1.33, 0, g);
+    const tip = add(new T.SphereGeometry(.05, 8, 6), new T.MeshBasicMaterial({color: 0x2fbf5b}), 0, 1.46, 0, g);
+    for (const s of [-1, 1]) add(B(.09, .3, .09), 0xdddddd, s * .3, .5, 0, g);
+    for (const s of [-1, 1]) add(B(.11, .2, .13), 0x777777, s * .1, .12, 0, g);
+    S.add(g); return {g, head, tip};
+  }
+  const spots = [[-.6, 8.6], [3, 7.2], [5, 7.4], [-6, 7.9], [2.2, 6.2]];
+  bots.forEach((b, i) => {
+    Object.assign(b, robot(b.col), {phase: Math.random() * 6, target: b.home, spot: new T.Vector3(...[spots[i % spots.length][0], 0, spots[i % spots.length][1]])});
+    b.g.position.copy(b.home); b.g.rotation.y = Math.PI;
+    b.g.traverse(o => { o.userData.bot = b; });
+    const e = document.createElement('div'); e.className = 'bub'; L.appendChild(e); b.bub = e;
+  });
+  const busyText = b => b.s.state === 'bezig' ? (b.s.task || 'Aan het werk') : b.away ? 'Koffie halen' : '';
+
+  // camera: slepen = draaien, scrollen of knijpen = zoomen
+  let ang = Math.PI / 4, tilt = .62, zoom = 1, W = 1, H = 1;
+  function size() {
+    W = box.clientWidth || innerWidth; H = box.clientHeight || innerHeight; R.setSize(W, H);
+    const a = W / H, v = W < 700 ? 14 : 12.5, sh = W > 700 ? -(170 / W) * 2 * v * a : 0;
+    cam.left = -v * a + sh; cam.right = v * a + sh; cam.top = v; cam.bottom = -v; cam.updateProjectionMatrix();
+  }
+  function place() { const r = 30; cam.position.set(Math.sin(ang) * Math.cos(tilt) * r, Math.sin(tilt) * r, Math.cos(ang) * Math.cos(tilt) * r); cam.lookAt(0, 0, 0); cam.zoom = zoom; cam.updateProjectionMatrix(); }
+  addEventListener('resize', size); size(); place();
+  const cv = R.domElement, pts = new Map(); let down = null, moved = 0;
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); down = [e.clientX, e.clientY]; moved = 0; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId);
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      const [c, d] = [...pts.values()], d1 = Math.hypot(c[0] - d[0], c[1] - d[1]);
+      zoom = Math.min(2.5, Math.max(.6, zoom * d1 / Math.max(1, d0))); moved = 99; place(); return;
+    }
+    const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy);
+    ang -= dx * .006; tilt = Math.min(1.3, Math.max(.35, tilt + dy * .004)); pts.set(e.pointerId, [e.clientX, e.clientY]); place();
+  });
+  cv.addEventListener('pointerup', e => { pts.delete(e.pointerId); if (moved < 6 && down) pick(e.clientX, e.clientY); down = null; });
+  cv.addEventListener('pointercancel', e => pts.delete(e.pointerId));
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.min(2.5, Math.max(.6, zoom * (e.deltaY < 0 ? 1.1 : .9))); place(); }, {passive: false});
+
+  // klik op een robotje: wie is het, wat doet hij, wat heeft hij geleerd
+  const ray = new T.Raycaster(), mv = new T.Vector2(), card = $('k3dCard');
+  function pick(x, y) {
+    const r = cv.getBoundingClientRect(); mv.set((x - r.left) / W * 2 - 1, -((y - r.top) / H) * 2 + 1); ray.setFromCamera(mv, cam);
+    const hit = ray.intersectObjects(bots.map(b => b.g), true).find(h => h.object.userData.bot);
+    if (!hit) { card.style.display = 'none'; return; }
+    const b = hit.object.userData.bot, s = b.s, les = s.lessons || [];
+    $('k3dN').textContent = s.label; $('k3dR').textContent = b.d.name + (s.model ? ' · ' + s.model : '');
+    $('k3dW').textContent = s.state === 'bezig' ? 'Nu bezig: ' + (s.task || 'aan het werk') : 'Wacht op de volgende klus';
+    $('k3dL').innerHTML = `<p style="margin:0 0 8px">${esc(s.desc)}</p>` + (les.length ? `<b>Geleerd in de training</b><ul>${les.map(l => `<li>${esc(l.nl)}</li>`).join('')}</ul>` : '');
+    card.style.display = 'block';
+  }
+
+  // animatie: wie bezig is zit te werken; wie wacht haalt af en toe koffie
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const v = new T.Vector3();
+  const toScreen = (p, el, dy = 0) => { v.copy(p); v.y += dy; v.project(cam); el.style.left = ((v.x + 1) / 2 * W) + 'px'; el.style.top = ((1 - v.y) / 2 * H) + 'px'; };
+  let last = 0, walkT = 0;
+  $('k3dMsg').remove();
+  function frame(ms) {
+    const t = ms / 1000, dt = Math.min(.05, t - last || .016); last = t;
+    if (!box.classList.contains('on')) { requestAnimationFrame(frame); return; }
+    if (!reduce && t - walkT > 7) {
+      walkT = t; const idle = bots.filter(b => b.s.state !== 'bezig');
+      const back = idle.find(b => b.away); if (back) { back.away = false; back.target = back.home; }
+      const go = idle.filter(b => !b.away && b !== back); if (go.length) { const b = go[Math.floor(Math.random() * go.length)]; b.away = true; b.target = b.spot; }
+    }
+    bots.forEach(b => {
+      const p = b.g.position, d = b.target.clone().sub(p); d.y = 0;
+      if (d.length() > .05) { d.setLength(Math.min(d.length(), 2.2 * dt)); p.add(d); b.g.rotation.y = Math.atan2(d.x, d.z); p.y = Math.abs(Math.sin(t * 10)) * .06; }
+      else {
+        const work = b.s.state === 'bezig';
+        p.y = reduce ? 0 : (work ? Math.sin(t * 3 + b.phase) * .03 : 0);
+        b.g.rotation.y += ((b.away ? Math.sin(t * .5 + b.phase) * .8 : Math.PI) - b.g.rotation.y) * .05;
+        b.head.rotation.y = work && !reduce ? Math.sin(t * 1.5 + b.phase) * .25 : 0;
+      }
+      b.tip.material.color.setHex(b.s.state === 'bezig' ? (Math.sin(t * 4 + b.phase) > 0 ? 0x2fbf5b : 0x146b30) : 0xffb020);
+      const txt = busyText(b); b.bub.style.display = txt ? 'block' : 'none';
+      if (txt) { if (b.bub.textContent !== txt) b.bub.textContent = txt; toScreen(p, b.bub, 1.8); }
+    });
+    labels.forEach(l => toScreen(l.p, l.e));
+    R.render(S, cam); requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+}
+</script>

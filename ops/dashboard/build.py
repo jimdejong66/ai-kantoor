@@ -794,7 +794,8 @@ def render(data: dict, out: Path) -> Path:
     tpl = read(HERE / "template.html")
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(tpl.replace("/*__DATA__*/null", payload), encoding="utf-8")
+    html = tpl.replace("/*__DATA__*/null", payload).replace("<!--__OFFICE3D__-->", read(HERE / "office3d.html"))
+    out.write_text(html, encoding="utf-8")
     return out
 
 
@@ -809,9 +810,9 @@ def screenshot(html: Path, png: Path, width: int = 1600, static: Path | None = N
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.environ.get("DASHBOARD_CHROMIUM") or None)
             page = browser.new_page(viewport={"width": width, "height": 1000}, device_scale_factor=1)
-            page.goto(html.resolve().as_uri())
+            page.goto(html.resolve().as_uri() + "#cijfers")  # foto = cijfers, niet het 3D-kantoor
             page.wait_for_timeout(1500)  # lettertypen laden
-            page.evaluate("document.querySelectorAll('#layBtn,#addBtn,#addMenu,.cx').forEach(e => e.remove())")  # slepen/weghalen kan niet in een foto/kopie
+            page.evaluate("document.querySelectorAll('#layBtn,#addBtn,#addMenu,.cx,#k3d,#k3dBack').forEach(e => e.remove())")  # slepen/weghalen kan niet in een foto/kopie
             png.parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(png), full_page=True)
             if static:

@@ -3,6 +3,12 @@
 Eén pagina die laat zien hoe het kantoor ervoor staat: medewerkers per afdeling, wie aan de beurt is,
 live activiteit, kosten tegen het budget, weekdoelen, video's in productie en de roadmap.
 
+## Tabbladen Kantoor en Cijfers
+Bovenaan kies je **Kantoor** (een draaibaar 3D-kantoor met de medewerkers als robotjes) of **Cijfers** (dit dashboard).
+De pagina onthoudt je keuze; `#kantoor` of `#cijfers` achter het adres kiest er direct een.
+Het 3D-kantoor (`ops/dashboard/office3d.html`, three.js via cdnjs) gebruikt dezelfde gegevens: wie bezig is zit te werken met een
+tekstwolkje, klik op een robotje voor uitleg en lessen, links staat wat op jou wacht. De Telegram-foto blijft het cijferdashboard.
+
 ## Bekijken op je Mac
 ```
 python3 ops/dashboard/build.py --open

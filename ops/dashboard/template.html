@@ -170,6 +170,7 @@ footer{color:var(--mute);font-size:12.5px;margin-top:16px}
 <script>
 {
 const D = /*__DATA__*/null;
+window.AIK = D;  // ook voor het 3D-kantoor (office3d.html)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eur = n => '€' + Number(n || 0).toFixed(2).replace('.', ',');
 const $ = id => document.getElementById(id);
@@ -666,5 +667,6 @@ if (D.live) setInterval(() => { if (!document.body.classList.contains('editing')
 $('foot').textContent = `${D.counts.steps_done} van ${D.counts.steps} roadmapstappen klaar. Dit scherm leest alleen gegevens en ververst na elke productiestap. Zelf verversen: python3 ops/dashboard/build.py --open`;
 }
 </script>
+<!--__OFFICE3D__-->
 </body>
 </html>

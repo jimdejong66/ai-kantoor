@@ -633,6 +633,14 @@ def test_emberfall_motion_proef_moves_every_shot_and_stays_under_its_cap():
         config.EMBERFALL_PROEF_CAP_EUR = saved_cap
 
 
+def test_dashboard_has_3d_office_tab():
+    import tempfile
+    from ops.dashboard import build
+    out = build.render({"x": 1}, Path(tempfile.mkdtemp()) / "index.html").read_text(encoding="utf-8")
+    assert 'id="k3d"' in out and "window.AIK = D;" in out and "<!--__OFFICE3D__-->" not in out
+    assert out.count('{"x": 1}') == 1  # gegevens maar één keer in de pagina
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
