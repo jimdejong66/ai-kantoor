@@ -1068,3 +1068,46 @@ def test_vulbeeld_without_link_explains_and_wis_clears(tmp_path, monkeypatch):
     (tmp_path / "filler_01.mp4").write_bytes(b"x")
     assert "1 vulbeeld" in clipping.add_filler("")
     assert "gewist" in clipping.add_filler("wis") and not clip.filler_files()
+
+
+def test_sitescan_marks_an_old_site_and_skips_a_modern_one():
+    import datetime as dt
+    from ops.workflows import sitescan
+    today = dt.date(2026, 12, 20)
+    old = ("<html><head><title>Bouwbedrijf Oud</title></head><body><table></table><table></table><table></table>"
+           "<table></table>Welkom! Bouwbedrijf Oud B.V. KvK 12345678 info@oud.nl &copy; 2015</body></html>")
+    new = ('<html><head><meta name="viewport" content="width=device-width"></head><body><form></form>'
+           "© 2026 Nieuw BV, info@nieuw.nl</body></html>")
+    a = sitescan.analyse("http://oud.nl/", old, today)
+    b = sitescan.analyse("https://nieuw.nl/", new, today)
+    assert a["score"] >= 8 and "jaartal 2015" in a["signs"] and a["bv"] == "ja"
+    assert a["email"] == "info@oud.nl" and a["kvk"] == "12345678"
+    assert b["score"] == 0 and b["bv"] == "ja"
+
+
+def test_sitescan_knows_one_man_businesses_and_ranks_bv_first():
+    from ops.workflows import sitescan
+    vof = sitescan.analyse("http://x.nl", "<body>Klusbedrijf Jansen V.O.F. © 2014</body>")
+    assert vof["bv"] == "nee (eenmanszaak/vof)"
+    rows = sitescan.rank([{"name": "a", "score": 6, "bv": "nee (eenmanszaak/vof)"},
+                          {"name": "b", "score": 6, "bv": "ja"}, {"name": "c", "score": 9, "bv": "onbekend"}])
+    assert [r["name"] for r in rows] == ["c", "b", "a"]
+
+
+def test_sitescan_reads_overpass_and_drops_duplicates():
+    from ops.workflows import sitescan
+    data = {"elements": [{"tags": {"name": "A", "craft": "carpenter", "website": "www.a.nl"}},
+                         {"tags": {"name": "A2", "craft": "builder", "website": "https://a.nl/"}},
+                         {"tags": {"name": "B", "office": "construction_company", "contact:website": "https://b.nl"}},
+                         {"tags": {"name": "C", "craft": "roofer"}}]}
+    out = sitescan.companies_from_overpass(data)
+    assert [c["name"] for c in out] == ["A", "B"] and out[0]["site"] == "http://www.a.nl"
+    assert "construction_company" in sitescan.overpass_query()
+
+
+def test_sitescan_summary_never_lists_one_man_businesses(tmp_path):
+    from ops.workflows import sitescan
+    rows = [{"name": "Vof", "score": 9, "bv": "nee (eenmanszaak/vof)", "signs": "x", "url": "http://v.nl"},
+            {"name": "Bv", "score": 7, "bv": "ja", "signs": "jaartal 2016", "url": "http://b.nl", "email": "i@b.nl"}]
+    text = sitescan.summary(rows, tmp_path / "s.csv")
+    assert "Bv" in text and "Vof</b>" not in text and "niemand gemaild" in text
