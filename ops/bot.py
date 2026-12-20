@@ -24,6 +24,8 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n"
         "/herknip – wachtende clips opnieuw knippen in de nieuwe stijl (max 20 s, inzoom, eigen reactiezin)\n"
         "/plaktekst [nr] – de TikTok-tekst los, makkelijk te kopiëren (zonder nr: clips van de laatste 2 dagen)\n\n"
+        "🏗️ Bouwpakket: /sitescan – verouderde websites van bouwbedrijven rond Eindhoven zoeken (gratis; "
+        "of /sitescan <site> <site> voor je eigen lijst)\n\n"
         "Algemeen:\n/kantoor – dashboard\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/nu – volgende stap direct starten (niet wachten op het halfuur)\n"
         "/update_server – nu meteen de nieuwste versie installeren (na jouw Bevestigen)\n"
@@ -517,6 +519,15 @@ def handle(update: dict) -> None:
         import sys
         subprocess.Popen([sys.executable, "-m", "ops.run", "outliers"], cwd=config.ROOT, start_new_session=True)
         telegram.send("🔎 Ik zoek welke fantasy- en verhaalshorts nu ontploffen. Over ± 1 minuut krijg je de lijst.")
+    elif text.startswith("/sitescan"):
+        import subprocess
+        import sys
+        urls = [u for u in text.split()[1:] if "." in u][:50]
+        subprocess.Popen([sys.executable, "-m", "ops.run", "sitescan", *urls], cwd=config.ROOT, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        telegram.send("🏗️ Ik bekijk " + (f"{len(urls)} site(s)" if urls else "de websites van bouwbedrijven rond Eindhoven")
+                      + ". Dat duurt " + ("± 1 minuut" if urls else "± 10-20 minuten") + "; je krijgt de lijst hier. "
+                      "Er wordt niemand gemaild.")
     elif text.startswith("/autoupdate"):
         telegram.send(autoupdate_switch(text[len("/autoupdate"):]))
     elif text.startswith("/clipdrop"):
