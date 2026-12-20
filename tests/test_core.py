@@ -910,8 +910,8 @@ def test_tiktok_caption_always_has_brand_tag():
                 "VALUES (?,?,0,20,'posted','Lacy loses it','a b c d e f g h i j')", (sid, cid))
     item = clipping._q("SELECT MAX(id) FROM clip_items")[0][0]
     cap = clipping.social_caption(item, "tiktok")
-    assert "#Clipdropdaily" in cap and cap.count("#Clipdropdaily") == 1 and "#Lacy" in cap
-    assert "#Clipdropdaily" not in clipping.social_caption(item, "instagram")
+    assert "#ClipAndChill" in cap and cap.count("#ClipAndChill") == 1 and "#Lacy" in cap
+    assert "#ClipAndChill" not in clipping.social_caption(item, "instagram")
     clipping.stop_campaign(str(cid))
 
 
@@ -1001,7 +1001,7 @@ def test_paste_text_always_on_card_without_tiktok_link(monkeypatch):
     sid = clipping._x("INSERT INTO clip_sources(campaign_id, url) VALUES (?, 'x')", (cid,))
     iid = clipping._x("INSERT INTO clip_items(source_id, campaign_id, start_s, end_s, hook, title, tags, status, "
                       "rendered_at) VALUES (?,?,0,15,'h','Lacy loses it','lacy','awaiting_jim',datetime('now'))", (sid, cid))
-    assert "Plaktekst" in clipping.card_text(iid) and "#Clipdropdaily" in clipping.card_text(iid)
+    assert "Plaktekst" in clipping.card_text(iid) and "#ClipAndChill" in clipping.card_text(iid)
     clipping._x("UPDATE clip_items SET status = 'posted', youtube_id = 'y' WHERE id = ?", (iid,))
     t = clipping.card_text(iid)
     assert "Plaktekst" in t and "zelf uploaden" in t and clipping._visible(t) <= 1024
@@ -1111,3 +1111,13 @@ def test_sitescan_summary_never_lists_one_man_businesses(tmp_path):
             {"name": "Bv", "score": 7, "bv": "ja", "signs": "jaartal 2016", "url": "http://b.nl", "email": "i@b.nl"}]
     text = sitescan.summary(rows, tmp_path / "s.csv")
     assert "Bv" in text and "Vof</b>" not in text and "niemand gemaild" in text
+
+
+def test_satisfying_loops_fill_the_split_screen(tmp_path, monkeypatch):
+    from ops.media_engine import clip, satisfying
+    monkeypatch.setattr(clip, "FILLER_DIR", tmp_path / "none")
+    monkeypatch.setattr(satisfying, "AUTO_DIR", tmp_path / "auto")
+    for kind in satisfying.KINDS:
+        satisfying.make(kind, satisfying.AUTO_DIR / f"{kind}.mp4", seconds=1)
+    args = clip.filler_input(3)
+    assert args[-1].endswith(("balls.mp4", "pendulum.mp4")) and "-stream_loop" in args
