@@ -1,0 +1,230 @@
+"""Proef short for the new "In this world..." series in style R (Jim, 27 Dec 2026).
+
+Jim chose AI-made Roblox-looking figures (style R of /proef_werelden). This makes World 1, Part 1 (a town on a giant
+turtle) as one 9:16 short and sends it to Telegram. Nothing is uploaded.
+
+The pacing copies Jim's example Reel ("In this World everyone lives on a Plane Part 2", analysed 27 Dec): ~31 s,
+19 hard cuts (a new picture every ~1.6 s), one narrator at ~2.7 words per second, ONE big yellow word on screen at a
+time, loud steady music under the voice, and a cliffhanger at the end. Only the hook and the cliffhanger move (Kling,
+5 s); the rest are stills with hard cuts.
+
+Costs: ~18 stills (FLUX dev, ± €0,03) + 2 animations (± €0,36) + voice (ElevenLabs subscription) = ± €1,30. Own cap
+€3, plus the general €90 stop. Logged as 'oddworlds: ...'. Files already made are reused, so a rerun only pays for
+what is missing.
+
+Run: /proef_wereldshort in Telegram, or python -m ops.experiments.oddworlds_short"""
+import shutil
+import time
+from pathlib import Path
+
+import requests
+
+from ops.experiments import emberfall_pilot as ep
+from ops.experiments.oddworlds_style import GEN, STYLES
+from ops.integrations import telegram
+from ops.media_engine.render import ENC, _ts, duration, ff
+from ops.workflows import config, costs, db
+
+OUT = config.DATA / "oddworlds" / "world1-part1"
+CAP_EUR = 3.0
+SW, SH = 1080, 1920
+VOICE = "TX3LPaxmHKxFdv7VOQHJ"  # Liam: young, lively (like the example's narrator)
+LOOK = STYLES["R"][1]
+MIA = "a Roblox girl avatar with brown pigtails, a red hoodie and blue jeans"
+GAP = 0.12  # breath between lines (the example barely pauses)
+
+# (line, [picture per shot], index of the shot that moves or None). Pictures are split evenly over the line.
+SCRIPT = [
+    ("In this world, Mia's whole town lives on the back of one gigantic turtle.",
+     ["aerial wide shot of a whole small town with houses, roads and trees built on the shell of one gigantic turtle "
+      "swimming through a vast blue ocean",
+      "the gigantic turtle head rising out of the sea at the front of the town, tiny houses on its shell behind",
+      f"{MIA} waving on a busy town street, the edge of the turtle shell and the ocean in the background"], 0),
+    ("Every day the turtle swims, and every night it sleeps in the warm sea.",
+     ["the giant turtle swimming through big ocean waves with the town on its back, sunny day",
+      "the giant turtle sleeping in calm water at sunset, the town lights turning on"], None),
+    ("But last night, the turtle didn't stop.",
+     ["the town clock tower showing midnight, dark night sky, waves splashing high along the turtle shell",
+      f"{MIA} in pyjamas looking out of a window, worried, the night sea rushing past"], None),
+    ("Houses started tilting. Cars rolled down the streets.",
+     ["houses on the turtle shell tilting sideways, roof tiles sliding off",
+      "cars rolling down a steep tilted street, Roblox avatars jumping out of the way"], None),
+    ("Everyone was screaming for help.",
+     ["a crowd of panicking Roblox avatars running across a town square, arms up"], None),
+    ("Mia climbed all the way to the turtle's head to find out why.",
+     [f"{MIA} climbing up a steep ridge of the turtle shell with a rope, the town far below",
+      f"{MIA} standing next to the gigantic eye of the turtle, tiny compared to it"], None),
+    ("And then she saw it. The turtle was crying.",
+     ["extreme close-up of the gigantic turtle eye with a huge tear rolling down",
+      f"close-up of {MIA} with a shocked face, mouth open"], None),
+    ("Because something even bigger was chasing it.",
+     ["a gigantic dark shadow of an unknown sea monster rising behind the turtle under the water, the town tiny on "
+      "top, ominous", "red warning lights flashing over the dark ocean"], 0),
+]
+
+
+def spent() -> float:
+    where, args = costs.in_budget_month()
+    with db.connect() as con:
+        row = con.execute("SELECT COALESCE(SUM(cost_eur_incl_vat),0) FROM costs WHERE units LIKE 'oddworlds%' "
+                          f"AND {where}", args).fetchone()
+    return float(row[0])
+
+
+def guard(est: float) -> None:
+    costs.guard(est)
+    if spent() + est > CAP_EUR:
+        raise costs.BudgetStop(f"Grens van de proefshort (€{CAP_EUR:.2f}) bereikt.")
+
+
+def image(prompt: str, out: Path, seed: int) -> str | None:
+    """FLUX dev still in style R. Returns its URL (for the animation) or None in mock mode / when reused."""
+    url_file = out.with_suffix(".url")
+    if out.exists():
+        return url_file.read_text() if url_file.exists() else None
+    est = costs.usd_to_eur_incl_vat(costs.image_cost_usd(*GEN))
+    guard(est)
+    if config.mock("fal"):
+        ep._mock_image(prompt, out)
+        costs.record("fal", 0.0, "oddworlds: mock image")
+        return None
+    body = {"prompt": f"{prompt}, {LOOK}, no logos, no text, no letters, no watermark, vertical 9:16 composition",
+            "image_size": {"width": GEN[0], "height": GEN[1]}, "num_images": 1, "output_format": "jpeg",
+            "enable_safety_checker": True, "seed": seed}
+    url = ep._fal_post("fal-ai/flux/dev", body)["images"][0]["url"]
+    out.write_bytes(requests.get(url, timeout=120).content)
+    url_file.write_text(url)
+    costs.record("fal", est, "oddworlds: short image")
+    return url
+
+
+def animate(start_url: str | None, still: Path, prompt: str, out: Path) -> Path:
+    """5 s image-to-video with the Emberfall model (Kling 2.6 Pro), logged as oddworlds."""
+    if out.exists():
+        return out
+    est = ep.anim_eur()
+    guard(est)
+    if config.mock("fal") or not start_url:
+        ff("-loop", "1", "-i", str(still), "-t", str(ep.ANIM_S), "-vf", f"scale={SW}:{SH}", *ENC, "-an", str(out))
+        costs.record("fal", 0.0, "oddworlds: mock animation")
+        return out
+    model = config.EMBERFALL_I2V_MODEL
+    head = {"Authorization": f"Key {config.FAL_KEY}"}
+    body = {"prompt": prompt, ep._image_key(model): start_url, "duration": str(ep.ANIM_S),
+            "negative_prompt": "blur, distort, low quality, text, logo, morphing face"}
+    if "v2.6" in model:
+        body["generate_audio"] = False
+    r = requests.post(f"https://queue.fal.run/{model}", headers=head, timeout=60, json=body)
+    r.raise_for_status()
+    job = r.json()
+    costs.record("fal", est, f"oddworlds: animation {ep.ANIM_S}s")
+    for _ in range(120):
+        time.sleep(10)
+        if requests.get(job["status_url"], headers=head, timeout=60).json().get("status") == "COMPLETED":
+            break
+    else:
+        raise RuntimeError("animatie duurde langer dan 20 minuten")
+    res = requests.get(job["response_url"], headers=head, timeout=60).json()
+    out.write_bytes(requests.get(res["video"]["url"], timeout=300).content)
+    return out
+
+
+def speak(text: str, out: Path) -> list[dict]:
+    """Narrator line with word timings (reuses Emberfall's ElevenLabs call; subscription credits, logged at €0)."""
+    words = ep.speak(text, VOICE, out)
+    return words
+
+
+def captions(lines: list[list[dict]], starts: list[float], total: float, out: Path) -> Path:
+    """One big yellow word at a time in the middle, with a small pop, like the example; 'PART 2?' at the end."""
+    head = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {SW}
+PlayResY: {SH}
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Word,Anton,150,&H0000FFFF,&H0000FFFF,&H00000000,&H96000000,0,0,0,0,100,100,2,0,1,10,5,5,40,40,0,1
+Style: End,Anton,170,&H0000FFFF,&H0000FFFF,&H00000000,&H96000000,0,0,0,0,100,100,4,0,1,11,6,5,40,40,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    ev = []
+    for words, t0 in zip(lines, starts):
+        for j, w in enumerate(words):
+            s = t0 + w["start"]
+            e = t0 + (words[j + 1]["start"] if j + 1 < len(words) else w["end"] + GAP)
+            word = ep._clean(w["w"])
+            if word:
+                ev.append(f"Dialogue: 1,{_ts(s, True)},{_ts(e, True)},Word,,0,0,0,,"
+                          r"{\fscx125\fscy125\t(0,80,\fscx100\fscy100)}" + word)
+    ev.append(f"Dialogue: 2,{_ts(total - 1.4, True)},{_ts(total, True)},End,,0,0,0,,"
+              r"{\fscx150\fscy150\t(0,150,\fscx100\fscy100)}PART 2?")
+    out.write_text(head + "\n".join(ev) + "\n")
+    return out
+
+
+def concat(parts: list[Path], out: Path) -> Path:
+    """Hard cuts, like the example."""
+    lst = out.with_suffix(".txt")
+    lst.write_text("".join(f"file '{p.name}'\n" for p in parts))
+    ff("-f", "concat", "-safe", "0", "-i", lst.name, "-c", "copy", out.name, cwd=out.parent)
+    return out
+
+
+def build() -> tuple[Path, float]:
+    OUT.mkdir(parents=True, exist_ok=True)
+    before = spent()
+    voices, lines, starts, t = [], [], [], 0.0
+    for i, (text, _, _) in enumerate(SCRIPT):
+        v = OUT / f"line_{i + 1:02d}.mp3"
+        lines.append(speak(text, v))
+        voices.append(v)
+        starts.append(round(t, 2))
+        t += duration(v) + GAP
+    total = t + 1.4  # room for "PART 2?"
+    parts, k = [], 0
+    for i, (text, pictures, moving) in enumerate(SCRIPT):
+        end = starts[i + 1] if i + 1 < len(SCRIPT) else total
+        each = (end - starts[i]) / len(pictures)
+        for j, pic in enumerate(pictures):
+            k += 1
+            still = OUT / f"shot_{k:02d}.jpg"
+            url = image(pic, still, seed=7300 + k)
+            part = OUT / f"part_{k:02d}.mp4"
+            if j == moving:
+                anim = animate(url or ep.data_uri(still), still, f"{pic}, smooth camera move, lively motion, {LOOK}",
+                               OUT / f"anim_{k:02d}.mp4")
+                ep.clip_shot(anim, each, part)
+            else:
+                ep.still_shot(still, each, part)
+            parts.append(part)
+    silent = concat(parts, OUT / "silent.mp4")
+    ass = captions(lines, starts, total, OUT / "captions.ass")
+    audio = ep.mix_audio(voices, starts, total, OUT / "audio.m4a")
+    final = OUT / "world1_part1.mp4"
+    ff("-i", silent.name, "-i", audio.name, "-vf", f"ass={ass.name}:fontsdir={ep.FONTS}",
+       "-map", "0:v", "-map", "1:a", *ENC, "-c:a", "aac", "-shortest", final.name, cwd=OUT)
+    return final, spent() - before
+
+
+def main() -> None:
+    db.init()
+    try:
+        final, paid = build()
+    except costs.BudgetStop as e:
+        telegram.send(f"⛔ Proefshort gestopt: {e}")
+        return
+    except Exception as e:  # noqa: BLE001 - tell Jim instead of failing silently
+        telegram.send(f"⚠️ Proefshort mislukt: {type(e).__name__}: {str(e)[:200]}")
+        raise
+    copy = config.DATA / "oddworlds" / "world1_part1.mp4"
+    shutil.copy(final, copy)
+    telegram.send_video(copy, f"🌍 Proefshort wereld 1, deel 1 (stijl R), {duration(copy):.0f} s, kosten €{paid:.2f}. "
+                              "Niets geüpload. Laat in de Claude-thread weten wat beter moet.")
+
+
+if __name__ == "__main__":
+    main()
