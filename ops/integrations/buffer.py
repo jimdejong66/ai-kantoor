@@ -62,16 +62,16 @@ def _query(query: str) -> dict:
     raise BufferError(error)
 
 
-def posts(status: str) -> list[dict]:
-    """All posts with this status (sent, scheduled, error), newest first, with their metrics as {type: value}."""
+def posts(status: str, pages: int = PAGES, fields: str = FIELDS) -> list[dict]:
+    """All posts with this status (sent, scheduled, sending, error; or several with commas), newest first, with their metrics as {type: value}."""
     out, after = [], ""
-    for _ in range(PAGES):
+    for _ in range(pages):
         cursor = f", after: {json.dumps(after)}" if after else ""
         res = _query(f"""query {{ posts(first: 100{cursor}, input: {{
             organizationId: {json.dumps(config.BUFFER_ORG_ID)},
             sort: [{{ field: dueAt, direction: desc }}],
             filter: {{ status: [{status}] }} }}) {{
-            pageInfo {{ hasNextPage endCursor }} edges {{ node {{ {FIELDS} }} }} }} }}""")["posts"]
+            pageInfo {{ hasNextPage endCursor }} edges {{ node {{ {fields} }} }} }} }}""")["posts"]
         for edge in res["edges"]:
             node = edge["node"]
             node["metrics"] = {m["type"]: m["value"] for m in node.get("metrics") or []}
