@@ -1121,3 +1121,13 @@ def test_satisfying_loops_fill_the_split_screen(tmp_path, monkeypatch):
         satisfying.make(kind, satisfying.AUTO_DIR / f"{kind}.mp4", seconds=1)
     args = clip.filler_input(3)
     assert args[-1].endswith(("balls.mp4", "pendulum.mp4")) and "-stream_loop" in args
+
+
+def test_oddworlds_style_test_mock():
+    """/proef_werelden (Jim 27 Dec): 6 stills in mock mode, free, reused on a second run."""
+    from ops.experiments import oddworlds_style
+    oddworlds_style.main()
+    assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 6
+    assert oddworlds_style.spent() == 0.0
+    oddworlds_style.main()
+    assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 6
