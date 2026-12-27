@@ -33,6 +33,14 @@ STYLES = {
     "E": ("Blokkengame close", "screenshot from a simple 3D sandbox video game, blocky toy figures with a rectangular "
           "torso, rectangular arms and legs and a rounded square head with a painted cartoon face, untextured smooth "
           "plastic materials, flat colours, plain game lighting, low-poly"),
+    # Round 3 (Jim 27 Dec, chose real Roblox-looking figures made by AI): like his example Reel. No Roblox logo in
+    # the picture; the channel name stays without "Roblox".
+    "R": ("Roblox-poppetjes", "Roblox game screenshot, Roblox Studio render, classic blocky Roblox avatars, smooth "
+          "plastic untextured parts, glass-blue blocky skyscrapers, big round puffy clouds, plain bright daylight"),
+}
+FIGURE = {  # the close shot's figure per style (default: the wooden peg doll in SHOTS)
+    "R": ("close-up of a blocky Roblox avatar in an orange uniform and a blue cap with a surprised cartoon face, "
+          "standing at the edge of a giant turtle shell, the ocean far below, the town behind"),
 }
 SHOTS = {
     "wereld": ("aerial wide shot of a whole small town with houses, roads and trees built on the shell of one gigantic "
@@ -61,7 +69,9 @@ def still(style: str, shot: str, seed: int) -> Path:
     costs.guard(est)
     if spent() + est > CAP_EUR:
         raise costs.BudgetStop(f"Grens van deze stijlproef (€{CAP_EUR:.2f}) bereikt.")
-    prompt = f"{SHOTS[shot]}, {STYLES[style][1]}{NEG}"
+    desc = FIGURE.get(style, SHOTS[shot]) if shot == "figuur" else SHOTS[shot]
+    neg = NEG.replace("no Roblox, ", "") if style == "R" else NEG
+    prompt = f"{desc}, {STYLES[style][1]}{neg}"
     if config.mock("fal"):
         from PIL import Image
         Image.new("RGB", GEN, (90, 140, 200)).save(out, quality=90)
