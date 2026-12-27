@@ -1,10 +1,8 @@
-# Muziek rare-werelden-serie (Jim koos 27 dec 2026: Five Armies)
+# Muziek en geluid rare-werelden-serie (Jims keuze 27 dec 2026)
 
-Zet deze regels in de beschrijving van elke video met dit nummer (verplicht, CC BY 4.0):
+- serie_deuntje.mp3: eigen nummer, gemaakt met ElevenLabs Music (Creator-abonnement).
+  Mag commercieel op YouTube, geen naamsvermelding nodig. Mix: ~10 dB onder de stem (voice -15 LUFS, muziek -25 LUFS, lichte ducking).
+- sfx_sirene.mp3, sfx_wind.mp3: ElevenLabs Sound Effects.
+- Stem: ElevenLabs "Will" (bIHbv24MWmeRgasZH58o), model eleven_v3.
 
-"Five Armies" Kevin MacLeod (incompetech.com)
-Licensed under Creative Commons: By Attribution 4.0
-https://creativecommons.org/licenses/by/4.0/
-
-Bron: https://incompetech.com/music/royalty-free/faq.html
-NB: *.mp3 staat in .gitignore; dit bestand is met `git add -f` toegevoegd.
+NB: *.mp3 staat in .gitignore; deze bestanden zijn met `git add -f` toegevoegd.
