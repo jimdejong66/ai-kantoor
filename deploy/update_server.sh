@@ -35,8 +35,11 @@ if [ "$LOCAL" = "$REMOTE" ]; then
   say "✅ De server draait al de nieuwste versie. Er is niets veranderd."
   exit 0
 fi
+# A strange-worlds proef runs as a child of the bot, so restarting the bot would kill it (Jim 27 Dec):
+# data/oddworlds/running.json exists while one runs (younger than 60 min = really running).
+proef() { [ -n "$(find data/oddworlds/running.json -mmin -60 2>/dev/null)" ]; }
 busy() { systemctl is-active --quiet ai-kantoor-tick.service || systemctl is-active --quiet ai-kantoor-clips.service \
-         || { [ -f data/tick.lock ] && ! flock -n data/tick.lock true; }; }
+         || { [ -f data/tick.lock ] && ! flock -n data/tick.lock true; } || proef; }
 if [ $MANUAL = 0 ]; then
   busy && exit 0   # automatic: just try again in 10 minutes
 else
