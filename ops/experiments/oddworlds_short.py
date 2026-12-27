@@ -210,8 +210,21 @@ def build() -> tuple[Path, float]:
     return final, spent() - before
 
 
+def running(on: bool) -> None:
+    """Marker for the dashboard: the 3D office shows the studio as busy while this exists (Jim 27 Dec)."""
+    import datetime as dt
+    import json
+    f = config.DATA / "oddworlds" / "running.json"
+    if on:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"task": "Maakt proefshort rare werelden", "since": dt.datetime.now(dt.timezone.utc).isoformat()}))
+    else:
+        f.unlink(missing_ok=True)
+
+
 def main() -> None:
     db.init()
+    running(True)
     try:
         final, paid = build()
     except costs.BudgetStop as e:
@@ -220,6 +233,8 @@ def main() -> None:
     except Exception as e:  # noqa: BLE001 - tell Jim instead of failing silently
         telegram.send(f"⚠️ Proefshort mislukt: {type(e).__name__}: {str(e)[:200]}")
         raise
+    finally:
+        running(False)
     copy = config.DATA / "oddworlds" / "world1_part1.mp4"
     shutil.copy(final, copy)
     telegram.send_video(copy, f"🌍 Proefshort wereld 1, deel 1 (stijl R), {duration(copy):.0f} s, kosten €{paid:.2f}. "

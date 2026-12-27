@@ -88,10 +88,23 @@ def still(style: str, shot: str, seed: int) -> Path:
     return out
 
 
+def running(on: bool) -> None:
+    """Marker for the dashboard: the 3D office shows the studio as busy while this exists (Jim 27 Dec)."""
+    import datetime as dt
+    import json
+    f = config.DATA / "oddworlds" / "running.json"
+    if on:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"task": "Maakt proefbeelden rare werelden", "since": dt.datetime.now(dt.timezone.utc).isoformat()}))
+    else:
+        f.unlink(missing_ok=True)
+
+
 def main(only: list[str] | None = None) -> None:
     """only = the styles to make and send (/proef_werelden D E); without it all styles."""
     OUT.mkdir(parents=True, exist_ok=True)
     chosen = [s for s in STYLES if not only or s in only]
+    running(True)
     try:
         for i, style in enumerate(STYLES):
             if style not in chosen:
@@ -105,6 +118,8 @@ def main(only: list[str] | None = None) -> None:
     except Exception as e:  # noqa: BLE001 - report any failure to Jim instead of failing silently
         telegram.send(f"⚠️ Stijlproef mislukt: {type(e).__name__}: {str(e)[:200]}")
         raise
+    finally:
+        running(False)
     telegram.send(f"Dit zijn de {2 * len(chosen)} proefbeelden (kosten deze proef: €{spent():.2f}). Welke stijl kies je: {', '.join(chosen)}? "
                   "Typ het gewoon als bericht of zeg het in de Claude-thread.")
 
