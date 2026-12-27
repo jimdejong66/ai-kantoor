@@ -11,7 +11,7 @@ import time
 from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db, pinned
 
-HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🌍 StrangeRoria (elke ochtend 9:00 cijfers, zondag maakdag):\n"
+HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🌍 StrangeRoria (elke ochtend 9:00 cijfers, zondag maakdag, melding als een video online staat):\n"
         "/cijfers – de cijfers van nu\n/koppelbuffer <sleutel> – Buffer koppelen (cijfers en planning)\n\n🐉 Emberfall (op pauze sinds 27 dec):\n"
         "/emberfall aan – weer verder; /emberfall uit – pauze; /emberfall – stand en wat nog ingepland staat\n"
         "/emberfall <nr> – een deel nu (opnieuw) maken; je krijgt het hier met ✅ Goedkeuren / ❌ Afkeuren\n"

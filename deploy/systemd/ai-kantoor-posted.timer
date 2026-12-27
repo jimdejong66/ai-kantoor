@@ -1,0 +1,8 @@
+[Unit]
+Description=AI Kantoor - elke 5 minuten kijken of een video online staat
+
+[Timer]
+OnCalendar=*:2/5
+
+[Install]
+WantedBy=timers.target

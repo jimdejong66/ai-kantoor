@@ -727,6 +727,45 @@ def test_morning_message_numbers_sunday_reminder_and_key():
         buffer.posts, config.BUFFER_KEY_FILE, telegram.send, telegram.delete = saved
 
 
+def test_posted_message_once_per_video_with_links_and_failures():
+    """Jim 27 Dec: a message when a video is online; one per video, never twice, few Buffer requests."""
+    import datetime as dt
+    from ops.integrations import buffer, telegram
+    from ops.workflows import posted
+    saved = buffer.posts, config.BUFFER_KEY_FILE, telegram.send
+    config.BUFFER_KEY_FILE = config.DATA / "test_buffer_key2"
+    buffer.save_key("x")
+    due = "2026-12-28T20:00:00.000Z"
+    data = [{"id": s, "channelService": s, "text": "Max is hiding #" + s, "status": "scheduled", "dueAt": due,
+             "sentAt": None, "externalLink": None, "error": None, "metrics": {}} for s in ("instagram", "tiktok", "youtube")]
+    data.append({**data[0], "id": "old", "status": "sent", "dueAt": "2026-12-27T19:38:06.000Z"})
+    said, asked = [], []
+    buffer.posts = lambda *a, **k: asked.append(1) or data
+    telegram.send = lambda text, **k: said.append(text)
+    start = dt.datetime(2026, 12, 28, 18, 2, tzinfo=dt.timezone.utc)
+    at = lambda minutes: posted.check(start + dt.timedelta(minutes=minutes))  # planned time = minute 118
+    try:
+        for m in range(0, 118, 5):
+            at(m)
+        assert not said and len(asked) <= 3  # quiet, and hardly any requests, before the planned time
+        data[2].update(status="sent", sentAt="2026-12-28T20:00:09.000Z", externalLink="https://www.youtube.com/shorts/abc")
+        data[1].update(status="sending")
+        assert at(120) == 0  # TikTok is still busy: wait for one complete message
+        data[1].update(status="sent", sentAt="2026-12-28T20:01:00.000Z")
+        data[0].update(status="error", error={"message": "Token <expired>"})
+        assert at(125) == 1 and at(130) == 0 and at(300) == 0
+        assert said[0].startswith("❗") and "shorts/abc" in said[0] and "TikTok: geplaatst" in said[0]
+        assert "Token &lt;expired&gt;" in said[0]
+        for p, s in zip(data, ("sending", "sent", "sent")):  # second video: Instagram stays busy, then works
+            p.update(id=p["id"] + "2", text="Sixty seconds", status=s, dueAt="2026-12-30T20:00:00.000Z", sentAt=None)
+        day3 = 2 * 1440 + 118
+        assert at(day3 + 5) == 0 and at(day3 + 35) == 1 and "nog bezig" in said[1] and at(day3 + 40) == 0
+        data[0].update(status="sent")
+        assert at(day3 + 45) == 1 and said[2].startswith("✅") and "YouTube" not in said[2]
+    finally:
+        buffer.posts, config.BUFFER_KEY_FILE, telegram.send = saved
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
