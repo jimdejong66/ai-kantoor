@@ -1131,3 +1131,5 @@ def test_oddworlds_style_test_mock():
     assert oddworlds_style.spent() == 0.0
     oddworlds_style.main(["D", "E"])
     assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 10
+    oddworlds_style.main(["R"])
+    assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 12
