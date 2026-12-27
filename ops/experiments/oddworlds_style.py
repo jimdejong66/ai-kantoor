@@ -16,7 +16,7 @@ from ops.workflows import config, costs
 
 OUT = config.DATA / "oddworlds" / "style-test"
 GEN = (720, 1280)
-CAP_EUR = 1.0  # hard limit for this test as a whole
+CAP_EUR = 1.5  # hard limit for this test as a whole
 
 STYLES = {
     "A": ("Speelgoeddiorama", "miniature toy diorama, tilt-shift photo, simple blocky low-poly shapes, soft pastel "
@@ -25,6 +25,14 @@ STYLES = {
           "warm studio lighting, saturated cheerful colours"),
     "C": ("Blokkenwereld", "stylised 3D game render, chunky low-poly block world, bright saturated colours, "
           "crisp shadows, big blue sky with puffy clouds, playful adventure mood"),
+    # Round 2 (Jim 27 Dec: "it's not Roblox"): as close as possible to a blocky sandbox-game look, without copying
+    # Roblox itself (no Roblox name in prompts, no Roblox face, logo or lettering).
+    "D": ("Blokkengame", "screenshot from a simple 3D sandbox video game, untextured smooth plastic materials, basic "
+          "primitive shapes, flat colours, glass-blue blocky skyscrapers, big round puffy white clouds made of "
+          "spheres, plain bright daylight, slightly dated game graphics, low-poly"),
+    "E": ("Blokkengame close", "screenshot from a simple 3D sandbox video game, blocky toy figures with a rectangular "
+          "torso, rectangular arms and legs and a rounded square head with a painted cartoon face, untextured smooth "
+          "plastic materials, flat colours, plain game lighting, low-poly"),
 }
 SHOTS = {
     "wereld": ("aerial wide shot of a whole small town with houses, roads and trees built on the shell of one gigantic "
@@ -70,10 +78,14 @@ def still(style: str, shot: str, seed: int) -> Path:
     return out
 
 
-def main() -> None:
+def main(only: list[str] | None = None) -> None:
+    """only = the styles to make and send (/proef_werelden D E); without it all styles."""
     OUT.mkdir(parents=True, exist_ok=True)
+    chosen = [s for s in STYLES if not only or s in only]
     try:
         for i, style in enumerate(STYLES):
+            if style not in chosen:
+                continue
             for j, shot in enumerate(SHOTS):
                 path = still(style, shot, seed=7100 + i * 10 + j)
                 telegram.send_photo(path, f"Stijl {style} – {STYLES[style][0]} ({shot})")
@@ -83,9 +95,10 @@ def main() -> None:
     except Exception as e:  # noqa: BLE001 - report any failure to Jim instead of failing silently
         telegram.send(f"⚠️ Stijlproef mislukt: {type(e).__name__}: {str(e)[:200]}")
         raise
-    telegram.send(f"Dit zijn de 6 proefbeelden (kosten deze proef: €{spent():.2f}). Welke stijl kies je: A, B of C? "
+    telegram.send(f"Dit zijn de {2 * len(chosen)} proefbeelden (kosten deze proef: €{spent():.2f}). Welke stijl kies je: {', '.join(chosen)}? "
                   "Typ het gewoon als bericht of zeg het in de Claude-thread.")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main([a.upper() for a in sys.argv[1:]] or None)

@@ -1126,8 +1126,8 @@ def test_satisfying_loops_fill_the_split_screen(tmp_path, monkeypatch):
 def test_oddworlds_style_test_mock():
     """/proef_werelden (Jim 27 Dec): 6 stills in mock mode, free, reused on a second run."""
     from ops.experiments import oddworlds_style
-    oddworlds_style.main()
+    oddworlds_style.main(["A", "B", "C"])
     assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 6
     assert oddworlds_style.spent() == 0.0
-    oddworlds_style.main()
-    assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 6
+    oddworlds_style.main(["D", "E"])
+    assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 10
