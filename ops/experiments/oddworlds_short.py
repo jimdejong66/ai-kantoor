@@ -87,9 +87,12 @@ def spent() -> float:
     return float(row[0])
 
 
+_BASE = [0.0]  # oddworlds costs before this run: the €3 cap is per proef, not per month
+
+
 def guard(est: float) -> None:
     costs.guard(est)
-    if spent() + est > CAP_EUR:
+    if spent() - _BASE[0] + est > CAP_EUR:
         raise costs.BudgetStop(f"Grens van de proefshort (€{CAP_EUR:.2f}) bereikt.")
 
 
@@ -243,6 +246,7 @@ def concat(parts: list[Path], out: Path) -> Path:
 def build() -> tuple[Path, float]:
     OUT.mkdir(parents=True, exist_ok=True)
     before = spent()
+    _BASE[0] = before
     voices, lines, starts, t = [], [], [], 0.0
     for i, (text, _) in enumerate(SCRIPT):
         v = OUT / f"line_{i + 1:02d}.mp3"
