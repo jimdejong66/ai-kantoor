@@ -392,6 +392,9 @@ def main() -> None:
     elif cmd == "topup":
         from ops.workflows import topup
         print(topup.run())
+    elif cmd == "morning":  # every day 09:00: StrangeRoria's numbers, on Sunday also the reminder to make videos
+        from ops.workflows import morning
+        print(morning.run())
     elif cmd == "remake":
         print(remake())
     elif cmd == "retry":

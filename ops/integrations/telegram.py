@@ -83,6 +83,15 @@ def edit(message_id: int, text: str, buttons=None, html: bool = True, caption: b
         return "not modified" in (getattr(e.response, "text", "") or "")
 
 
+def delete(message_id: int) -> bool:
+    """Remove a message from the chat (used for messages in which Jim sent a key)."""
+    try:
+        _call("deleteMessage", chat_id=config.TELEGRAM_OWNER_CHAT_ID, message_id=message_id)
+        return True
+    except requests.RequestException:
+        return False
+
+
 def pin(message_id: int) -> None:
     _call("pinChatMessage", chat_id=config.TELEGRAM_OWNER_CHAT_ID, message_id=message_id, disable_notification="true")
 

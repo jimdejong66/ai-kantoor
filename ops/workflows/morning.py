@@ -1,0 +1,202 @@
+"""Every morning at 09:00 (Jim, 27 Dec 2026): StrangeRoria's numbers in Telegram, and on Sunday the reminder to make
+the videos for the coming week. Free: no AI, only reads Buffer and YouTube's public channel numbers."""
+import datetime as dt
+import json
+import re
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from ops.integrations import buffer, telegram
+from . import config
+
+NL = ZoneInfo("Europe/Amsterdam")
+PLATFORMS = {"youtube": "▶️ YouTube", "tiktok": "🎵 TikTok", "instagram": "📸 Instagram"}
+DAYS = "ma di wo do vr za zo".split()
+MONTHS = "jan feb mrt apr mei jun jul aug sep okt nov dec".split()
+KEEP_DAYS = 60
+SHOW_VIDEOS = 5
+
+
+def _file() -> Path:
+    return config.DATA / "strangeroria_daily.json"
+
+
+def _history() -> dict:
+    try:
+        return json.loads(_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _nl(iso: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(NL)
+
+
+def _num(n: float) -> str:
+    return f"{int(n):,}".replace(",", ".")
+
+
+def _plus(now: float, before: float | None) -> str:
+    if before is None:
+        return ""
+    d = int(now - before)
+    return f" ({'+' if d >= 0 else '-'}{_num(abs(d))})"
+
+
+def _views(post: dict) -> int:
+    return int(post["metrics"].get("views") or 0)
+
+
+def _count(posts: list[dict]) -> str:
+    """Buffer needs up to a day for the first numbers of a new post; that is not the same as 0 views."""
+    return _num(sum(map(_views, posts))) if any(p["metrics"] for p in posts) else "nog geen cijfers"
+
+
+def group(posts: list[dict]) -> list[list[dict]]:
+    """The same video on several channels = one group: the captions start with the same words."""
+    out: dict[str, list[dict]] = {}
+    for p in posts:
+        words = re.sub(r"\W+", " ", p["text"].split("#")[0].lower()).strip()[:60]
+        out.setdefault(words or p["id"], []).append(p)
+    return list(out.values())
+
+
+def _name(post: dict) -> str:
+    text = " ".join(post["text"].split("#")[0].split())
+    return text if len(text) <= 45 else text[:45].rsplit(" ", 1)[0] + "…"
+
+
+def _when(when: dt.datetime, today: dt.date) -> str:
+    days = (when.date() - today).days
+    day = {0: "vandaag", 1: "morgen"}.get(days, f"{DAYS[when.weekday()]} {when.day} {MONTHS[when.month - 1]}")
+    return f"{day} {when:%H:%M}"
+
+
+def subscribers() -> int | None:
+    """Public number, so any YouTube login that is already on the server can read it."""
+    from ops.integrations import youtube
+    for token in (config.YOUTUBE_TOKEN_FILE, config.YOUTUBE_EMBERFALL_TOKEN_FILE, config.YOUTUBE_CLIPS_TOKEN_FILE):
+        if config.FORCE_MOCK or not Path(token).exists():
+            continue
+        try:
+            return youtube.subscribers_of(config.STRANGERORIA_HANDLE, token)
+        except Exception as e:
+            print("abonnees niet opgehaald:", str(e)[:150])
+    return None
+
+
+def text(now: dt.datetime | None = None, save: bool = False) -> str:
+    """save=True only for the 09:00 message: 'since yesterday' is always measured from morning to morning."""
+    now = (now or dt.datetime.now(NL)).astimezone(NL)
+    today = now.date()
+    history = _history()
+    earlier = [d for d in history if d < today.isoformat()]
+    before = history[max(earlier)] if earlier else None
+    lines = [f"☀️ StrangeRoria, {DAYS[today.weekday()]} {today.day} {MONTHS[today.month - 1]}", ""]
+
+    sent, planned, failed, problem = [], [], [], ""
+    if not buffer.linked():
+        problem = f"Buffer is nog niet gekoppeld. Maak een sleutel op {buffer.KEYS_URL} en stuur /koppelbuffer <sleutel>"
+    else:
+        try:
+            sent = [p for p in buffer.posts("sent") if (p["sentAt"] or p["dueAt"] or "") >= config.STRANGERORIA_START]
+            planned = [p for p in buffer.posts("scheduled") if p["dueAt"]]
+            failed = [p for p in buffer.posts("error") if (p["dueAt"] or "") >= config.STRANGERORIA_START]
+        except buffer.BufferError as e:
+            problem = str(e)
+    subs = subscribers()
+
+    old_views = (before or {}).get("views")
+    if sent:
+        def total(posts):  # since yesterday: a post that is new counts from 0
+            return _plus(sum(map(_views, posts)),
+                         None if old_views is None else sum(old_views.get(p["id"], 0) for p in posts))
+        lines.append(f"👀 {_num(sum(map(_views, sent)))} weergaven{total(sent)}")
+        for service, label in PLATFORMS.items():
+            mine = [p for p in sent if p["channelService"] == service]
+            if mine and not any(p["metrics"] for p in mine):
+                lines.append(f"{label}: nog geen cijfers")
+            elif mine:
+                likes = sum(p["metrics"].get("reactions") or 0 for p in mine)
+                lines.append(f"{label}: {_num(sum(map(_views, mine)))}{total(mine)}, {_num(likes)} likes")
+    if subs is not None:
+        lines.append(f"👥 YouTube-abonnees: {_num(subs)}{_plus(subs, (before or {}).get('subs'))}")
+    if before and (sent or subs is not None):
+        last = dt.date.fromisoformat(max(earlier))
+        since = "gisterochtend" if (today - last).days == 1 else f"{DAYS[last.weekday()]} {last.day} {MONTHS[last.month - 1]}"
+        lines.append(f"(tussen haakjes: erbij sinds {since})")
+    if sent:
+        videos = sorted(group(sent), key=lambda g: max(p["sentAt"] or p["dueAt"] for p in g), reverse=True)
+        lines += ["", "🎞️ Per video (nieuwste eerst)"]
+        lines += [f"• {_name(g[0])} {_count(g)}" for g in videos[:SHOW_VIDEOS]]
+        if len(videos) > 1:
+            best = max(videos, key=lambda g: sum(map(_views, g)))
+            lines.append(f"🏆 Beste tot nu toe: {_name(best[0])} {_num(sum(map(_views, best)))}")
+    if problem:
+        lines.append(f"⚠️ {problem}")
+    for g in group(failed):
+        where = ", ".join(PLATFORMS.get(p["channelService"], p["channelService"]).split()[-1] for p in g)
+        lines.append(f"❗ Niet geplaatst op {where}: {_name(g[0])}. Kijk op https://publish.buffer.com")
+
+    if buffer.linked() and not problem:
+        slots = sorted((min(_nl(p["dueAt"]) for p in g), _name(g[0])) for g in group(planned))
+        slots = [s for s in slots if s[0] >= now]
+        lines += ["", f"📅 Volgende video: {_when(slots[0][0], today)}, {slots[0][1]}" if slots
+                  else "📅 Er staat geen video meer ingepland."]
+    else:
+        slots = None
+    if today.weekday() == 6:
+        goal = config.STRANGERORIA_PER_WEEK
+        lines += ["", "🎬 Zondag is maakdag: maak vandaag de video's voor komende week."]
+        if slots is not None:
+            ready = sum(1 for s in slots if 1 <= (s[0].date() - today).days <= 7)
+            lines.append(f"Voor maandag t/m zondag staan er {ready} van de {goal} klaar"
+                         + (f", dus nog {goal - ready} te maken." if ready < goal else ". Je bent al klaar! 🎉"))
+
+    if save:
+        entry = {}
+        if sent:
+            entry["views"] = {p["id"]: _views(p) for p in sent}
+        if subs is not None:
+            entry["subs"] = subs
+        if entry:  # nothing fetched: keep comparing with the last good morning
+            history[today.isoformat()] = entry
+            _file().write_text(json.dumps({d: history[d] for d in sorted(history)[-KEEP_DAYS:]}))
+    return "\n".join(lines)
+
+
+def _plain(message: str) -> str:
+    """Escaped HTML without folding: the whole message stays visible, and links give no big preview."""
+    return telegram.esc(message)
+
+
+def run() -> str:
+    """The 09:00 message (ai-kantoor-morning.timer)."""
+    message = text(save=True)
+    telegram.send(_plain(message), html=True)
+    return message
+
+
+def send_now() -> None:
+    """/cijfers"""
+    telegram.send(_plain(text()), html=True)
+
+
+def link(value: str) -> str:
+    """/koppelbuffer <sleutel>: store the key and try it right away."""
+    value = value.strip()
+    if not value or " " in value:
+        return (f"Maak een sleutel op {buffer.KEYS_URL} (tabblad Personal Access, + New Key, geldig 1 year) "
+                "en stuur hem zo: /koppelbuffer <sleutel>")
+    old = buffer.key()
+    buffer.save_key(value)
+    try:
+        buffer.posts("scheduled")
+    except buffer.BufferError as e:
+        if old:
+            buffer.save_key(old)
+        else:
+            config.BUFFER_KEY_FILE.unlink(missing_ok=True)
+        return f"⚠️ Koppelen lukte niet: {e}"
+    return ("✅ Buffer is gekoppeld. Je krijgt elke ochtend om 9:00 de cijfers en op zondag de herinnering. "
+            "Buffer ververst de cijfers ongeveer één keer per dag. Hieronder alvast de stand van nu.")

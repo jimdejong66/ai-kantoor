@@ -139,6 +139,14 @@ def yt_subs() -> int:
     return int(st["items"][0]["statistics"].get("subscriberCount", 0))
 
 
+def subscribers_of(handle: str, token_file: str) -> int:
+    """Public subscriber count of any channel (YouTube rounds it down above 1,000)."""
+    from googleapiclient.discovery import build
+    st = build("youtube", "v3", credentials=_creds(token_file)).channels().list(
+        part="statistics", forHandle=handle).execute()
+    return int(st["items"][0]["statistics"].get("subscriberCount", 0))
+
+
 def weekly_stats(days: int = 7) -> dict:
     if config.mock("youtube"):
         return {"mock": True, "views": 0, "minutes_watched": 0, "avg_view_duration_s": 0, "subscribers_gained": 0}

@@ -679,6 +679,54 @@ def test_dashboard_has_3d_office_tab():
     assert out.count('{"x": 1}') == 1  # gegevens maar één keer in de pagina
 
 
+def test_morning_message_numbers_sunday_reminder_and_key():
+    """09:00 message (Jim 27 Dec): numbers since yesterday, planning, Sunday reminder; the key never stays in chat."""
+    import datetime as dt
+    from ops.integrations import buffer, telegram
+    from ops.workflows import morning
+
+    def post(pid, service, text, at, views=None, status="sent"):
+        return {"id": pid, "channelService": service, "text": text, "dueAt": at, "status": status,
+                "sentAt": at if status == "sent" else None, "metrics": {} if views is None else {"views": views, "reactions": 2}}
+    hide = "In this world, a giant screen in the sky gives everyone a new rule every morning. "
+    data = {"sent": [post("y1", "youtube", hide + "\n#shorts", "2026-12-27T19:06:06.000Z", 510),
+                     post("t1", "tiktok", hide + "#story", "2026-12-27T19:32:41.000Z", 105),
+                     post("i1", "instagram", hide + "#story", "2026-12-27T19:38:06.000Z"),
+                     post("old", "instagram", "Clip Drop Daily", "2026-12-14T18:14:51.000Z", 9999)],
+            "scheduled": [post(f"s{d}{c}", c, f"Video van {d} #x", f"{d}T20:00:00.000Z", status="scheduled")
+                          for d in ("2026-12-28", "2026-12-30") for c in ("youtube", "tiktok")],
+            "error": []}
+    saved = buffer.posts, config.BUFFER_KEY_FILE, telegram.send, telegram.delete
+    config.BUFFER_KEY_FILE = config.DATA / "test_buffer_key"
+    try:
+        monday = dt.datetime(2026, 12, 28, 9, tzinfo=morning.NL)
+        assert "/koppelbuffer" in morning.text(monday)  # not linked yet: says how
+        buffer.posts = lambda status: data[status]
+        said, deleted = [], []
+        telegram.send = lambda text, *a, **k: said.append(text)
+        telegram.delete = deleted.append
+        me = {"id": config.TELEGRAM_OWNER_CHAT_ID}
+        bot.handle({"message": {"message_id": 7, "from": me, "text": "/koppelbuffer sleutel123"}})
+        assert deleted == [7] and buffer.key() == "sleutel123" and len(said) == 2 and "sleutel123" not in str(said)
+        first = morning.text(monday, save=True)
+        assert "615 weergaven\n" in first and "9.999" not in first and "Instagram: nog geen cijfers" in first
+        assert "vandaag 21:00, Video van 2026-12-28" in first and "maakdag" not in first
+        data["sent"][0]["metrics"]["views"] = 1510
+        second = morning.text(monday + dt.timedelta(days=1), save=True)
+        assert "1.615 weergaven (+1.000)" in second and "sinds gisterochtend" in second
+        assert morning.text(monday + dt.timedelta(days=1), save=True) == second  # a second run changes nothing
+        sunday = morning.text(dt.datetime(2026, 12, 27, 9, tzinfo=morning.NL))
+        assert "maakdag" in sunday and "2 van de 4 klaar, dus nog 2 te maken" in sunday
+
+        def broken(status):
+            raise buffer.BufferError("sleutel werkt niet")
+        buffer.posts = broken
+        assert "sleutel werkt niet" in morning.text(monday)  # still a message, no crash
+        assert morning.link("nieuw").startswith("⚠️") and buffer.key() == "sleutel123"  # a bad key keeps the old one
+    finally:
+        buffer.posts, config.BUFFER_KEY_FILE, telegram.send, telegram.delete = saved
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
