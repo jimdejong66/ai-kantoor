@@ -11,7 +11,8 @@ import time
 from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db, pinned
 
-HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (YouTube Shorts, ma/wo/vr 19:00):\n"
+HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (op pauze sinds 27 dec):\n"
+        "/emberfall aan – weer verder; /emberfall uit – pauze; /emberfall – stand en wat nog ingepland staat\n"
         "/emberfall <nr> – een deel nu (opnieuw) maken; je krijgt het hier met ✅ Goedkeuren / ❌ Afkeuren\n"
         "/test_emberfall_dry [nr] – gratis proefrun: script + kostenberekening, zonder beelden of stem "
         "(/test_emberfall_dry <nr> nieuw = script opnieuw laten schrijven)\n"
@@ -22,7 +23,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "(rook, cinder, aldric, tomas, warden, elowen)\n"
         "/koppelemberfall – Emberfall-kanaal koppelen\n"
         "/outliers – nu zoeken welke fantasy-shorts ontploffen (gebeurt ook elke zondag 10:00; ± €0,02)\n\n"
-        "📎 Clip Drop Daily (clips naar YouTube; TikTok zelf plaatsen): /clipdrop uit – stoppen; /clipdrop aan – weer aan\n"
+        "📎 Clip Drop Daily (gestopt sinds 27 dec): /clipdrop aan – weer aan; /clipdrop uit – stoppen\n"
         "/campagne, /bron, /volg, /regels, /cta, /clips, /campagnestop, /plaatsalles – zoals voorheen\n"
         "/herknip – wachtende clips opnieuw knippen in de nieuwe stijl (max 20 s, inzoom, eigen reactiezin)\n"
         "/plaktekst [nr] – de TikTok-tekst los, makkelijk te kopiëren (zonder nr: clips van de laatste 2 dagen)\n"
@@ -36,7 +37,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "/tegoed <saldo> – Claude API-saldo doorgeven na opwaarderen\n/falsaldo <sleutel> – fal.ai-saldo op het dashboard\n"
         "/agenda – checklist bekijken; /agenda <punt> – toevoegen; /afgerond <nr> – afvinken\n\n"
         "/stop – noodstop: alle betaalde stappen stoppen direct\n/start – weer verder na een noodstop\n\n"
-        "Emberfall op TikTok: als een deel live gaat, krijg je de video hier met de tekst om zelf te plaatsen.\nMade or Broke, de clip-afdeling, de TikTok-koppeling en Instagram staan uit (16 dec).")
+        "Emberfall op TikTok: als een deel live gaat, krijg je de video hier met de tekst om zelf te plaatsen.\nMade or Broke, de TikTok-koppeling en Instagram staan uit (16 dec).")
 OLD_HELP = ("Feedback of een idee? Typ het gewoon als bericht; het team leest mee.\n\nCommando's:\n/kantoor – kijk in het AI-kantoor (dashboard)\n/status – wat staat er klaar\n/kosten – kosten deze budgetmaand (vanaf de 21e)\n"
         "/thumbs – thumbnail-opties van de wachtende video opnieuw tonen\n"
         "/overmaken – wachtende video opnieuw maken met nieuwe stem en muziek\n"
@@ -66,7 +67,7 @@ def switched_off(text: str) -> str | None:
     """One line for a command of a branch that is switched off, else None."""
     cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
     if not config.MOB_ENABLED and cmd in MOB_COMMANDS:
-        return "⏹️ Made or Broke staat uit (sinds 16 dec draait alleen Emberfall). Dit commando doet niets meer."
+        return "⏹️ Made or Broke staat uit (sinds 16 dec). Dit commando doet niets meer."
     if not config.clipping_on() and cmd in CLIP_COMMANDS:
         return "⏹️ Clip Drop Daily staat uit. Weer aanzetten: /clipdrop aan."
     if not config.SOCIAL_ENABLED and cmd in SOCIAL_COMMANDS:
@@ -366,17 +367,17 @@ def save_character(msg: dict) -> str:
 
 
 def clipdrop_switch(rest: str) -> str:
-    """/clipdrop aan|uit: Clip Drop Daily on or off (Jim, 17 Dec: on by default). Clips go to YouTube after 🚀;
+    """/clipdrop aan|uit: Clip Drop Daily on or off (off by default since 27 Dec). Clips go to YouTube after 🚀;
     TikTok and Instagram stay off (SOCIAL_ENABLED), so Jim posts those himself with the text from the card."""
     word = rest.strip().lower()
     if word == "aan":
-        config.CLIPPING_OFF_FLAG.unlink(missing_ok=True)
+        config.CLIPPING_ON_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        config.CLIPPING_ON_FLAG.touch()
         return ("▶️ Clip Drop Daily staat aan. Elke 20 minuten kijkt de server of er clips gemaakt kunnen worden "
                 "(max €5 per maand). Clips gaan na jouw 🚀 naar YouTube; TikTok en Instagram plaats je zelf."
                 + ("" if config.CLIPPING_ENABLED else "\n⚠️ Let op: CLIPPING_ENABLED=0 in .env houdt hem toch uit."))
     if word == "uit":
-        config.CLIPPING_OFF_FLAG.parent.mkdir(parents=True, exist_ok=True)
-        config.CLIPPING_OFF_FLAG.touch()
+        config.CLIPPING_ON_FLAG.unlink(missing_ok=True)
         return "⏹️ Clip Drop Daily staat uit. /clipdrop aan om hem weer aan te zetten."
     return (f"Clip Drop Daily staat nu {'AAN' if config.clipping_on() else 'UIT'}. "
             "Stuur /clipdrop aan of /clipdrop uit.")
@@ -436,7 +437,7 @@ def handle(update: dict) -> None:
             return
         off = ((kind in ("th", "g3") and not config.MOB_ENABLED) or (kind == "cl" and not config.clipping_on()))
         if off:
-            telegram.answer_callback(q["id"], "Dit onderdeel staat uit (sinds 16 dec).")
+            telegram.answer_callback(q["id"], "Dit onderdeel staat uit.")
             return
         if kind == "th":
             from ops.integrations import youtube
@@ -581,7 +582,13 @@ def handle(update: dict) -> None:
         telegram.send("▶️ Made or Broke loopt weer: het team maakt nieuwe video's.")
     elif text.startswith("/emberfall"):
         from ops.workflows import emberfall
-        words = text.split()[1:]
+        words = text.lower().split()[1:]
+        if not words or words[0] in ("aan", "uit"):
+            telegram.send(emberfall.switch(words[0] if words else ""))
+            return
+        if not config.emberfall_on():
+            telegram.send("⏸️ Emberfall staat op pauze, dus ik maak dit deel niet. Weer verder: /emberfall aan.")
+            return
         part = next((int(w) for w in words if w.isdigit()), 0) or emberfall.next_part(emberfall.load())
         if part in emberfall.MANUAL:
             telegram.send(f"Part {part} staat al online. Kies een later deel, bijvoorbeeld /emberfall {part + 1}.")

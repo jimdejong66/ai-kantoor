@@ -517,6 +517,11 @@ def clip_summary(db: dict, now: dt.datetime) -> dict:
     except (OSError, ValueError):
         state = {}
     token = Path(YOUTUBE_CLIPS_TOKEN_FILE)
+    try:
+        from ops.workflows.config import clipping_on
+        off = not clipping_on()  # /clipdrop uit: nothing to decide for Jim, the numbers stay visible
+    except Exception:
+        off = False
 
     # Per clip per platform: YouTube (views) en TikTok (tt_views). Instagram-views per clip zijn niet leesbaar.
     def per_platform(i: dict) -> list[int]:
@@ -551,7 +556,7 @@ def clip_summary(db: dict, now: dt.datetime) -> dict:
                        "views": sum(total(i) for i in online if i["campaign_id"] == c["id"]),
                        "failed": failed(c["id"])}
                       for c in camps],
-        "waiting": sum(1 for i in items if i["status"] == "awaiting_jim"),
+        "off": off, "waiting": 0 if off else sum(1 for i in items if i["status"] == "awaiting_jim"),
         "planned": sum(1 for i in items if i["status"] == "planned" and i["campaign_id"] in active),
         "posted": len(online), "submitted": len(sub), "submissions": sum(places(i) for i in sub),
         # zelfde telling als het dagmaximum van de bot (clipping.offered_today): alleen lopende campagnes

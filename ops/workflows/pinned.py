@@ -24,10 +24,9 @@ def _rows(sql: str, args=()) -> list:
         return []
 
 
-def items() -> list[str]:
+def clip_items() -> list[str]:
+    """What the clip branch wants from Jim; not shown while it is switched off."""
     out = []
-    for v in _rows("SELECT title FROM videos WHERE status = 'awaiting_gate3' ORDER BY updated_at"):
-        out.append(f"🎬 Video beoordelen: {v['title']} (knoppen bij de video)")
     n = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'awaiting_jim'") or [[0]])[0][0]
     if n:
         out.append(f"✂️ {n} clip{'s' if n != 1 else ''} wacht{'en' if n != 1 else ''} op 🚀 of ❌ "
@@ -42,6 +41,15 @@ def items() -> list[str]:
     m = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'posted' AND posted_at >= ?", (late,)) or [[0]])[0][0]
     if m:
         out.append(f"⏱️ {m} clip{'s' if m != 1 else ''} nog indienen bij de campagne (✅ Ingediend bij de clip)")
+    return out
+
+
+def items() -> list[str]:
+    out = []
+    for v in _rows("SELECT title FROM videos WHERE status = 'awaiting_gate3' ORDER BY updated_at"):
+        out.append(f"🎬 Video beoordelen: {v['title']} (knoppen bij de video)")
+    if config.clipping_on():
+        out += clip_items()
     recent = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
     f = (_rows("SELECT id, title FROM videos WHERE status = 'failed' AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1",
                (recent,)) or [None])[0]
@@ -78,6 +86,8 @@ def text() -> str:
 
 def buttons() -> list:
     """'🚀 Alles plaatsen' when two or more clips wait for Jim (one tap instead of one per clip)."""
+    if not config.clipping_on():
+        return []
     n = (_rows("SELECT COUNT(*) FROM clip_items WHERE status = 'awaiting_jim'") or [[0]])[0][0]
     return [[(f"🚀 Alles plaatsen ({n})", "cl:all:0")]] if n >= 2 else []
 

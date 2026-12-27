@@ -173,6 +173,8 @@ def produce_next(now: dt.datetime | None = None) -> str:
     """Every tick (in the tick lock): make the next part when the schedule needs one. Returns what happened."""
     if config.STOP_FLAG.exists():
         return "noodstop"
+    if not config.emberfall_on():
+        return "op pauze"
     now = now or dt.datetime.now(dt.timezone.utc)
     now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     st = load()
@@ -230,6 +232,30 @@ def make(n: int) -> str:
         raise
 
 
+def switch(word: str) -> str:
+    """/emberfall aan|uit|(nothing): start, pause or show the series (Jim 27 Dec 2026). Pausing keeps everything."""
+    if word == "aan":
+        config.EMBERFALL_ON_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        config.EMBERFALL_ON_FLAG.touch()
+        return "▶️ Emberfall loopt weer: het volgende deel wordt vanzelf gemaakt en komt hier met ✅ / ❌."
+    if word == "uit":
+        config.EMBERFALL_ON_FLAG.unlink(missing_ok=True)
+    if config.emberfall_on():
+        head = "🐉 Emberfall staat AAN. Op pauze zetten: /emberfall uit."
+    else:
+        head = ("⏸️ Emberfall staat op pauze: er worden geen nieuwe delen gemaakt. Alles blijft bewaard. "
+                "Weer verder: /emberfall aan.")
+    now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ahead = [(n, p) for n, p in load()["parts"].items()
+             if p.get("status") == "scheduled" and p.get("publish_at", "") > now_iso]
+    if not ahead:
+        return head + "\n\nEr staat niets meer ingepland op YouTube."
+    return (head + "\n\nNog ingepland op YouTube (gaat vanzelf live):\n"
+            + "\n".join(f"• Part {n}, {nice(p['publish_at'])}: https://studio.youtube.com/video/{p['youtube_id']}/edit"
+                        for n, p in ahead)
+            + "\nTegenhouden? Open de link en zet Zichtbaarheid op Privé.")
+
+
 def overview() -> dict:
     """For the dashboard: per part where it is, and whether the accounts are linked."""
     st = load()
@@ -244,7 +270,7 @@ def overview() -> dict:
         elif p.get("publish_at"):
             state = "online" if p["publish_at"] <= now_iso else f"ingepland {nice(p['publish_at'])}"
         elif p.get("status") == "waiting":
-            state = "wacht op jou (✅ in Telegram)"
+            state = "wacht op jou (✅ in Telegram)" if config.emberfall_on() else "klaar, bewaard (pauze)"
         elif p.get("status") == "making":
             state = "wordt gemaakt"
         elif p.get("status") in ("failed", "budget"):
@@ -255,4 +281,5 @@ def overview() -> dict:
             state = "script klaar"
         rows.append({"n": n, "title": string.capwords(ep["title"].lower()), "state": state})
     return {"parts": rows, "youtube": not config.mock("youtube_emberfall"), "tiktok": False,
+            "paused": not config.emberfall_on(),
             "days": [WEEKDAY[d] for d in DAYS], "hour": config.EMBERFALL_HOUR_NL}

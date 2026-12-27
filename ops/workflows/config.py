@@ -29,17 +29,26 @@ MOB_ACTIVE_FLAG = DATA / "mob_active"  # Jim 16 Dec 2026: Made or Broke paused f
 # Jim, 16 Dec 2026 (Emberfall v2): the system does ONE thing, Emberfall on YouTube Shorts. The old branches stay in
 # the code but are switched off here: no timers, no Telegram commands, no API calls, no costs. "1" turns one back on.
 MOB_ENABLED = os.environ.get("MOB_ENABLED", "0") == "1"            # Made or Broke (long-form + shorts)
-CLIPPING_ENABLED = os.environ.get("CLIPPING_ENABLED", "1") == "1"  # Clip Drop Daily (Jim 17 Dec: keeps running)
+CLIPPING_ENABLED = os.environ.get("CLIPPING_ENABLED", "1") == "1"  # Clip Drop Daily (on/off: see clipping_on)
 SOCIAL_ENABLED = os.environ.get("SOCIAL_ENABLED", "0") == "1"      # TikTok + Meta/Instagram APIs (also for Emberfall)
-CLIPPING_OFF_FLAG = DATA / "clipping_off"  # /clipdrop uit creates it, /clipdrop aan removes it
+# Jim, 27 Dec 2026: the strange-worlds series is the main project; Emberfall and clipping are paused, not removed.
+# Both are off unless their flag exists, so an update pauses them without Jim having to do anything.
+EMBERFALL_ON_FLAG = DATA / "emberfall_on"  # /emberfall aan creates it, /emberfall uit removes it
+CLIPPING_ON_FLAG = DATA / "clipping_on"  # /clipdrop aan creates it, /clipdrop uit removes it
 UPDATE_REQUEST_FLAG = DATA / "update_requested"
 AUTOUPDATE_OFF_FLAG = DATA / "autoupdate_off"  # /autoupdate uit: no automatic update every 10 min (Jim 17 Dec: on)  # /update_server + Bevestigen -> the server updates itself once
 
 
 def clipping_on() -> bool:
-    """Clip Drop Daily (Jim 17 Dec: keeps running, own clip factory instead of OpusClip). /clipdrop uit|aan in
+    """Clip Drop Daily: off since 27 Dec 2026 (Jim), /clipdrop aan|uit in
     Telegram; CLIPPING_ENABLED=0 in .env switches it off for good. TikTok/Instagram stay off (SOCIAL_ENABLED)."""
-    return CLIPPING_ENABLED and not CLIPPING_OFF_FLAG.exists()
+    return CLIPPING_ENABLED and CLIPPING_ON_FLAG.exists()
+
+
+def emberfall_on() -> bool:
+    """Emberfall makes new parts by itself: off since 27 Dec 2026 (Jim), /emberfall aan|uit in Telegram. Parts that
+    are already scheduled on YouTube still go live."""
+    return EMBERFALL_ON_FLAG.exists()
 
 
 def mob_paused() -> bool:
