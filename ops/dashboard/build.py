@@ -482,6 +482,7 @@ def build(extra: list[Path], db_path: Path = ROOT / "data" / "state.db") -> dict
         "growth": growth_items(views.get("rows", [])),
         "pipeline": pipeline(vlist, now),
         "emberfall": emberfall_items(),
+        "oddworlds": oddworlds_status(),
         "topics": [t["title"] for t in db["topics"]][:5],
         "activity": act[:14],
         "roadmap": rm,
@@ -631,6 +632,20 @@ def emberfall_items() -> dict | None:
         return emberfall.overview()
     except Exception as e:
         print(f"Emberfall-blok niet gemaakt: {e}", file=sys.stderr)
+        return None
+
+
+def oddworlds_status() -> dict | None:
+    """Rare-werelden-proef (Jim 27 dec): data/oddworlds/running.json bestaat zolang een proef loopt.
+    Ouder dan 60 min = vastgelopen of afgebroken, dan niet meer als 'bezig' tonen."""
+    try:
+        sys.path.insert(0, str(ROOT))
+        from ops.workflows import config
+        f = config.DATA / "oddworlds" / "running.json"
+        info = json.loads(f.read_text())
+        age = dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(info["since"])
+        return info if age < dt.timedelta(minutes=60) else None
+    except (OSError, ValueError, KeyError, ImportError):
         return None
 
 

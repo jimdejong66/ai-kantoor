@@ -66,10 +66,12 @@ const COL = {directie: 0xe8b04a, groei: 0x8e6cd8, redactie: 0xd9534f, productie:
 const ID = {'Directie': 'directie', 'Groei & Finance': 'groei', 'Research & Redactie': 'redactie', 'Productie': 'productie', 'Clipping': 'clipping'};
 const depts = (D.departments || []).map(d => ({id: ID[d.name] || d.name, name: d.name, staff: d.staff}));
 const EF = D.emberfall;
-if (EF && EF.parts) {
-  const making = EF.parts.find(p => /gemaakt/.test(p.state));
-  depts.push({id: 'emberfall', name: 'Emberfall-studio', staff: [{id: 'emberfall', label: 'Emberfall-maker', state: making ? 'bezig' : 'standby',
-    task: making ? `Maakt Part ${making.n}` : '', desc: 'Maakt elk deel van de Emberfall-serie: script, beelden, stem en montage.', lessons: []}]});
+const OW = D.oddworlds;  // rare-werelden-proef (Jim 27 dec): de studio maakt die ook
+if ((EF && EF.parts) || OW) {
+  const making = ((EF && EF.parts) || []).find(p => /gemaakt/.test(p.state));
+  const task = making ? `Maakt Part ${making.n}` : (OW ? OW.task : '');
+  depts.push({id: 'emberfall', name: 'Emberfall-studio', staff: [{id: 'emberfall', label: 'Emberfall-maker', state: task ? 'bezig' : 'standby',
+    task, desc: 'Maakt elk deel van de Emberfall-serie en de proeven voor de rare werelden: script, beelden, stem en montage.', lessons: []}]});
 }
 const K = D.clipping || {};
 const wait = [];

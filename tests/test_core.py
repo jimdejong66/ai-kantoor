@@ -1145,3 +1145,13 @@ def test_oddworlds_short_mock():
     assert duration(final) > 5
     cap = (oddworlds_short.OUT / "captions.ass").read_text()
     assert "PART 2?" in cap and ",Word,," in cap
+
+
+def test_oddworlds_busy_marker():
+    """The 3D office shows the studio as busy while a strange-worlds proef runs (Jim 27 Dec)."""
+    from ops.dashboard import build as dash
+    from ops.experiments import oddworlds_short
+    oddworlds_short.running(True)
+    assert dash.oddworlds_status()["task"].startswith("Maakt proefshort")
+    oddworlds_short.running(False)
+    assert dash.oddworlds_status() is None
