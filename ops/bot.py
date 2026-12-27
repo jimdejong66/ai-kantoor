@@ -17,6 +17,7 @@ HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (Yo
         "(/test_emberfall_dry <nr> nieuw = script opnieuw laten schrijven)\n"
         "/proef_beweging [nr] – proef: één deel waarin álle scènes bewegen (± €3-5, niets wordt geüpload)\n"
         "/proef_werelden [stijlen] – proefbeelden voor de nieuwe serie met rare werelden, bv. /proef_werelden D E (± €0,07 per stijl)\n"
+        "/proef_wereldshort – proefshort wereld 1 deel 1 in stijl R (± €1,30, niets wordt geüpload)\n"
         "/karakter <naam> – stuur een foto met dit bijschrift als vast referentieplaatje "
         "(rook, cinder, aldric, tomas, warden, elowen)\n"
         "/koppelemberfall – Emberfall-kanaal koppelen\n"
@@ -517,6 +518,14 @@ def handle(update: dict) -> None:
         telegram.send(start_dry_run(text[len("/test_emberfall_dry"):]))
     elif text.startswith("/proef_beweging"):
         telegram.send(start_motion_proef(text[len("/proef_beweging"):]))
+    elif text.startswith("/proef_wereldshort"):
+        import subprocess
+        import sys
+        log = open(config.DATA / "oddworlds-short.log", "a")
+        subprocess.Popen([sys.executable, "-m", "ops.experiments.oddworlds_short"], cwd=config.ROOT,
+                         start_new_session=True, stdout=log, stderr=log)
+        telegram.send("🌍 Ik maak de proefshort van wereld 1, deel 1 in stijl R (± €1,30, grens €3). "
+                      "Duurt ± 10-20 minuten. Er wordt niets geüpload.")
     elif text.startswith("/proef_werelden"):
         import subprocess
         import sys

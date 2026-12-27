@@ -1133,3 +1133,15 @@ def test_oddworlds_style_test_mock():
     assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 10
     oddworlds_style.main(["R"])
     assert len(list(oddworlds_style.OUT.glob("*.jpg"))) == 12
+
+
+def test_oddworlds_short_mock():
+    """/proef_wereldshort (Jim 27 Dec): World 1 Part 1 in style R, hard cuts, one word per caption, free in mock."""
+    from ops.experiments import oddworlds_short
+    from ops.media_engine.render import duration
+    final, paid = oddworlds_short.build()
+    assert final.exists() and paid == 0.0
+    assert len(list(oddworlds_short.OUT.glob("shot_*.jpg"))) == sum(len(p) for _, p, _ in oddworlds_short.SCRIPT)
+    assert duration(final) > 5
+    cap = (oddworlds_short.OUT / "captions.ass").read_text()
+    assert "PART 2?" in cap and ",Word,," in cap
