@@ -11,6 +11,9 @@ from ops.media_engine import render  # noqa: E402
 from ops.workflows import config, costs, db, deliberation  # noqa: E402
 
 db.init()
+# Both branches are off by default (Jim 27 Dec 2026); their own tests need them on.
+config.CLIPPING_ON_FLAG.touch()
+config.EMBERFALL_ON_FLAG.touch()
 
 
 def test_script_outcome():
@@ -79,12 +82,47 @@ def test_mob_switched_off_starts_no_new_video_and_commands_say_so():
     assert "Made or Broke" in sent[1] and "TikTok" in sent[2] and "TikTok" in sent[4]
 
 
-def test_clipdrop_on_by_default_and_switchable():
-    config.CLIPPING_OFF_FLAG.unlink(missing_ok=True)
+def test_clipdrop_off_by_default_and_switchable():
+    config.CLIPPING_ON_FLAG.unlink(missing_ok=True)
+    assert not config.clipping_on() and bot.switched_off("/clips")
+    bot.clipdrop_switch(" aan")
     assert config.clipping_on() and not bot.switched_off("/clips")
     bot.clipdrop_switch(" uit")
     assert not config.clipping_on() and bot.switched_off("/clips")
-    assert "aan" in bot.clipdrop_switch(" aan").lower() and config.clipping_on()
+    config.CLIPPING_ON_FLAG.touch()  # the clip tests below need it on
+
+
+def test_emberfall_paused_by_default_and_switchable():
+    from ops.workflows import emberfall, outliers
+    config.TELEGRAM_OWNER_CHAT_ID = "42"
+    config.EMBERFALL_ON_FLAG.unlink(missing_ok=True)
+    made, started, sent = [], [], []
+    saved = emberfall.make, bot._background, bot.telegram.send
+    emberfall.make = lambda n: made.append(n) or f"Part {n} gemaakt"
+    bot._background = lambda *a: started.append(a)
+    bot.telegram.send = lambda text, **kw: sent.append(text)
+
+    def say(text):
+        bot.handle({"update_id": 91, "message": {"text": text, "chat": {"id": 42}, "from": {"id": 42}}})
+    try:
+        emberfall.save({"parts": {"5": {"status": "scheduled", "publish_at": "2099-01-01T18:00:00Z", "youtube_id": "abc"}}})
+        assert emberfall.produce_next() == "op pauze" and not made
+        assert outliers.weekly() is False and emberfall.overview()["paused"]
+        say("/emberfall 6")
+        assert not started and "pauze" in sent[-1]
+        say("/emberfall uit")
+        assert "studio.youtube.com/video/abc/edit" in sent[-1] and not started
+        say("/emberfall aan")
+        assert config.emberfall_on() and not started
+        emberfall.save({"parts": {}})
+        assert emberfall.produce_next() == "Part 2 gemaakt" and made == [2]
+        say("/emberfall 6")
+        assert started == [("cartoon", 6)]
+        say("/emberfall uit")
+        assert not config.emberfall_on() and emberfall.produce_next() == "op pauze"
+    finally:
+        emberfall.make, bot._background, bot.telegram.send = saved
+        config.EMBERFALL_ON_FLAG.touch()
 
 
 def test_tiktok_and_meta_cannot_reach_the_network():

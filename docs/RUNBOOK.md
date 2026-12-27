@@ -1,6 +1,10 @@
 # Runbook: hoe je het kantoor gebruikt
 
-## Sinds 16-17 dec 2026: alleen Emberfall (YouTube Shorts)
+## Sinds 27 dec 2026: de rare-werelden-serie is het hoofdproject
+- **Emberfall op pauze, clipping gestopt.** Alles blijft bewaard. Weer aan: `/emberfall aan` en `/clipdrop aan`.
+- `/emberfall` laat zien wat er nog ingepland staat op YouTube (dat gaat vanzelf live).
+
+## Emberfall (YouTube Shorts), als het aan staat
 - **Wat draait:** Emberfall, ma/wo/vr 19:00 NL. De server schrijft en maakt zelf het volgende deel als er minder
   dan 2 ingepland staan en er niets op jou wacht. Je krijgt het in Telegram met **✅ Goedkeuren** (dan pas naar
   YouTube Shorts, ingepland) of **❌ Afkeuren** (het schema wacht tot dat deel goed is).
@@ -10,8 +14,7 @@
 - **Proefrun:** `/test_emberfall_dry [nr]` = script + kostenberekening, zonder fal.ai en ElevenLabs.
 - **Proef volledig bewegend:** `/proef_beweging [nr]` = één deel waarin álle scènes video zijn (goedkoper
   videomodel, beeldwissel ± elke 2-3 s), ± €3-5, harde grens €6. Alleen ter vergelijking; er wordt niets geüpload.
-- **Uit:** Made or Broke, de clip-afdeling, TikTok en Instagram/Meta (config: `MOB_ENABLED`, `CLIPPING_ENABLED`,
-  `SOCIAL_ENABLED`; de code staat er nog, maar doet niets en kost niets).
+- **Uit:** Made or Broke, TikTok en Instagram/Meta (config: `MOB_ENABLED`, `SOCIAL_ENABLED`; de code staat er nog, maar doet niets en kost niets).
 - **Server bijwerken:** automatisch elke 10 minuten als de tests slagen (Jim, 17 dec). `/autoupdate uit` zet dat
   stil; `/update_server` + **Bevestigen** installeert meteen.
 

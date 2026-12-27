@@ -153,6 +153,8 @@ def run() -> str:
 
 def weekly(now: dt.datetime | None = None) -> bool:
     """Called every tick: runs once per week, on Sunday from 10:00 NL. Returns True when it ran."""
+    if not config.emberfall_on():
+        return False  # the lessons are only for the Emberfall scriptwriter; /outliers still works
     now = (now or dt.datetime.now(NL)).astimezone(NL)
     if now.weekday() != WEEKDAY or now.hour < HOUR:
         return False
