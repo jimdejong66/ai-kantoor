@@ -67,6 +67,13 @@ TELEGRAM_OWNER_CHAT_ID = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
 YOUTUBE_CLIENT_SECRET_FILE = os.environ.get("YOUTUBE_CLIENT_SECRET_FILE", str(ROOT / "secrets" / "client_secret.json"))
 YOUTUBE_TOKEN_FILE = os.environ.get("YOUTUBE_TOKEN_FILE", str(ROOT / "secrets" / "youtube_token.json"))
 
+# StrangeRoria (main project since 27 Dec 2026): numbers and planning come from Buffer, see ops/workflows/morning.py
+BUFFER_KEY_FILE = Path(os.environ.get("BUFFER_KEY_FILE", ROOT / "secrets" / "buffer_key"))
+BUFFER_ORG_ID = os.environ.get("BUFFER_ORG_ID", "6b2186b270d5bddc3914a39c")
+STRANGERORIA_HANDLE = "StrangeRoria"
+STRANGERORIA_START = "2026-12-27"  # older Instagram posts in Buffer belong to Clip Drop Daily
+STRANGERORIA_PER_WEEK = 4
+
 FORCE_MOCK = os.environ.get("MOCK_MODE", "0") == "1"
 
 

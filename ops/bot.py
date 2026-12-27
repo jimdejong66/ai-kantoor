@@ -11,7 +11,8 @@ import time
 from ops.integrations import telegram, youtube
 from ops.workflows import config, costs, db, pinned
 
-HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🐉 Emberfall (op pauze sinds 27 dec):\n"
+HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🌍 StrangeRoria (elke ochtend 9:00 cijfers, zondag maakdag):\n"
+        "/cijfers – de cijfers van nu\n/koppelbuffer <sleutel> – Buffer koppelen (cijfers en planning)\n\n🐉 Emberfall (op pauze sinds 27 dec):\n"
         "/emberfall aan – weer verder; /emberfall uit – pauze; /emberfall – stand en wat nog ingepland staat\n"
         "/emberfall <nr> – een deel nu (opnieuw) maken; je krijgt het hier met ✅ Goedkeuren / ❌ Afkeuren\n"
         "/test_emberfall_dry [nr] – gratis proefrun: script + kostenberekening, zonder beelden of stem "
@@ -746,6 +747,18 @@ def handle(update: dict) -> None:
             telegram.send(milestones.record_revenue(amount))
         except (IndexError, ValueError):
             telegram.send("Typ het bedrag van deze maand uit YouTube Studio > Inkomsten, bijvoorbeeld: /inkomsten 125")
+    elif text.startswith("/cijfers"):
+        from ops.workflows import morning
+        morning.send_now()
+    elif text.startswith("/koppelbuffer"):
+        from ops.workflows import morning
+        rest = text[len("/koppelbuffer"):].strip()
+        if rest and msg.get("message_id"):  # the key must not stay in the chat
+            telegram.delete(msg["message_id"])
+        answer = morning.link(rest)
+        telegram.send(answer)
+        if answer.startswith("✅"):
+            morning.send_now()
     elif text.startswith("/agenda"):
         from ops.dashboard import agenda
         telegram.send(agenda.add(text[len("/agenda"):]))
