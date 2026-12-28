@@ -8,11 +8,11 @@ import datetime as dt
 import json
 import time
 
-from ops.integrations import telegram, youtube
+from ops.integrations import telegram, tiktok_stats, youtube
 from ops.workflows import config, costs, db, pinned
 
 HELP = ("Feedback of een idee? Typ het gewoon als bericht.\n\n🌍 StrangeRoria (elke ochtend 9:00 cijfers, zondag maakdag, melding als een video online staat):\n"
-        "/cijfers – de cijfers van nu\n/koppelbuffer <sleutel> – Buffer koppelen (cijfers en planning)\n\n🐉 Emberfall (op pauze sinds 27 dec):\n"
+        "/cijfers – de cijfers van nu\n/livetiktok – TikTok-weergaven live maken (alleen meelezen)\n/koppelbuffer <sleutel> – Buffer koppelen (cijfers en planning)\n\n🐉 Emberfall (op pauze sinds 27 dec):\n"
         "/emberfall aan – weer verder; /emberfall uit – pauze; /emberfall – stand en wat nog ingepland staat\n"
         "/emberfall <nr> – een deel nu (opnieuw) maken; je krijgt het hier met ✅ Goedkeuren / ❌ Afkeuren\n"
         "/test_emberfall_dry [nr] – gratis proefrun: script + kostenberekening, zonder beelden of stem "
@@ -247,6 +247,24 @@ def link_instagram(text: str) -> str:
             "Verwijder je bericht met de token gerust uit de chat.")
 
 
+def live_tiktok_start() -> str:
+    """/livetiktok: read StrangeRoria's views straight from TikTok (read only, Jim 28 Dec)."""
+    if not tiktok_stats.app_ready():
+        return "De TikTok-app staat nog niet op de server. Zeg het tegen Claude, dan zoeken we het samen uit."
+    return ("🎵 TikTok live maken (alleen meelezen, de bot kan niets plaatsen):\n"
+            "1. Open de link hieronder en log in met strangeroria.\n2. Geef toestemming.\n"
+            "3. Je komt op een lege pagina. Kopieer het hele adres uit de adresbalk en plak het hier.\n\n"
+            + tiktok_stats.auth_url())
+
+
+def live_tiktok_finish(pasted: str) -> str:
+    try:
+        name = tiktok_stats.finish(pasted)
+    except Exception as e:
+        return f"⚠️ TikTok koppelen lukte niet: {str(e)[:200]}\nProbeer het opnieuw met /livetiktok."
+    return f"✅ TikTok '{name}' is gekoppeld. Stuur /cijfers voor de live stand."
+
+
 def link_tiktok_start() -> str:
     from ops.integrations import tiktok
     from pathlib import Path
@@ -435,6 +453,11 @@ def handle(update: dict) -> None:
         if kind == "up":  # /update_server: only Jim's ✅ Bevestigen asks the server to update itself
             telegram.answer_callback(q["id"], "Oké")
             telegram.send(confirm_update() if decision == "ok" else "Geen update. Alles blijft zoals het is.")
+            return
+        if kind == "cf":  # 🔄 under StrangeRoria's numbers
+            from ops.workflows import morning
+            telegram.answer_callback(q["id"], "Cijfers ophalen…")
+            morning.refresh((q.get("message") or {}).get("message_id"))
             return
         off = ((kind in ("th", "g3") and not config.MOB_ENABLED) or (kind == "cl" and not config.clipping_on()))
         if off:
@@ -721,7 +744,7 @@ def handle(update: dict) -> None:
                           "(Sandbox → Target users).\n\n" + url)
     elif text.startswith("/koppeltiktok"):
         telegram.send(link_tiktok_start())
-    elif "/tiktok-callback" in text and (config.DATA / "tiktok_oauth.json").exists():
+    elif "/tiktok-callback" in text and (config.DATA / "tiktok_oauth.json").exists() and not tiktok_stats.waiting():
         telegram.send(link_tiktok_finish(text))
     elif text.startswith("/tiktok") and "/tiktok-callback" not in text:
         from ops.workflows import clipping
@@ -750,6 +773,10 @@ def handle(update: dict) -> None:
     elif text.startswith("/cijfers"):
         from ops.workflows import morning
         morning.send_now()
+    elif text.startswith("/livetiktok"):
+        telegram.send(live_tiktok_start())
+    elif "/tiktok-callback" in text and tiktok_stats.waiting():
+        telegram.send(live_tiktok_finish(text))
     elif text.startswith("/koppelbuffer"):
         from ops.workflows import morning
         rest = text[len("/koppelbuffer"):].strip()

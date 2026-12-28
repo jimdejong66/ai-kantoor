@@ -93,29 +93,41 @@ def live_views(ids: list[str]) -> dict[str, dict]:
     return _youtube(lambda yt, token: yt.public_views(ids, token)) or {}
 
 
-def use_live_youtube(posts: list[dict]) -> None:
-    """Buffer refreshes only about once a day, often in the evening, so at 09:00 its numbers are half a day old
-    (Jim, 28 Dec: "die cijfers kloppen niet"). YouTube itself gives the numbers of this moment."""
-    ids = {}
-    for p in posts:
-        m = re.search(r"(?:shorts/|v=|youtu\.be/)([\w-]{11})", p.get("externalLink") or "")
-        if p["channelService"] == "youtube" and m:
-            ids[m[1]] = p
-    for vid, st in (live_views(list(ids)) if ids else {}).items():
-        if vid in ids:
-            ids[vid]["metrics"] = {**ids[vid]["metrics"], "views": st["views"], "reactions": st["likes"]}
-            ids[vid]["live"] = True
+def live_tiktok() -> dict[str, dict]:
+    """Empty until Jim linked TikTok with /livetiktok, or when TikTok does not answer (then Buffer's numbers stay)."""
+    from ops.integrations import tiktok_stats
+    if config.FORCE_MOCK or not tiktok_stats.linked():
+        return {}
+    try:
+        return tiktok_stats.videos()
+    except Exception as e:
+        print("TikTok-cijfers niet opgehaald:", str(e)[:150])
+        return {}
 
 
-def _as_of(posts: list[dict], today: dt.date) -> str:
+def use_live(posts: list[dict]) -> None:
+    """Buffer refreshes only about once a day, so its numbers can be a day old (Jim, 28 Dec: "die cijfers kloppen
+    niet"). YouTube, and TikTok once linked, give the numbers of this moment."""
+    def ids(service, pattern):
+        found = ((re.search(pattern, p.get("externalLink") or ""), p) for p in posts if p["channelService"] == service)
+        return {m[1]: p for m, p in found if m}
+    youtube, tiktok = ids("youtube", r"(?:shorts/|v=|youtu\.be/)([\w-]{11})"), ids("tiktok", r"/video/(\d+)")
+    for mine, numbers in ((youtube, live_views(list(youtube)) if youtube else {}), (tiktok, live_tiktok() if tiktok else {})):
+        for vid, st in numbers.items():
+            if vid in mine:
+                mine[vid]["metrics"] = {**mine[vid]["metrics"], "views": st["views"], "reactions": st["likes"]}
+                mine[vid]["live"] = True
+
+
+def _as_of(posts: list[dict], now: dt.datetime) -> str:
     """From what moment the numbers of this channel are."""
     if all(p.get("live") for p in posts):
-        return "nu"
+        return f"live {now:%H:%M}"
     times = [_nl(p["metricsUpdatedAt"]) for p in posts if p.get("metricsUpdatedAt") and not p.get("live")]
     if not times:
-        return "onbekend"
+        return "stand onbekend"
     t = max(times)
-    return f"gisteren {t:%H:%M}" if (today - t.date()).days == 1 else _when(t, today)
+    return "stand " + (f"gisteren {t:%H:%M}" if (now.date() - t.date()).days == 1 else _when(t, now.date()))
 
 
 def text(now: dt.datetime | None = None, save: bool = False) -> str:
@@ -137,7 +149,13 @@ def text(now: dt.datetime | None = None, save: bool = False) -> str:
             failed = [p for p in buffer.posts("error") if (p["dueAt"] or "") >= config.STRANGERORIA_START]
         except buffer.BufferError as e:
             problem = str(e)
-    use_live_youtube(sent)
+    for p in sent:  # Buffer counted before the video was online: that 0 means "not known yet"
+        if (p.get("metricsUpdatedAt") or "9") < (p["sentAt"] or ""):
+            p["metrics"] = {}
+    use_live(sent)
+    # A failed post that Jim placed himself afterwards is solved.
+    failed = [p for p in failed if not any(
+        s["channelService"] == p["channelService"] and len(group([p, s])) == 1 for s in sent)]
     subs = subscribers()
 
     old_views = (before or {}).get("views")
@@ -152,7 +170,7 @@ def text(now: dt.datetime | None = None, save: bool = False) -> str:
                 lines.append(f"{label}: nog geen cijfers")
             elif mine:
                 likes = sum(p["metrics"].get("reactions") or 0 for p in mine)
-                lines.append(f"{label}: {_num(sum(map(_views, mine)))}{total(mine)}, {_num(likes)} likes · stand {_as_of(mine, today)}")
+                lines.append(f"{label}: {_num(sum(map(_views, mine)))}{total(mine)}, {_num(likes)} likes · {_as_of(mine, now)}")
     if subs is not None:
         lines.append(f"👥 YouTube-abonnees: {_num(subs)}{_plus(subs, (before or {}).get('subs'))}")
     if before and (sent or subs is not None):
@@ -204,16 +222,24 @@ def _plain(message: str) -> str:
     return telegram.esc(message)
 
 
+REFRESH = [[("🔄 Ververs", "cf:refresh:0")]]
+
+
 def run() -> str:
     """The 09:00 message (ai-kantoor-morning.timer)."""
     message = text(save=True)
-    telegram.send(_plain(message), html=True)
+    telegram.send(_plain(message), REFRESH, html=True)
     return message
 
 
 def send_now() -> None:
     """/cijfers"""
-    telegram.send(_plain(text()), html=True)
+    telegram.send(_plain(text()), REFRESH, html=True)
+
+
+def refresh(message_id: int) -> None:
+    """The 🔄 button: the same message with the numbers of this moment."""
+    telegram.edit(message_id, _plain(text()), REFRESH)
 
 
 def link(value: str) -> str:
@@ -233,5 +259,5 @@ def link(value: str) -> str:
             config.BUFFER_KEY_FILE.unlink(missing_ok=True)
         return f"⚠️ Koppelen lukte niet: {e}"
     return ("✅ Buffer is gekoppeld. Je krijgt elke ochtend om 9:00 de cijfers en op zondag de herinnering. "
-            "YouTube is altijd de stand van nu; TikTok en Instagram ververst Buffer ongeveer één keer per dag. "
+            "YouTube is live; TikTok en Instagram ververst Buffer ongeveer één keer per dag. "
             "Hieronder alvast de stand van nu.")

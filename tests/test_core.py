@@ -717,8 +717,23 @@ def test_morning_message_numbers_sunday_reminder_and_key():
         assert "TikTok: 105, 2 likes · stand gisteren 21:38" in first  # Buffer's numbers say how old they are
         morning.live_views = lambda ids: {i: {"views": 1510, "likes": 30} for i in ids}  # YouTube itself: right now
         second = morning.text(monday + dt.timedelta(days=1), save=True)
-        assert "YouTube: 1.510 (+1.000), 30 likes · stand nu" in second and "1.615 weergaven (+1.000)" in second and "sinds gisterochtend" in second
+        assert "YouTube: 1.510 (+1.000), 30 likes · live 09:00" in second and "1.615 weergaven (+1.000)" in second and "sinds gisterochtend" in second
         assert morning.text(monday + dt.timedelta(days=1), save=True) == second  # a second run changes nothing
+        yt = {**data["sent"][0], "metrics": {}, "sentAt": None}
+        data["error"] = [{**yt, "id": "e1", "dueAt": "2026-12-28T20:00:00.000Z"},
+                         {**yt, "id": "e2", "dueAt": "2026-12-28T20:00:00.000Z", "text": "Other video"}]
+        problems = morning.text(monday + dt.timedelta(days=1))
+        assert problems.count("Niet geplaatst") == 1 and "Other video" in problems  # placed by hand = solved
+        data["error"] = []
+        data["sent"][1].update(externalLink="https://www.tiktok.com/@strangeroria/video/77240?utm=1")
+        tiktok, morning.live_tiktok = morning.live_tiktok, lambda: {"77240": {"views": 240, "likes": 12}}
+        assert "TikTok: 240 (+135), 12 likes · live 09:00" in morning.text(monday + dt.timedelta(days=1))
+        morning.live_tiktok = tiktok
+        edited, edit = [], telegram.edit
+        telegram.edit = lambda mid, *a, **k: edited.append(mid)
+        bot.handle({"callback_query": {"id": "1", "from": me, "data": "cf:refresh:0", "message": {"message_id": 8}}})
+        telegram.edit = edit
+        assert edited == [8]
         sunday = morning.text(dt.datetime(2026, 12, 27, 9, tzinfo=morning.NL))
         assert "maakdag" in sunday and "2 van de 4 klaar, dus nog 2 te maken" in sunday
 
@@ -730,6 +745,49 @@ def test_morning_message_numbers_sunday_reminder_and_key():
     finally:
         buffer.posts, config.BUFFER_KEY_FILE, telegram.send, telegram.delete = saved
         morning.live_views = live
+
+
+def test_live_tiktok_link_and_views():
+    """/livetiktok (Jim 28 Dec): read-only link; asks for no posting right, refreshes the token, reads all pages."""
+    import json
+    from urllib.parse import parse_qs, urlparse
+    from ops.integrations import tiktok_stats
+    saved = config.TIKTOK_APP_FILE, config.TIKTOK_STATS_TOKEN_FILE, config.PUBLIC_MEDIA_URL, tiktok_stats.requests
+    config.TIKTOK_APP_FILE = str(config.DATA / "test_tt_app.json")
+    Path(config.TIKTOK_APP_FILE).write_text('{"client_key": "k", "client_secret": "s"}')
+    config.TIKTOK_STATS_TOKEN_FILE, config.PUBLIC_MEDIA_URL = config.DATA / "test_tt_token.json", "https://x.test"
+    grants = []
+
+    class Answer:
+        status_code = 200
+
+        def __init__(self, body):
+            self.json = lambda: body
+
+    class Fake:
+        @staticmethod
+        def post(url, data=None, **k):
+            grants.append(data["grant_type"])
+            return Answer({"access_token": "a", "refresh_token": "r", "expires_in": 0, "scope": "user.info.basic,video.list"})
+
+        @staticmethod
+        def request(method, url, json=None, **k):
+            if "user/info" in url:
+                return Answer({"data": {"user": {"display_name": "strangeroria"}}, "error": {"code": "ok"}})
+            n = 2 if "cursor" in json else 1
+            return Answer({"data": {"videos": [{"id": n, "view_count": n * 10, "like_count": n}], "has_more": n == 1,
+                                    "cursor": 5}, "error": {"code": "ok"}})
+    try:
+        tiktok_stats.requests = Fake
+        q = parse_qs(urlparse(tiktok_stats.auth_url()).query)
+        assert "upload" not in q["scope"][0] and "publish" not in q["scope"][0]
+        back = "https://x.test/tiktok-callback?code=c&state="
+        assert "lukte niet" in bot.live_tiktok_finish(back + "wrong") and not tiktok_stats.linked()
+        assert "strangeroria" in bot.live_tiktok_finish(back + q["state"][0]) and not tiktok_stats.waiting()
+        assert tiktok_stats.videos() == {"1": {"views": 10, "likes": 1}, "2": {"views": 20, "likes": 2}}
+        assert grants == ["authorization_code", "refresh_token"]
+    finally:
+        config.TIKTOK_APP_FILE, config.TIKTOK_STATS_TOKEN_FILE, config.PUBLIC_MEDIA_URL, tiktok_stats.requests = saved
 
 
 def test_posted_message_once_per_video_with_links_and_failures():

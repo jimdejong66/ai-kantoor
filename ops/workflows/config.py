@@ -225,6 +225,8 @@ CLIP_PLATFORM_FEE = float(os.environ.get("CLIP_PLATFORM_FEE", "0.10"))  # Whop k
 INSTAGRAM_TOKEN_FILE = os.environ.get("INSTAGRAM_TOKEN_FILE", str(ROOT / "secrets" / "instagram_token.json"))
 INSTAGRAM_STORY = os.environ.get("INSTAGRAM_STORY", "1") == "1"  # also post every clip as a story
 TIKTOK_APP_FILE = os.environ.get("TIKTOK_APP_FILE", str(ROOT / "secrets" / "tiktok_app.json"))  # client key + secret
+# StrangeRoria's TikTok numbers, read only (ops/integrations/tiktok_stats.py); exists after /livetiktok
+TIKTOK_STATS_TOKEN_FILE = Path(os.environ.get("TIKTOK_STATS_TOKEN_FILE", ROOT / "secrets" / "tiktok_stats_token.json"))
 TIKTOK_TOKEN_FILE = os.environ.get("TIKTOK_TOKEN_FILE", str(ROOT / "secrets" / "tiktok_token.json"))
 # Instagram fetches the video from a public web address: the server's web page has a /pub/ folder without password
 # (deploy/caddy_public.sh). Files there get a random name and are deleted once Instagram has them.
