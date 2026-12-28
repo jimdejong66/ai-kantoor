@@ -65,7 +65,7 @@ def check(now: dt.datetime | None = None) -> int:
         return 0
 
     posts = buffer.posts("scheduled, sending, sent, error", pages=1,
-                         fields=buffer.FIELDS + " externalLink error { message }")
+                         fields=buffer.FIELDS + " error { message }")
     since = _time(state["since"])
     due = [p for p in posts if _at(p) and since <= _at(p) <= now]
     told, late, count = set(state["told"]), set(state["late"]), 0
