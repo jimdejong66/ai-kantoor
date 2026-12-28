@@ -687,7 +687,9 @@ def test_morning_message_numbers_sunday_reminder_and_key():
 
     def post(pid, service, text, at, views=None, status="sent"):
         return {"id": pid, "channelService": service, "text": text, "dueAt": at, "status": status,
-                "sentAt": at if status == "sent" else None, "metrics": {} if views is None else {"views": views, "reactions": 2}}
+                "sentAt": at if status == "sent" else None, "metrics": {} if views is None else {"views": views, "reactions": 2},
+                "metricsUpdatedAt": "2026-12-27T20:38:55.791Z",
+                "externalLink": "https://www.youtube.com/shorts/vdKQXXGdYpE" if service == "youtube" else None}
     hide = "In this world, a giant screen in the sky gives everyone a new rule every morning. "
     data = {"sent": [post("y1", "youtube", hide + "\n#shorts", "2026-12-27T19:06:06.000Z", 510),
                      post("t1", "tiktok", hide + "#story", "2026-12-27T19:32:41.000Z", 105),
@@ -697,6 +699,7 @@ def test_morning_message_numbers_sunday_reminder_and_key():
                           for d in ("2026-12-28", "2026-12-30") for c in ("youtube", "tiktok")],
             "error": []}
     saved = buffer.posts, config.BUFFER_KEY_FILE, telegram.send, telegram.delete
+    live = morning.live_views
     config.BUFFER_KEY_FILE = config.DATA / "test_buffer_key"
     try:
         monday = dt.datetime(2026, 12, 28, 9, tzinfo=morning.NL)
@@ -711,9 +714,10 @@ def test_morning_message_numbers_sunday_reminder_and_key():
         first = morning.text(monday, save=True)
         assert "615 weergaven\n" in first and "9.999" not in first and "Instagram: nog geen cijfers" in first
         assert "vandaag 21:00, Video van 2026-12-28" in first and "maakdag" not in first
-        data["sent"][0]["metrics"]["views"] = 1510
+        assert "TikTok: 105, 2 likes · stand gisteren 21:38" in first  # Buffer's numbers say how old they are
+        morning.live_views = lambda ids: {i: {"views": 1510, "likes": 30} for i in ids}  # YouTube itself: right now
         second = morning.text(monday + dt.timedelta(days=1), save=True)
-        assert "1.615 weergaven (+1.000)" in second and "sinds gisterochtend" in second
+        assert "YouTube: 1.510 (+1.000), 30 likes · stand nu" in second and "1.615 weergaven (+1.000)" in second and "sinds gisterochtend" in second
         assert morning.text(monday + dt.timedelta(days=1), save=True) == second  # a second run changes nothing
         sunday = morning.text(dt.datetime(2026, 12, 27, 9, tzinfo=morning.NL))
         assert "maakdag" in sunday and "2 van de 4 klaar, dus nog 2 te maken" in sunday
@@ -725,6 +729,7 @@ def test_morning_message_numbers_sunday_reminder_and_key():
         assert morning.link("nieuw").startswith("⚠️") and buffer.key() == "sleutel123"  # a bad key keeps the old one
     finally:
         buffer.posts, config.BUFFER_KEY_FILE, telegram.send, telegram.delete = saved
+        morning.live_views = live
 
 
 def test_posted_message_once_per_video_with_links_and_failures():

@@ -72,17 +72,50 @@ def _when(when: dt.datetime, today: dt.date) -> str:
     return f"{day} {when:%H:%M}"
 
 
-def subscribers() -> int | None:
-    """Public number, so any YouTube login that is already on the server can read it."""
+def _youtube(what):
+    """Public YouTube numbers, so any YouTube login that is already on the server can read them. None = not available."""
     from ops.integrations import youtube
     for token in (config.YOUTUBE_TOKEN_FILE, config.YOUTUBE_EMBERFALL_TOKEN_FILE, config.YOUTUBE_CLIPS_TOKEN_FILE):
         if config.FORCE_MOCK or not Path(token).exists():
             continue
         try:
-            return youtube.subscribers_of(config.STRANGERORIA_HANDLE, token)
+            return what(youtube, token)
         except Exception as e:
-            print("abonnees niet opgehaald:", str(e)[:150])
+            print("YouTube-cijfers niet opgehaald:", str(e)[:150])
     return None
+
+
+def subscribers() -> int | None:
+    return _youtube(lambda yt, token: yt.subscribers_of(config.STRANGERORIA_HANDLE, token))
+
+
+def live_views(ids: list[str]) -> dict[str, dict]:
+    return _youtube(lambda yt, token: yt.public_views(ids, token)) or {}
+
+
+def use_live_youtube(posts: list[dict]) -> None:
+    """Buffer refreshes only about once a day, often in the evening, so at 09:00 its numbers are half a day old
+    (Jim, 28 Dec: "die cijfers kloppen niet"). YouTube itself gives the numbers of this moment."""
+    ids = {}
+    for p in posts:
+        m = re.search(r"(?:shorts/|v=|youtu\.be/)([\w-]{11})", p.get("externalLink") or "")
+        if p["channelService"] == "youtube" and m:
+            ids[m[1]] = p
+    for vid, st in (live_views(list(ids)) if ids else {}).items():
+        if vid in ids:
+            ids[vid]["metrics"] = {**ids[vid]["metrics"], "views": st["views"], "reactions": st["likes"]}
+            ids[vid]["live"] = True
+
+
+def _as_of(posts: list[dict], today: dt.date) -> str:
+    """From what moment the numbers of this channel are."""
+    if all(p.get("live") for p in posts):
+        return "nu"
+    times = [_nl(p["metricsUpdatedAt"]) for p in posts if p.get("metricsUpdatedAt") and not p.get("live")]
+    if not times:
+        return "onbekend"
+    t = max(times)
+    return f"gisteren {t:%H:%M}" if (today - t.date()).days == 1 else _when(t, today)
 
 
 def text(now: dt.datetime | None = None, save: bool = False) -> str:
@@ -104,6 +137,7 @@ def text(now: dt.datetime | None = None, save: bool = False) -> str:
             failed = [p for p in buffer.posts("error") if (p["dueAt"] or "") >= config.STRANGERORIA_START]
         except buffer.BufferError as e:
             problem = str(e)
+    use_live_youtube(sent)
     subs = subscribers()
 
     old_views = (before or {}).get("views")
@@ -118,7 +152,7 @@ def text(now: dt.datetime | None = None, save: bool = False) -> str:
                 lines.append(f"{label}: nog geen cijfers")
             elif mine:
                 likes = sum(p["metrics"].get("reactions") or 0 for p in mine)
-                lines.append(f"{label}: {_num(sum(map(_views, mine)))}{total(mine)}, {_num(likes)} likes")
+                lines.append(f"{label}: {_num(sum(map(_views, mine)))}{total(mine)}, {_num(likes)} likes · stand {_as_of(mine, today)}")
     if subs is not None:
         lines.append(f"👥 YouTube-abonnees: {_num(subs)}{_plus(subs, (before or {}).get('subs'))}")
     if before and (sent or subs is not None):
@@ -199,4 +233,5 @@ def link(value: str) -> str:
             config.BUFFER_KEY_FILE.unlink(missing_ok=True)
         return f"⚠️ Koppelen lukte niet: {e}"
     return ("✅ Buffer is gekoppeld. Je krijgt elke ochtend om 9:00 de cijfers en op zondag de herinnering. "
-            "Buffer ververst de cijfers ongeveer één keer per dag. Hieronder alvast de stand van nu.")
+            "YouTube is altijd de stand van nu; TikTok en Instagram ververst Buffer ongeveer één keer per dag. "
+            "Hieronder alvast de stand van nu.")

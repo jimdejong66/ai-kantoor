@@ -12,7 +12,7 @@ from ops.workflows import config
 
 API = "https://api.buffer.com"
 KEYS_URL = "https://publish.buffer.com/settings/api"
-FIELDS = "id text status dueAt sentAt channelService metrics { type value }"
+FIELDS = "id text status dueAt sentAt channelService externalLink metricsUpdatedAt metrics { type value }"
 PAGES = 5  # 100 posts per page; 4 videos a week on 3 channels = 12 posts a week
 
 

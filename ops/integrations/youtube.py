@@ -139,6 +139,19 @@ def yt_subs() -> int:
     return int(st["items"][0]["statistics"].get("subscriberCount", 0))
 
 
+def public_views(ids: list[str], token_file: str) -> dict[str, dict]:
+    """Views and likes of right now for public videos of any channel: {video id: {views, likes}}."""
+    from googleapiclient.discovery import build
+    yt = build("youtube", "v3", credentials=_creds(token_file))
+    out = {}
+    for i in range(0, len(ids), 50):  # YouTube allows 50 ids per request
+        for v in yt.videos().list(part="statistics", id=",".join(ids[i:i + 50])).execute().get("items", []):
+            st = v["statistics"]
+            if "viewCount" in st:
+                out[v["id"]] = {"views": int(st["viewCount"]), "likes": int(st.get("likeCount", 0))}
+    return out
+
+
 def subscribers_of(handle: str, token_file: str) -> int:
     """Public subscriber count of any channel (YouTube rounds it down above 1,000)."""
     from googleapiclient.discovery import build
